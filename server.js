@@ -115,7 +115,7 @@ app.use('*.html', (req, res, next) => {
   next();
 });
 app.get('/favicon.ico', (req, res) => res.status(204).end());
-app.get('/', (req, res) => res.redirect('/crm.html'));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
 // Pages HTML publiques — servies AVANT les routes auth
 app.get('/crm', (req, res) => res.sendFile(path.join(__dirname, 'public', 'crm.html')));
 app.get('/crm.html', (req, res) => res.sendFile(path.join(__dirname, 'public', 'crm.html')));
