@@ -1849,8 +1849,25 @@ function Inspector({ acq, isMobile }) {
   const matches = MATCHES[acq.id] || [];
   const waHref = waLink(acqData.phone, acqData.waMessage);
   const [pushOpen, setPushOpen] = React.useState(false);
-  React.useEffect(() => { setPushOpen(false); }, [acq.id]);
+  const [matchsOpen, setMatchsOpen] = React.useState(false);
+  const [matchsData, setMatchsData] = React.useState(null);
+  const [matchsLoading, setMatchsLoading] = React.useState(false);
+  const [matchsError, setMatchsError] = React.useState(null);
+  React.useEffect(() => { setPushOpen(false); setMatchsOpen(false); setMatchsData(null); setMatchsError(null); }, [acq.id]);
   const firstName = acqData.name.split(' ')[0].replace('&','').trim();
+
+  const onMatch = function() {
+    const next = !matchsOpen;
+    setMatchsOpen(next);
+    if (!next) return;
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acq.id);
+    if (!isUUID) { setMatchsError('Démo : connectez un compte réel pour lancer le matching.'); return; }
+    if (matchsData) return;
+    setMatchsLoading(true); setMatchsError(null);
+    fetchApi('/api/mvp2/acquereur/' + acq.id + '/matchs-internes')
+      .then(function(d) { setMatchsData(d.matchs || []); setMatchsLoading(false); })
+      .catch(function(e) { setMatchsError(e.message || 'Erreur'); setMatchsLoading(false); });
+  };
   const onProposeVisite = () => {
     const url = 'https://calendar.google.com/calendar/r/eventnew'
       + '?text=' + encodeURIComponent('Visite ' + firstName + ' · ' + (acqData.bienCur !== '—' ? acqData.bienCur : 'à définir'))
@@ -2013,6 +2030,58 @@ function Inspector({ acq, isMobile }) {
           </div>
         </div>
 
+        {matchsOpen && (
+          <div className="insp-section push-panel">
+            <div className="h">
+              <span className="t">Match IA · biens du portefeuille</span>
+              <span className="more" onClick={() => setMatchsOpen(false)}>fermer ✕</span>
+            </div>
+            {matchsLoading && <div style={{ color:'var(--ivory-45)', fontSize:12, fontStyle:'italic', padding:'10px 0' }}>Calcul des matchs…</div>}
+            {matchsError && <div style={{ color:'var(--brass)', fontSize:12, padding:'8px 0' }}>{matchsError}</div>}
+            {matchsData && matchsData.length === 0 && (
+              <div style={{ color:'var(--ivory-45)', fontSize:12, fontStyle:'italic', padding:'10px 0' }}>Aucun bien du portefeuille ne dépasse le seuil de compatibilité pour le moment.</div>
+            )}
+            {matchsData && matchsData.map(function(m, i) {
+              const msg = 'Bonjour ' + firstName + ', j\'ai un bien qui correspond à votre recherche : ' + m.adresse + ' · ' + (m.surface || '—') + ' m² · ' + prixFmt(m.prix) + '. Je vous envoie les photos ?';
+              return (
+                <div key={i} style={{ padding:'10px 0', borderBottom:'1px solid var(--stone-4)' }}>
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:4 }}>
+                    <div style={{ fontFamily:'var(--serif)', fontSize:14, fontWeight:500, color:'var(--ivory)' }}>{m.adresse}</div>
+                    <div style={{ fontFamily:'var(--serif)', fontSize:18, fontWeight:500, color:'var(--brass)' }}>{m.score_compatibilite}<span style={{ fontSize:10, color:'var(--ivory-45)' }}>/100</span></div>
+                  </div>
+                  <div style={{ fontSize:11, color:'var(--ivory-60)', marginBottom:6, fontVariantNumeric:'tabular-nums' }}>
+                    {(m.surface || '—') + ' m² · ' + (m.nb_pieces || '—') + 'P · '}
+                    <strong style={{ color:'var(--ivory)' }}>{prixFmt(m.prix)}</strong>
+                    {m.deja_visite && <span style={{ marginLeft:8, color:'var(--brass-soft)' }}>· déjà visité</span>}
+                  </div>
+                  {m.raisons_positives && m.raisons_positives.length > 0 && (
+                    <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:4 }}>
+                      {m.raisons_positives.slice(0,4).map(function(r, j) {
+                        return <span key={j} style={{ fontSize:10, padding:'2px 7px', background:'rgba(74,124,89,0.15)', color:'var(--sig-hot)', borderRadius:3, letterSpacing:'.04em' }}>+ {r}</span>;
+                      })}
+                    </div>
+                  )}
+                  {m.raisons_negatives && m.raisons_negatives.length > 0 && (
+                    <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:6 }}>
+                      {m.raisons_negatives.map(function(r, j) {
+                        return <span key={j} style={{ fontSize:10, padding:'2px 7px', background:'var(--brass-1)', color:'var(--brass-soft)', borderRadius:3, letterSpacing:'.04em' }}>− {r}</span>;
+                      })}
+                    </div>
+                  )}
+                  {m.recommandation_ia && (
+                    <div style={{ fontFamily:'var(--serif)', fontStyle:'italic', fontSize:12, color:'var(--ivory-60)', marginTop:6, paddingTop:6, borderTop:'1px dashed var(--stone-4)' }}>« {m.recommandation_ia} »</div>
+                  )}
+                  <div style={{ marginTop:6 }}>
+                    <a className="btn wa sm" href={waLink(acqData.phone, msg)} target="_blank" rel="noopener">
+                      <Icons.Send className="ico-sm"/> Notifier
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {pushOpen && (
           <div className="insp-section push-panel">
             <div className="h">
@@ -2041,7 +2110,8 @@ function Inspector({ acq, isMobile }) {
         {!isMobile && (
           <div className="insp-actions">
             <a className="btn wa" href={waHref} target="_blank" rel="noopener"><Icons.MessageCircle className="ico-sm"/> Relancer sur WhatsApp</a>
-            <button className={'btn brass' + (pushOpen ? ' active' : '')} onClick={() => setPushOpen(p => !p)}><Icons.Send className="ico-sm"/> {pushOpen ? 'Fermer le panel biens' : 'Pousser un bien'}</button>
+            <button className={'btn brass' + (matchsOpen ? ' active' : '')} onClick={onMatch}><Icons.Sparkles className="ico-sm"/> {matchsOpen ? 'Fermer les matchs' : 'Match IA'}</button>
+            <button className={'btn' + (pushOpen ? ' active' : '')} onClick={() => setPushOpen(p => !p)}><Icons.Send className="ico-sm"/> {pushOpen ? 'Fermer le panel biens' : 'Pousser un bien'}</button>
             <button className="btn" onClick={onProposeVisite}><Icons.Calendar className="ico-sm"/> Proposer une visite</button>
             <button className="btn ghost" onClick={() => alert('Ouvrez l\'application mobile pour enregistrer un vocal lié à ce dossier.')}><Icons.Mic className="ico-sm"/> Enregistrer un vocal</button>
           </div>
