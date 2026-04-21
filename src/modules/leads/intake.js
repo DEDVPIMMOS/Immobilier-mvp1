@@ -22,6 +22,39 @@ const { supabase } = require('../../shared/supabase');
 const errorLog = require('../../shared/error-logger');
 const { extractLead, isPortalNoReply, isValidEmail } = require('./parser');
 const { sendReplyEmail } = require('./reply');
+const { scoreLead } = require('./scoring');
+const { notifyAgentOfNewLead } = require('./notify-agent');
+const { findBiensForAcquereur } = require('../matchmaker/matcher');
+
+/**
+ * Pipeline post-persist : score lead, matchmaker biens, notif agent.
+ * Isolé dans un try/catch pour ne jamais bloquer le reply email.
+ */
+async function runPostPersistPipeline(fiche, persist, canal) {
+  let scoreInfo = null;
+  let matches = { fort: [], moyen: [] };
+  try {
+    scoreInfo = scoreLead(fiche);
+  } catch (err) { console.warn('[LEADS] scoreLead:', err.message); }
+
+  try {
+    const acqForMatch = {
+      id: persist.acquereur_id,
+      prix_max: fiche.budget_estime,
+      prix_ideal: null,
+      profil_social: {},
+      dealbreakers: fiche.frein_principal ? [fiche.frein_principal] : [],
+      intention_score: scoreInfo?.score ?? null,
+    };
+    matches = await findBiensForAcquereur(acqForMatch, null);
+  } catch (err) { console.warn('[LEADS] matchmaker:', err.message); }
+
+  try {
+    await notifyAgentOfNewLead({ fiche, persist, scoreInfo, matches, canal });
+  } catch (err) { console.warn('[LEADS] notifyAgent:', err.message); }
+
+  return { scoreInfo, matches };
+}
 
 const rawBodyJson = express.json({
   limit: '2mb',
@@ -236,6 +269,7 @@ router.get('/leads/intake/test', async (req, res) => {
     }
 
     const persist = await persistLead(fiche, subject, rawEmailText);
+    const { scoreInfo, matches } = await runPostPersistPipeline(fiche, persist, 'email');
 
     let reply = { sent: false, reason: 'skipped (pass ?reply=1 pour envoyer)' };
     if (doReply) {
@@ -249,6 +283,8 @@ router.get('/leads/intake/test', async (req, res) => {
     res.json({
       ok: true, mode: 'full',
       acquereur_id: persist.acquereur_id, merged: persist.merged, existing_nom: persist.existing_nom,
+      score: scoreInfo,
+      matches: { fort: matches.fort.length, moyen: matches.moyen.length },
       fiche, reply,
       elapsed_ms: Date.now() - t0,
     });
@@ -321,6 +357,8 @@ router.post('/leads/intake', rawBodyJson, async (req, res) => {
       errorLog.log('leads-intake', new Error('persist: ' + err.message));
       return;
     }
+
+    await runPostPersistPipeline(fiche, persist, 'email');
 
     try {
       const result = await sendReplyEmail(fiche);
