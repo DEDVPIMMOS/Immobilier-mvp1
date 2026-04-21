@@ -91,4 +91,41 @@ async function findMoyenMatchesForRecentBiens(hoursBack = 24, agentId = null) {
   return out;
 }
 
-module.exports = { findMatchesForBien, findMatchesForBienByAdresse, findMoyenMatchesForRecentBiens };
+/**
+ * Matche un acquéreur contre tous les biens actifs de l'agent.
+ * Utilisé par le Lead Intake : après création d'un nouveau lead, on lui propose
+ * les biens en stock qui correspondent.
+ *
+ * @param {Object} acq        - acquéreur (id, prix_max, prix_ideal, profil_social, dealbreakers, intention_score...)
+ * @param {string|null} agentId
+ * @returns {Promise<{ fort: Array<{bien, score, detail}>, moyen: Array<{bien, score, detail}> }>}
+ */
+async function findBiensForAcquereur(acq, agentId = null) {
+  if (!supabase || !acq || !acq.prix_max) return { fort: [], moyen: [] };
+
+  let q = supabase.from('biens')
+    .select('id, adresse, prix, nb_pieces, description, statut, agent_id')
+    .not('prix', 'is', null);
+  if (agentId) q = q.eq('agent_id', agentId);
+  const { data: biens, error } = await q.limit(500);
+  if (error) { console.error('[matcher] loadBiens:', error.message); return { fort: [], moyen: [] }; }
+
+  const STATUTS_BIEN_EXCLUS = ['vendu', 'archive', 'retire'];
+  const actifs = (biens || []).filter(b => !STATUTS_BIEN_EXCLUS.includes(String(b.statut || '').toLowerCase()));
+
+  const scored = actifs.map(bien => {
+    const res = scoreMatch(bien, acq, { aOffert: false });
+    return { bien, score: res.score, eliminatoire: res.eliminatoire, detail: res.detail };
+  });
+
+  const gardes = scored
+    .filter(r => !r.eliminatoire && r.score >= 50)
+    .sort((a, b) => b.score - a.score);
+
+  return {
+    fort: gardes.filter(r => r.score >= 70),
+    moyen: gardes.filter(r => r.score >= 50 && r.score < 70),
+  };
+}
+
+module.exports = { findMatchesForBien, findMatchesForBienByAdresse, findMoyenMatchesForRecentBiens, findBiensForAcquereur };
