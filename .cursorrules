@@ -1,0 +1,31 @@
+# ImmOS — Règles automatiques
+
+## Workflow obligatoire
+1. CLAUDE.md → identifier le module
+2. CONTEXT.md du module → comprendre ce que c'est
+3. SKILL.md du module → comprendre comment y travailler
+4. Coder. Rien d'autre à lire.
+
+## Interdictions absolues
+- JAMAIS lire plus de 3 fichiers de contexte avant de coder
+- JAMAIS toucher public/ ET src/ dans la même tâche
+- JAMAIS .single() sur un SELECT Supabase → .maybeSingle()
+- JAMAIS .slice() sur un UUID
+- JAMAIS .like() sur une colonne UUID → .eq()
+- JAMAIS MAX_TOKENS < 8000 sur les appels Groq
+- JAMAIS un fichier > 400 lignes
+- JAMAIS innerHTML sans escHtml()
+- JAMAIS un input utilisateur envoyé à Groq sans sanitizeForPrompt()
+- JAMAIS un endpoint Groq/Tavily sans rate limit
+
+## Après chaque tâche
+1. Met à jour CONTEXT.md du module modifié (1 ligne changelog max)
+2. Commit : feat:|fix:|refactor:|docs: + description courte
+3. Si fichier dépasse 400 lignes → le signaler immédiatement
+
+## Conventions
+- Backend : try/catch sur tout appel externe, console.error dans le catch
+- Frontend : var+function(){} sauf dashboard/seed/import (const/let+arrows)
+- Supabase : .maybeSingle(), .order(), .range() pour pagination
+- WhatsApp : UUID complet dans les IDs boutons, max 3 boutons, titre max 20 chars
+- Charte : fond #0B0D10, accent #C9B88C, texte #EBE6DC, titres Cormorant Garamond, body DM Sans

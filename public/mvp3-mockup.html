@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ImmOS — MVP3 Mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy-deep: #111c28; --navy: #0B0D10; --navy-mid: #0B0D10;
+    --gold: #C9B88C; --gold-dim: rgba(201,184,140,0.13); --gold-glow: rgba(201,184,140,0.25);
+    --cream: #E8E5DE; --cream-dim: rgba(232,229,222,0.6); --cream-muted: rgba(232,229,222,0.32);
+    --green: #4caf7d; --green-dim: rgba(76,175,125,0.13);
+    --orange: #e09c4b; --orange-dim: rgba(224,156,75,0.13); --red: #e05c4b;
+    --font-display: 'Cormorant Garamond', serif; --font-body: 'DM Sans', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:var(--font-body); background:linear-gradient(160deg,#0B0D10 0%,#0B0D10 50%,#13161B 100%); min-height:100vh; color:var(--cream); }
+
+  .switcher { position:fixed; top:0; left:0; right:0; z-index:999; background:rgba(17,28,40,0.98); backdrop-filter:blur(20px); border-bottom:1px solid rgba(201,184,140,0.1); display:flex; align-items:center; gap:8px; padding:10px 20px; }
+  .switcher-label { font-size:0.65rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.15em; margin-right:4px; }
+  .sw-btn { padding:5px 14px; border-radius:20px; border:1px solid rgba(201,184,140,0.2); background:transparent; color:var(--cream-dim); font-family:var(--font-body); font-size:0.76rem; cursor:pointer; transition:all 180ms; }
+  .sw-btn:hover { background:var(--gold-dim); color:var(--gold); }
+  .sw-btn.active { background:var(--gold-dim); border-color:rgba(201,184,140,0.5); color:var(--gold); font-weight:600; }
+
+  .screen { display:none; min-height:100vh; padding-top:48px; }
+  .screen.active { display:flex; }
+
+  .sidebar { width:190px; min-height:calc(100vh - 48px); background:rgba(17,28,40,0.97); border-right:1px solid rgba(201,184,140,0.07); padding:24px 0; flex-shrink:0; display:flex; flex-direction:column; }
+  .sidebar-brand { padding:0 20px 24px; border-bottom:1px solid rgba(201,184,140,0.07); margin-bottom:16px; }
+  .logo { font-family:var(--font-display); font-size:1.1rem; font-weight:700; color:var(--gold); letter-spacing:0.05em; }
+  .sub { font-size:0.6rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.15em; }
+  .nav-item { display:flex; align-items:center; gap:10px; padding:10px 20px; font-size:0.82rem; color:var(--cream-muted); cursor:pointer; border-left:2px solid transparent; }
+  .nav-item.active { color:var(--cream); background:rgba(201,184,140,0.07); border-left-color:var(--gold); }
+  .nav-item svg { width:15px; height:15px; opacity:0.7; }
+  .nav-item.active svg { opacity:1; }
+
+  .main { flex:1; padding:28px 36px; overflow-y:auto; }
+  .page-title { font-size:1.3rem; font-weight:600; }
+  .page-subtitle { font-size:0.78rem; color:var(--cream-muted); margin-bottom:24px; }
+  .breadcrumb { display:flex; align-items:center; gap:6px; font-size:0.76rem; color:var(--gold); margin-bottom:20px; cursor:pointer; }
+  .date-tag { font-size:0.72rem; color:var(--cream-muted); }
+
+  .card { background:rgba(26,37,53,0.85); border:1px solid rgba(201,184,140,0.09); border-radius:14px; backdrop-filter:blur(12px); box-shadow:0 2px 20px rgba(0,0,0,0.25); margin-bottom:16px; }
+  .card-inner { padding:22px 24px; }
+
+  .acq-hero { padding:24px 28px; border-bottom:1px solid rgba(201,184,140,0.08); display:flex; align-items:flex-start; justify-content:space-between; }
+  .acq-name { font-family:var(--font-display); font-size:1.6rem; font-weight:700; color:var(--cream); margin-bottom:4px; }
+  .acq-email { font-size:0.82rem; color:var(--cream-muted); }
+  .badge-chaud { background:rgba(224,92,75,0.2); border:1px solid rgba(224,92,75,0.4); color:#e05c4b; border-radius:20px; padding:5px 14px; font-size:0.8rem; font-weight:600; }
+  .acq-meta { padding:16px 28px; display:flex; align-items:center; gap:24px; border-bottom:1px solid rgba(201,184,140,0.07); flex-wrap:wrap; }
+  .meta-item { font-size:0.82rem; color:var(--cream-dim); }
+  .meta-item strong { color:var(--cream); }
+  .tag { display:inline-block; background:rgba(201,184,140,0.1); border:1px solid rgba(201,184,140,0.2); color:var(--gold); border-radius:6px; padding:3px 10px; font-size:0.74rem; margin:2px; }
+  .acq-move { padding:14px 28px 18px; }
+  .move-label { font-size:0.64rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.15em; margin-bottom:6px; }
+  .move-text { font-size:0.88rem; color:var(--gold); font-style:italic; }
+
+  .section-title { font-size:1rem; font-weight:600; color:var(--cream); margin-bottom:14px; }
+  .label-sm { font-size:0.62rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.15em; margin-bottom:8px; margin-top:14px; }
+
+  .signal-tag-pos { display:inline-block; background:rgba(76,175,125,0.1); border:1px solid rgba(76,175,125,0.25); color:#7dd4a8; border-radius:6px; padding:4px 11px; font-size:0.76rem; margin:3px; }
+  .signal-tag-neg { display:inline-block; background:rgba(201,184,140,0.08); border:1px solid rgba(201,184,140,0.22); color:var(--gold); border-radius:6px; padding:4px 11px; font-size:0.76rem; margin:3px; }
+
+  .dossier-row { display:flex; align-items:center; justify-content:space-between; padding:14px 0; border-bottom:1px solid rgba(232,229,222,0.06); }
+  .dossier-row:last-child { border-bottom:none; }
+  .dossier-adresse { font-size:0.88rem; font-weight:500; }
+  .dossier-meta { font-size:0.74rem; color:var(--cream-muted); margin-top:2px; }
+  .dossier-score { font-size:0.74rem; color:var(--cream-muted); display:flex; align-items:center; gap:12px; }
+  .score-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:4px; }
+  .score-dot.chaud { background:#e05c4b; box-shadow:0 0 6px rgba(224,92,75,0.5); }
+  .score-dot.tiede { background:var(--orange); box-shadow:0 0 6px rgba(224,156,75,0.5); }
+  .btn-dossier { font-size:0.74rem; color:var(--gold); background:var(--gold-dim); border:1px solid rgba(201,184,140,0.2); border-radius:6px; padding:5px 12px; cursor:pointer; }
+
+  .btn-concurrents { width:100%; background:linear-gradient(135deg,rgba(201,184,140,0.18),rgba(201,184,140,0.08)); border:1px solid rgba(201,184,140,0.35); border-radius:12px; padding:16px 22px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; transition:all 220ms; color:var(--cream); }
+  .btn-concurrents:hover { background:linear-gradient(135deg,rgba(201,184,140,0.28),rgba(201,184,140,0.15)); box-shadow:0 0 24px rgba(201,184,140,0.15); transform:translateY(-1px); }
+  .btn-conc-left { display:flex; align-items:center; gap:14px; }
+  .btn-conc-icon { width:38px; height:38px; border-radius:10px; background:rgba(201,184,140,0.15); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+  .btn-conc-title { font-size:0.92rem; font-weight:600; color:var(--gold); }
+  .btn-conc-sub { font-size:0.76rem; color:var(--cream-muted); margin-top:2px; }
+  .btn-conc-arrow { font-size:1.1rem; color:var(--gold); }
+
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+
+  /* SCREEN 2 */
+  .results-context { background:rgba(201,184,140,0.07); border:1px solid rgba(201,184,140,0.12); border-radius:12px; padding:16px 20px; margin-bottom:22px; display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+  .ctx-item { font-size:0.8rem; color:var(--cream-dim); }
+  .ctx-item strong { color:var(--gold); font-weight:500; }
+
+  .result-card { background:rgba(26,37,53,0.9); border:1px solid rgba(201,184,140,0.09); border-radius:14px; margin-bottom:14px; overflow:hidden; transition:all 220ms; }
+  .result-card:hover { border-color:rgba(201,184,140,0.25); box-shadow:0 4px 24px rgba(0,0,0,0.3); transform:translateY(-2px); }
+  .result-card.top { border-color:rgba(201,184,140,0.3); box-shadow:0 0 0 1px rgba(201,184,140,0.1),0 4px 20px rgba(0,0,0,0.3); }
+  .result-top-bar { background:linear-gradient(90deg,rgba(201,184,140,0.12),transparent); padding:6px 20px; display:flex; align-items:center; gap:8px; border-bottom:1px solid rgba(201,184,140,0.1); }
+  .top-match-label { font-size:0.65rem; color:var(--gold); text-transform:uppercase; letter-spacing:0.12em; font-weight:600; }
+  .result-body { padding:18px 20px; display:flex; gap:18px; }
+  .result-img { width:120px; height:90px; border-radius:8px; flex-shrink:0; overflow:hidden; position:relative; display:flex; align-items:center; justify-content:center; }
+  .img-placeholder { font-size:2rem; opacity:0.3; }
+  .agence-badge { position:absolute; bottom:6px; left:6px; background:rgba(17,28,40,0.9); border-radius:4px; padding:2px 7px; font-size:0.62rem; color:var(--cream-muted); }
+  .result-info { flex:1; }
+  .result-adresse { font-size:0.95rem; font-weight:600; margin-bottom:4px; }
+  .result-desc { font-size:0.78rem; color:var(--cream-dim); margin-bottom:10px; }
+  .result-tags { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }
+  .rtag { font-size:0.7rem; padding:2px 8px; border-radius:4px; background:rgba(232,229,222,0.06); color:var(--cream-dim); border:1px solid rgba(232,229,222,0.1); }
+  .rtag.match { background:rgba(76,175,125,0.1); border-color:rgba(76,175,125,0.25); color:#7dd4a8; }
+  .result-price { font-size:1.05rem; font-weight:700; color:var(--gold); }
+  .result-price-sub { font-size:0.72rem; color:var(--cream-muted); }
+
+  .score-panel { width:140px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; padding:8px 0; }
+  .score-circle { width:72px; height:72px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-direction:column; margin-bottom:10px; position:relative; }
+  .score-circle svg { position:absolute; top:0; left:0; width:100%; height:100%; transform:rotate(-90deg); }
+  .score-circle circle { fill:none; stroke-width:3; }
+  .track { stroke:rgba(201,184,140,0.1); }
+  .fill-95 { stroke:#4caf7d; stroke-dasharray:188; stroke-dashoffset:9; stroke-linecap:round; }
+  .fill-87 { stroke:#4caf7d; stroke-dasharray:188; stroke-dashoffset:24; stroke-linecap:round; }
+  .fill-72 { stroke:var(--orange); stroke-dasharray:188; stroke-dashoffset:53; stroke-linecap:round; }
+  .score-num { font-size:1.2rem; font-weight:700; position:relative; z-index:1; }
+  .score-num.green { color:#4caf7d; }
+  .score-num.orange { color:var(--orange); }
+  .score-label { font-size:0.62rem; color:var(--cream-muted); text-align:center; }
+
+  .justif { padding:12px 20px; background:rgba(201,184,140,0.04); border-top:1px solid rgba(201,184,140,0.07); }
+  .justif-title { font-size:0.62rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.12em; margin-bottom:8px; }
+  .justif-points { display:flex; flex-wrap:wrap; gap:6px; }
+  .justif-ok { font-size:0.74rem; color:#7dd4a8; background:rgba(76,175,125,0.08); border:1px solid rgba(76,175,125,0.2); border-radius:5px; padding:3px 10px; }
+  .justif-ok::before { content:"✓ "; }
+  .justif-warn { font-size:0.74rem; color:var(--orange); background:rgba(224,156,75,0.08); border:1px solid rgba(224,156,75,0.2); border-radius:5px; padding:3px 10px; }
+  .justif-warn::before { content:"△ "; }
+
+  .moov-section { padding:14px 20px; border-top:1px solid rgba(201,184,140,0.07); }
+  .moov-title { font-size:0.62rem; color:var(--cream-muted); text-transform:uppercase; letter-spacing:0.12em; margin-bottom:10px; }
+  .moov-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .moov-btn { font-size:0.78rem; padding:7px 14px; border-radius:8px; cursor:pointer; transition:all 180ms; border:1px solid; }
+  .moov-btn.primary { background:linear-gradient(135deg,rgba(201,184,140,0.2),rgba(201,184,140,0.1)); border-color:rgba(201,184,140,0.4); color:var(--gold); }
+  .moov-btn.ghost { background:transparent; border-color:rgba(232,229,222,0.12); color:var(--cream-dim); }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-thumb { background:rgba(201,184,140,0.2); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<div class="switcher">
+  <span class="switcher-label">Écran</span>
+  <button class="sw-btn active" onclick="showScreen(1,this)">① Fiche acquéreur</button>
+  <button class="sw-btn" onclick="showScreen(2,this)">② Résultats concurrents</button>
+</div>
+
+<!-- SCREEN 1 -->
+<div class="screen active" id="screen-1">
+  <div class="sidebar">
+    <div class="sidebar-brand"><div class="logo">ImmOS</div><div class="sub">Immobilier</div></div>
+    <div class="nav-item"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>Actions du jour</div>
+    <div class="nav-item active"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Acquéreurs</div>
+    <div class="nav-item"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Biens</div>
+  </div>
+  <div class="main">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+      <div class="page-title">Acquéreurs</div><div class="date-tag">lundi 9 mars 2026</div>
+    </div>
+    <div class="page-subtitle">Vue CRM — tous les dossiers actifs</div>
+    <div class="breadcrumb">← Acquéreurs</div>
+
+    <div class="card">
+      <div class="acq-hero">
+        <div><div class="acq-name">Thomas Dupont</div><div class="acq-email">thomas.dupont@gmail.com · 06 12 34 56 78</div></div>
+        <div class="badge-chaud">Chaud 9/10</div>
+      </div>
+      <div class="acq-meta">
+        <div class="meta-item"><strong>Budget max : 4 500 000 €</strong></div>
+        <div class="meta-item">Budget idéal : <strong>3 800 000 €</strong></div>
+        <div><span class="tag">investisseur</span><span class="tag">locataire actuel</span><span class="tag">achat cash</span></div>
+        <div class="meta-item" style="margin-left:auto">11 bien(s) visité(s) · depuis le 17 fév.</div>
+      </div>
+      <div class="acq-move">
+        <div class="move-label">Prochain move</div>
+        <div class="move-text">Mettre en avant la baisse de prix et le potentiel locatif. Proposer une simulation de rendement à 4,2 % net.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-inner">
+        <div class="section-title">Signaux détectés</div>
+        <div class="two-col">
+          <div>
+            <div class="label-sm">Points forts identifiés</div>
+            <span class="signal-tag-pos">agencement ouvert</span>
+            <span class="signal-tag-pos">appartement spacieux et lumineux</span>
+            <span class="signal-tag-pos">cuisine ouverte</span>
+            <span class="signal-tag-pos">luminosité</span>
+            <span class="signal-tag-pos">hauteur sous plafond</span>
+            <span class="signal-tag-pos">vue dégagée</span>
+            <span class="signal-tag-pos">charges faibles</span>
+          </div>
+          <div>
+            <div class="label-sm">Points de vigilance</div>
+            <span class="signal-tag-neg">prix légèrement au-dessus</span>
+            <span class="signal-tag-neg">pas de parking inclus</span>
+            <span class="signal-tag-neg">co-propriété ancienne</span>
+            <span class="signal-tag-neg">travaux de ravalement à venir</span>
+          </div>
+        </div>
+        <div class="label-sm" style="margin-top:18px">Critères prioritaires (consolidés sur 11 visites)</div>
+        <div style="margin-top:6px">
+          <span class="tag">3 chambres min</span><span class="tag">75008 / 75016 / 75017</span>
+          <span class="tag">étage élevé</span><span class="tag">ascenseur</span>
+          <span class="tag">≥ 90 m²</span><span class="tag">gardien ou digicode</span>
+          <span class="tag">balcon ou terrasse</span><span class="tag">duplex accepté</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-inner">
+        <div class="section-title">Dossiers AB — Biens visités</div>
+        <div class="dossier-row">
+          <div><div class="dossier-adresse">146 Boulevard Vincent Auriol, 75013</div><div class="dossier-meta">17 fév. · Visite · <span style="color:#e05c4b">Relance J+7 en attente</span></div></div>
+          <div class="dossier-score"><span><span class="score-dot chaud"></span>9/10</span><span class="btn-dossier">Dossier →</span></div>
+        </div>
+        <div class="dossier-row">
+          <div><div class="dossier-adresse">23 Rue de la Faisanderie, 75016</div><div class="dossier-meta">24 fév. · Contre-visite · Score en hausse</div></div>
+          <div class="dossier-score"><span><span class="score-dot chaud"></span>8/10</span><span class="btn-dossier">Dossier →</span></div>
+        </div>
+        <div class="dossier-row">
+          <div><div class="dossier-adresse">8 Avenue Niel, 75017</div><div class="dossier-meta">3 mars · Visite · Parking dealbreaker</div></div>
+          <div class="dossier-score"><span><span class="score-dot tiede"></span>5/10</span><span class="btn-dossier">Dossier →</span></div>
+        </div>
+        <div class="dossier-row">
+          <div><div class="dossier-adresse">12 Rue Lord Byron, 75008</div><div class="dossier-meta">5 mars · Visite · Hésitation co-propriété</div></div>
+          <div class="dossier-score"><span><span class="score-dot tiede"></span>6/10</span><span class="btn-dossier">Dossier →</span></div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-concurrents" onclick="showScreen(2,document.querySelectorAll('.sw-btn')[1])">
+      <div class="btn-conc-left">
+        <div class="btn-conc-icon">🔍</div>
+        <div>
+          <div class="btn-conc-title">Voir les biens correspondants chez les concurrents</div>
+          <div class="btn-conc-sub">12 biens trouvés sur SeLoger, PAP et agences partenaires · mis à jour il y a 2h</div>
+        </div>
+      </div>
+      <div class="btn-conc-arrow">→</div>
+    </button>
+  </div>
+</div>
+
+<!-- SCREEN 2 -->
+<div class="screen" id="screen-2">
+  <div class="sidebar">
+    <div class="sidebar-brand"><div class="logo">ImmOS</div><div class="sub">Immobilier</div></div>
+    <div class="nav-item"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4"/></svg>Actions du jour</div>
+    <div class="nav-item active"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Acquéreurs</div>
+    <div class="nav-item"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Biens</div>
+  </div>
+  <div class="main">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+      <div class="page-title">Biens concurrents — Thomas Dupont</div><div class="date-tag">lundi 9 mars 2026</div>
+    </div>
+    <div class="page-subtitle">Matchmaking automatique · sources : SeLoger, PAP, Leboncoin, Belles Demeures</div>
+    <div class="breadcrumb" onclick="showScreen(1,document.querySelectorAll('.sw-btn')[0])">← Thomas Dupont</div>
+
+    <div class="results-context">
+      <div class="ctx-item">Profil : <strong>Investisseur · achat cash</strong></div>
+      <div class="ctx-item">Budget : <strong>3,8M€ idéal · 4,5M€ max</strong></div>
+      <div class="ctx-item">Surface : <strong>≥ 90 m²</strong></div>
+      <div class="ctx-item">Secteurs : <strong>75008 · 75016 · 75017</strong></div>
+      <div class="ctx-item">Critères : <strong>3 ch · ascenseur · étage élevé</strong></div>
+      <div class="ctx-item" style="margin-left:auto;color:#7dd4a8"><strong>12 biens trouvés</strong></div>
+    </div>
+
+    <!-- RÉSULTAT 1 -->
+    <div class="result-card top">
+      <div class="result-top-bar"><span>✦</span><span class="top-match-label">Meilleure correspondance</span></div>
+      <div class="result-body">
+        <div class="result-img" style="background:linear-gradient(135deg,#1e3a2f,#2d4a3e)">
+          <div class="img-placeholder">🏛</div><div class="agence-badge">Belles Demeures</div>
+        </div>
+        <div class="result-info">
+          <div class="result-adresse">18 Avenue Foch, 75016 Paris</div>
+          <div class="result-desc">Appartement 5 pièces · 118 m² · 7ème étage · ascenseur · gardien · terrasse 12 m²</div>
+          <div class="result-tags">
+            <span class="rtag match">118 m²</span><span class="rtag match">4 chambres</span><span class="rtag match">75016</span>
+            <span class="rtag match">ascenseur</span><span class="rtag match">gardien</span><span class="rtag match">étage élevé</span><span class="rtag">cave incluse</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:10px">
+            <div class="result-price">3 950 000 €</div>
+            <div class="result-price-sub">33 475 €/m² · dans budget</div>
+          </div>
+        </div>
+        <div class="score-panel">
+          <div class="score-circle">
+            <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/><circle class="fill-95" cx="36" cy="36" r="30"/></svg>
+            <span class="score-num green">95%</span>
+          </div>
+          <div class="score-label">Score de<br>compatibilité</div>
+        </div>
+      </div>
+      <div class="justif">
+        <div class="justif-title">Pourquoi ce bien correspond</div>
+        <div class="justif-points">
+          <span class="justif-ok">Budget OK (3,95M€)</span><span class="justif-ok">4 chambres</span>
+          <span class="justif-ok">118 m²</span><span class="justif-ok">7ème étage</span>
+          <span class="justif-ok">Gardien</span><span class="justif-ok">75016 prioritaire</span>
+          <span class="justif-warn">Pas de parking mentionné</span>
+        </div>
+      </div>
+      <div class="moov-section">
+        <div class="moov-title">Moves suggérés</div>
+        <div class="moov-actions">
+          <button class="moov-btn primary">📞 Contacter Belles Demeures pour organiser une visite</button>
+          <button class="moov-btn ghost">✉ Envoyer la fiche à Thomas</button>
+          <button class="moov-btn ghost">📋 Ajouter à ses dossiers AB</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RÉSULTAT 2 -->
+    <div class="result-card">
+      <div class="result-body">
+        <div class="result-img" style="background:linear-gradient(135deg,#1e2f42,#2d3f55)">
+          <div class="img-placeholder">🏢</div><div class="agence-badge">SeLoger</div>
+        </div>
+        <div class="result-info">
+          <div class="result-adresse">6 Rue Spontini, 75016 Paris</div>
+          <div class="result-desc">Appartement 4 pièces · 97 m² · 5ème étage · ascenseur · parquet ancien · lumineux</div>
+          <div class="result-tags">
+            <span class="rtag match">97 m²</span><span class="rtag match">3 chambres</span><span class="rtag match">75016</span>
+            <span class="rtag match">ascenseur</span><span class="rtag">parquet</span><span class="rtag">co-propriété récente</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:10px">
+            <div class="result-price">3 650 000 €</div>
+            <div class="result-price-sub">37 629 €/m² · sous budget idéal</div>
+          </div>
+        </div>
+        <div class="score-panel">
+          <div class="score-circle">
+            <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/><circle class="fill-87" cx="36" cy="36" r="30"/></svg>
+            <span class="score-num green">87%</span>
+          </div>
+          <div class="score-label">Score de<br>compatibilité</div>
+        </div>
+      </div>
+      <div class="justif">
+        <div class="justif-title">Pourquoi ce bien correspond</div>
+        <div class="justif-points">
+          <span class="justif-ok">Budget OK (3,65M€)</span><span class="justif-ok">3 chambres</span>
+          <span class="justif-ok">97 m²</span><span class="justif-ok">75016 prioritaire</span>
+          <span class="justif-warn">Étage 5 (préfère plus élevé)</span><span class="justif-warn">Pas de gardien</span>
+        </div>
+      </div>
+      <div class="moov-section">
+        <div class="moov-title">Moves suggérés</div>
+        <div class="moov-actions">
+          <button class="moov-btn primary">📞 Contacter l'agence pour visite</button>
+          <button class="moov-btn ghost">✉ Envoyer la fiche à Thomas</button>
+          <button class="moov-btn ghost">📋 Ajouter aux dossiers AB</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RÉSULTAT 3 -->
+    <div class="result-card">
+      <div class="result-body">
+        <div class="result-img" style="background:linear-gradient(135deg,#281e2e,#3a2d42)">
+          <div class="img-placeholder">🏠</div><div class="agence-badge">PAP</div>
+        </div>
+        <div class="result-info">
+          <div class="result-adresse">34 Rue de Prony, 75017 Paris</div>
+          <div class="result-desc">Appartement 4 pièces · 105 m² · 3ème étage · ascenseur · double séjour · parking inclus</div>
+          <div class="result-tags">
+            <span class="rtag match">105 m²</span><span class="rtag match">3 chambres</span><span class="rtag match">75017</span>
+            <span class="rtag match">parking inclus</span><span class="rtag">double séjour</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:10px">
+            <div class="result-price">4 100 000 €</div>
+            <div class="result-price-sub">39 047 €/m² · légèrement au-dessus idéal</div>
+          </div>
+        </div>
+        <div class="score-panel">
+          <div class="score-circle">
+            <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/><circle class="fill-72" cx="36" cy="36" r="30"/></svg>
+            <span class="score-num orange">72%</span>
+          </div>
+          <div class="score-label">Score de<br>compatibilité</div>
+        </div>
+      </div>
+      <div class="justif">
+        <div class="justif-title">Pourquoi ce bien correspond</div>
+        <div class="justif-points">
+          <span class="justif-ok">Parking inclus</span><span class="justif-ok">105 m²</span><span class="justif-ok">75017</span>
+          <span class="justif-warn">Prix au-dessus du budget idéal</span>
+          <span class="justif-warn">Étage 3 (préfère plus haut)</span><span class="justif-warn">Pas de gardien</span>
+        </div>
+      </div>
+      <div class="moov-section">
+        <div class="moov-title">Moves suggérés</div>
+        <div class="moov-actions">
+          <button class="moov-btn primary">📞 Contacter le vendeur directement (PAP)</button>
+          <button class="moov-btn ghost">✉ Envoyer avec note sur le parking</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;padding:20px 0;font-size:0.78rem;color:var(--cream-muted)">9 autres biens · affiner les critères →</div>
+  </div>
+</div>
+
+<script>
+function showScreen(n,btn){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.sw-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('screen-'+n).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>

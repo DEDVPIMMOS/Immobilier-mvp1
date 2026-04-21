@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page introuvable — ImmOS</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0B0D10">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/design-system.css">
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0B0D10 0%, #0B0D10 50%, #0B0D10 100%);
+      font-family: 'Inter', sans-serif;
+      color: rgba(232,229,222, 0.9);
+      padding: 24px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    body.loaded { opacity: 1; }
+    .card {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      padding: 48px 40px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+    }
+    .logo {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px;
+      color: #C9B88C;
+      letter-spacing: 4px;
+      margin-bottom: 32px;
+    }
+    .code {
+      font-size: 72px;
+      font-weight: 300;
+      color: rgba(201,184,140, 0.3);
+      line-height: 1;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    p {
+      font-size: 14px;
+      color: rgba(232,229,222, 0.5);
+      margin-bottom: 32px;
+      line-height: 1.6;
+    }
+    .btn {
+      display: inline-block;
+      background: linear-gradient(135deg, #C9B88C, #c9a227);
+      color: #0B0D10;
+      font-weight: 600;
+      font-size: 15px;
+      padding: 14px 32px;
+      border-radius: 12px;
+      text-decoration: none;
+      letter-spacing: 0.3px;
+      transition: filter 0.2s;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .links {
+      margin-top: 24px;
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .link {
+      font-size: 13px;
+      color: rgba(201,184,140, 0.7);
+      text-decoration: none;
+    }
+    .link:hover { color: #C9B88C; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">ImmOS</div>
+    <div class="code">404</div>
+    <h1>Page introuvable</h1>
+    <p>Cette page n'existe pas ou a été déplacée.</p>
+    <a href="/dashboard-frontend.html" class="btn">Retour au dashboard</a>
+    <div class="links">
+      <a href="/upload.html" class="link">Nouvelle visite</a>
+      <a href="/login.html" class="link">Connexion</a>
+    </div>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      requestAnimationFrame(function() { document.body.classList.add('loaded'); });
+    });
+  </script>
+</body>
+</html>

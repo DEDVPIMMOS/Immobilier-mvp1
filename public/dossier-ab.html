@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F8F7F4">
+  <title>Dossier AB — ImmOS</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind with LIGHT THEME remapping -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          toit: { bg: '#F8F7F4', dark: '#FFFFFF', card: '#FFFFFF', text: '#141311', accent: '#8B6914' },
+          red: { 300: '#B33B2A', 400: '#B33B2A', 500: '#B33B2A' },
+          emerald: { 500: '#2D7A50', 600: '#2D7A50' },
+          amber: { 300: '#946B15', 400: '#946B15', 500: '#946B15' },
+        },
+        fontFamily: { serif: ['"Instrument Serif"', 'Georgia', 'serif'] }
+      }
+    }
+  }
+  </script>
+
+  <style>
+  /* ══════════════════════════════════════════════════════
+     IMMOS LIGHT DESIGN SYSTEM — Dossier AB
+     ══════════════════════════════════════════════════════ */
+  :root {
+    --bg: #F8F7F4;
+    --white: #FFFFFF;
+    --ink: #141311;
+    --ink2: #5C5850;
+    --ink3: #A09C93;
+    --ink4: #C8C4BB;
+    --line: #E8E5DE;
+    --line2: #D5D1C8;
+    --accent: #8B6914;
+    --accentBg: #F5F0E4;
+    --accentLine: #E2D5B5;
+    --red: #B33B2A;
+    --redBg: #FDF2F0;
+    --green: #2D7A50;
+    --greenBg: #EEF8F2;
+    --display: 'Instrument Serif', Georgia, serif;
+    --body: 'Plus Jakarta Sans', system-ui, sans-serif;
+    /* Legacy vars the JS/HTML references */
+    --toit-bg: #F8F7F4;
+    --toit-card: rgba(0,0,0,0.02);
+    --toit-text: #141311;
+    --toit-muted: #5C5850;
+    --toit-border: #E8E5DE;
+    --toit-accent: #8B6914;
+    --cream: #141311;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--body);
+    background: var(--bg) !important;
+    color: var(--ink) !important;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    opacity: 0.018;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+  }
+
+  /* ── Cards ─────────────────────────────────────── */
+  .card, .header-card {
+    background: var(--white) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 20px !important;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.03) !important;
+  }
+
+  /* ── Badges ────────────────────────────────────── */
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 500; }
+  .badge.chaud { background: var(--greenBg) !important; color: var(--green) !important; }
+  .badge.tiede { background: var(--accentBg) !important; color: var(--accent) !important; }
+  .badge.froid { background: rgba(0,0,0,0.04) !important; color: var(--ink3) !important; }
+  .badge.statut-chaud { background: #FDF2F0 !important; color: #B33B2A !important; border-radius: 20px; }
+  .badge.statut-tiede { background: #FBF5E8 !important; color: #946B15 !important; border-radius: 20px; }
+  .badge.statut-froid { background: #EFF6F9 !important; color: #2B6B87 !important; border-radius: 20px; }
+  .badge.statut-perdu { background: rgba(0,0,0,.04) !important; color: var(--ink3) !important; border-radius: 20px; }
+
+  /* ── Statut pills ──────────────────────────────── */
+  .statut-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .statut-pill { padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; opacity: 0.55; }
+  .statut-pill:hover { opacity: 0.85; }
+  .statut-pill.active { opacity: 1; }
+  .statut-pill[data-val="Chaud"] { background: #FDF2F0 !important; color: #B33B2A !important; border-color: #F0CFC9 !important; }
+  .statut-pill[data-val="Tiède"] { background: #FBF5E8 !important; color: #946B15 !important; border-color: #EAD9AE !important; }
+  .statut-pill[data-val="Froid"] { background: #EFF6F9 !important; color: #2B6B87 !important; border-color: #D5E8EF !important; }
+  .statut-pill[data-val="Perdu"] { background: rgba(0,0,0,.04) !important; color: var(--ink3) !important; }
+
+  /* ── Prochaine action card ─────────────────────── */
+  .prochaine-action-card { background: var(--accentBg); border: 1px solid var(--accentLine); border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  .action-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: var(--accentBg); border: 1px solid var(--accentLine); border-radius: 10px; font-size: 13px; margin: 4px; cursor: pointer; transition: background 0.15s; color: var(--ink); }
+  .action-chip:hover { background: rgba(139,105,20,0.15); }
+
+  /* ── Timeline ──────────────────────────────────── */
+  .tl-line { position: absolute; left: 15px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .tl-dot { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; z-index: 1; }
+  .tl-dot.visite { background: #2B6B87 !important; }
+  .tl-dot.relance { background: #8B6914 !important; }
+  .tl-dot.reponse { background: #5B4CA3 !important; }
+  .tl-dot.contre_visite { background: #946B15 !important; }
+  .tl-dot.offre { background: #8B6914 !important; }
+  .tl-dot.note { background: #A09C93 !important; }
+  .tl-dot.perdu, .tl-dot.clos { background: #B33B2A !important; }
+
+  /* ── Modal ─────────────────────────────────────── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(4px); }
+  .modal-overlay.hidden { display: none !important; }
+
+  /* ── Copy button ───────────────────────────────── */
+  .btn-copy { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 8px; font-size: 12px; border: 1px solid var(--line); color: var(--ink3); background: transparent; cursor: pointer; transition: all 0.15s; }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-copy.copied { border-color: var(--green); color: var(--green); }
+
+  /* ── CR block ──────────────────────────────────── */
+  pre.cr-block { white-space: pre-wrap; word-break: break-word; font-family: var(--body); font-size: 13px; line-height: 1.65; color: var(--ink) !important; background: #F2F1ED !important; border-radius: 12px; padding: 14px; border: 1px solid var(--line) !important; margin-top: 10px; }
+
+  /* ── Skeleton ──────────────────────────────────── */
+  .skeleton { background: linear-gradient(90deg, rgba(0,0,0,.03) 25%, rgba(0,0,0,.06) 50%, rgba(0,0,0,.03) 75%) !important; background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: 8px; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* ── Section label ─────────────────────────────── */
+  .section-label { font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--accent) !important; margin-bottom: 10px; }
+
+  /* ── Inputs ────────────────────────────────────── */
+  input, select, textarea { font-family: var(--body); }
+  select option { background: var(--white) !important; color: var(--ink) !important; }
+  select, input[type="text"], input[type="date"], input[type="number"], textarea {
+    background: var(--bg) !important; color: var(--ink) !important; border-color: var(--line) !important;
+  }
+
+  /* ── Touch targets ─────────────────────────────── */
+  .touch-target { min-height: 44px; display: inline-flex; align-items: center; }
+  select.touch-target, input.touch-target { display: block; }
+
+  /* ── Timeline filter buttons ───────────────────── */
+  .tl-filter-btn { background: rgba(0,0,0,.04); border: 1px solid var(--line); font-size: 12px; padding: 5px 14px; border-radius: 20px; cursor: pointer; color: var(--ink2); transition: all 0.15s; font-family: var(--body); }
+  .tl-filter-btn.active { color: var(--white); background: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .tl-filter-btn:hover:not(.active) { color: var(--ink); background: rgba(0,0,0,.06); }
+
+  /* ── Note inline ───────────────────────────────── */
+  .note-inline-area { display: none; margin-top: 8px; }
+  .note-inline-area textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 12px; padding: 8px; font-family: var(--body); resize: vertical; min-height: 56px; box-sizing: border-box; }
+  .note-inline-area textarea:focus { outline: none; border-color: var(--accentLine); }
+  .note-saved { font-size: 11px; font-style: italic; margin-top: 6px; color: var(--ink3); }
+
+  /* ── Print ──────────────────────────────────────── */
+  @media print {
+    .no-print { display: none !important; }
+    body { background: #fff !important; color: #000 !important; }
+    .card { background: #fff !important; border: 1px solid #ddd !important; break-inside: avoid; }
+    .tl-line { background: #ddd !important; }
+    .tl-dot { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    pre.cr-block { background: #f8f8f8 !important; color: #333 !important; border-color: #ddd !important; }
+    .section-label { color: #666 !important; }
+    #stickyNav { display: none !important; }
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── FadeUp animation ──────────────────────────── */
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .card, .header-card { animation: fadeUp 0.4s ease-out both; }
+
+  /* ── Bottom bar mobile ─────────────────────────── */
+  .bb { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); z-index: 100; padding: 8px 0 env(safe-area-inset-bottom, 8px); }
+  .bb-inner { display: flex; justify-content: space-around; align-items: center; max-width: 480px; margin: 0 auto; }
+  .bb-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--ink3); text-decoration: none; padding: 4px 12px; transition: color 0.15s; }
+  .bb-item:hover, .bb-item.active { color: var(--accent); }
+  .bb-item svg { width: 22px; height: 22px; }
+  @media (min-width: 768px) { .bb { display: none !important; } }
+
+  /* ── Matchmaker banner ─────────────────────────── */
+  #matchmakerBanner { background: rgba(248,247,244,.97) !important; border-color: var(--line) !important; }
+  </style>
+
+  <link rel="manifest" href="/manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <link rel="apple-touch-icon" href="/img/logo-toit.png">
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+</head>
+<body>
+
+  <!-- Sticky nav (affiché au scroll) -->
+  <div id="stickyNav" style="display:none;position:sticky;top:0;z-index:100;background:rgba(248,247,244,0.92);border-bottom:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:0 16px;">
+    <div class="flex items-center justify-between max-w-2xl mx-auto" style="height:52px;">
+      <a href="/dashboard-frontend.html" class="flex items-center gap-1.5 text-sm touch-target" style="color:var(--accent);">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
+        <span id="stickyNom" class="font-medium truncate" style="max-width:160px;"></span>
+      </a>
+      <span id="stickyScore" class="badge tiede" style="font-size:11px;"></span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header style="border-bottom:1px solid var(--line); padding:16px 0 14px; text-align:center; background:rgba(248,247,244,0.8); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);">
+    <a href="/dashboard-frontend.html" class="block" style="text-decoration:none;">
+      <h1 style="font-family:var(--display);font-size:1.5rem;font-weight:400;letter-spacing:0.04em;margin:0;color:var(--ink);">Imm<em style="font-style:italic;color:var(--accent);">OS</em></h1>
+      <p style="font-size:10px;letter-spacing:0.3em;margin-top:-2px;color:var(--ink3);">CRM IMMOBILIER</p>
+    </a>
+  </header>
+
+  <div class="max-w-2xl mx-auto px-4 py-5">
+
+    <!-- Back nav -->
+    <div class="flex items-center justify-between mb-5">
+      <a href="/dashboard-frontend.html" class="flex items-center gap-1.5 text-sm hover:underline touch-target" style="color:var(--accent);">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+          <path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/>
+        </svg>
+        Acquereurs
+      </a>
+      <div class="flex items-center gap-3">
+        <button type="button" id="btnPartager" onclick="partagerDossier()" class="no-print flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition cursor-pointer touch-target" style="border-color:var(--line);color:var(--ink3);" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--line)';this.style.color='var(--ink3)'">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
+            <path d="M13 4.5a2.5 2.5 0 1 1 .702 1.737L6.97 9.604a2.518 2.518 0 0 1 0 .792l6.733 3.367a2.5 2.5 0 1 1-.671 1.341l-6.733-3.367a2.5 2.5 0 1 1 0-3.475l6.733-3.366A2.52 2.52 0 0 1 13 4.5Z"/>
+          </svg>
+          Partager
+        </button>
+        <button type="button" onclick="window.print()" class="no-print flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition cursor-pointer touch-target" style="border-color:var(--line);color:var(--ink3);" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--line)';this.style.color='var(--ink3)'">Imprimer</button>
+        <button type="button" id="btnCopyAll" onclick="copyAllDossier()" class="no-print flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition cursor-pointer touch-target" style="border-color:var(--line);color:var(--ink3);" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--line)';this.style.color='var(--ink3)'">Copier tout</button>
+        <a href="/dashboard-frontend.html#/actions" class="no-print text-sm hover:underline" style="color:var(--ink3);">Actions</a>
+      </div>
+    </div>
+
+    <!-- Loading skeleton -->
+    <div id="loading">
+      <div class="card mb-4">
+        <div class="skeleton h-5 w-48 mb-2"></div>
+        <div class="skeleton h-4 w-36 mb-4"></div>
+        <div class="flex gap-2">
+          <div class="skeleton h-6 w-16 rounded-full"></div>
+          <div class="skeleton h-6 w-20 rounded-full"></div>
+        </div>
+      </div>
+      <div class="card mb-4">
+        <div class="skeleton h-4 w-24 mb-3"></div>
+        <div class="skeleton h-3 w-full mb-2"></div>
+        <div class="skeleton h-3 w-4/5 mb-2"></div>
+        <div class="skeleton h-3 w-3/5"></div>
+      </div>
+      <div class="card">
+        <div class="skeleton h-4 w-20 mb-3"></div>
+        <div class="skeleton h-3 w-full mb-2"></div>
+        <div class="skeleton h-3 w-2/3"></div>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="error" class="hidden text-center py-12" style="color:var(--red);"></div>
+
+    <!-- Content -->
+    <div id="content" class="hidden">
+
+      <!-- Prochaine action -->
+      <div id="prochaineActionCard" class="prochaine-action-card hidden">
+        <span style="font-size:18px;flex-shrink:0;">📅</span>
+        <div>
+          <span class="text-xs font-semibold" style="color:var(--accent);text-transform:uppercase;letter-spacing:0.08em;">Prochaine action</span>
+          <p id="prochaineActionTxt" class="text-sm mt-0.5" style="color:var(--ink);"></p>
+        </div>
+      </div>
+
+      <!-- En-tete dossier (enrichi) -->
+      <div class="header-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <h1 id="acqNom" style="font-family:var(--display);font-size:32px;color:var(--ink);margin:0 0 4px 0;"></h1>
+            <h2 id="dossierNom" class="font-semibold text-lg mb-0.5" style="font-family:var(--display);display:none;"></h2>
+            <div id="acqContact" style="color:var(--ink3);font-size:14px;margin-bottom:12px;"></div>
+            <p id="dossierBien" class="text-sm mb-3" style="color:var(--accent);"></p>
+            <div id="profilBadges" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+            <div class="flex flex-wrap gap-2 mb-2">
+              <span id="dossierScore" class="badge tiede">—/10</span>
+              <span id="dossierStatut" class="badge statut-froid"></span>
+              <span id="dossierVisites" class="badge froid hidden"></span>
+              <span id="dossierBudget" class="badge hidden" style="background:var(--accentBg);color:var(--accent);"></span>
+            </div>
+            <!-- Statut pills selector -->
+            <div class="statut-pills no-print" id="statutPills">
+              <button class="statut-pill" data-val="Chaud" onclick="changerStatut('Chaud')">Chaud</button>
+              <button class="statut-pill" data-val="Tiède" onclick="changerStatut('Tiède')">Tiède</button>
+              <button class="statut-pill" data-val="Froid" onclick="changerStatut('Froid')">Froid</button>
+              <button class="statut-pill" data-val="Perdu" onclick="changerStatut('Perdu')">Perdu</button>
+            </div>
+            <div id="biensVisitesInfo" style="color:var(--ink3);font-size:13px;margin-top:8px;"></div>
+            <p id="derniereActivite" style="font-size:12px;margin-top:8px;"></p>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div id="scoreBadge" style="font-size:18px;font-weight:700;color:var(--accent);"></div>
+            <div id="scoreSourceBadge" style="margin-top:4px;font-size:11px;font-weight:500;"></div>
+            <div id="degradationBadge" style="margin-top:2px;font-size:11px;color:var(--ink3);"></div>
+            <div id="inactiviteBadge" style="margin-top:4px;font-size:11px;font-weight:500;"></div>
+            <div id="budgetInfo" style="margin-top:8px;font-size:13px;color:var(--ink2);"></div>
+            <a href="/upload.html" class="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border transition touch-target mt-3" style="border-color:var(--accent);color:var(--accent);white-space:nowrap;text-decoration:none;" onmouseover="this.style.background='var(--accentBg)'" onmouseout="this.style.background='transparent'">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                <path d="M5.127 3.502 5.25 3.5h9.5c.041 0 .082 0 .123.002A2.251 2.251 0 0 0 12.75 2h-5.5a2.251 2.251 0 0 0-2.123 1.502Z"/>
+                <path fill-rule="evenodd" d="M4 6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H4Zm0 2h1.5v1H4V8Zm2.5 0H9v1H6.5V8Zm3.5 0h1.5v1H10V8Zm2.5 0H14v1h-1.5V8ZM4 11h1.5v1H4v-1Zm2.5 0H9v1H6.5v-1Zm3.5 0h1.5v1H10v-1Zm2.5 0H14v1h-1.5v-1ZM4 14h6v-1H4v1Zm7.5-1h2.5v1h-2.5v-1Z" clip-rule="evenodd"/>
+              </svg>
+              Nouvelle visite
+            </a>
+          </div>
+        </div>
+        <div id="actionSuggereeLine" class="hidden mt-3 flex items-center gap-2 text-sm" style="color:var(--accent);">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 flex-shrink-0">
+            <path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/>
+          </svg>
+          <span id="actionSuggereeTxt"></span>
+        </div>
+      </div>
+
+      <!-- Prochain Move Recommande -->
+      <div id="prochainMoveSection" class="card" style="display:none;border-left:3px solid var(--accent);margin-bottom:16px;">
+        <div class="section-label">PROCHAIN MOVE RECOMMANDE</div>
+        <p id="prochainMoveTexte" style="color:var(--accent);font-style:italic;font-size:15px;line-height:1.6;margin:0;"></p>
+      </div>
+
+      <!-- Signaux Detectes -->
+      <div id="signauxSection" class="card" style="margin-bottom:16px;">
+        <div class="section-label">SIGNAUX DETECTES</div>
+        <div style="margin-bottom:12px;">
+          <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">POINTS FORTS IDENTIFIES</div>
+          <div id="pointsFortsTags" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--ink3);margin-bottom:8px;">POINTS DE VIGILANCE</div>
+          <div id="pointsVigilanceTags" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+        </div>
+      </div>
+
+      <!-- Criteres Prioritaires -->
+      <div id="criteresSection" class="card" style="display:none;margin-bottom:16px;">
+        <div id="criteresLabel" class="section-label">CRITERES PRIORITAIRES</div>
+        <div id="criteresTags" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      </div>
+
+      <!-- Analyse IA -->
+      <div class="card mb-4" id="analyseCard">
+        <div class="section-label">Analyse</div>
+        <div id="pfBlock" class="mb-3 hidden">
+          <p class="text-xs mb-1" style="color:var(--green);text-transform:uppercase;letter-spacing:0.05em;">Points forts</p>
+          <div id="pfList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+        <div id="pfaBlock" class="mb-3 hidden">
+          <p class="text-xs mb-1" style="color:#946B15;text-transform:uppercase;letter-spacing:0.05em;">Points de vigilance</p>
+          <div id="pfList2" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+        <div id="sigBlock" class="mb-3 hidden">
+          <p class="text-xs mb-1" style="color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Signaux d'achat</p>
+          <div id="sigList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+        <div id="objBlock" class="hidden">
+          <p class="text-xs mb-1" style="color:#2B6B87;text-transform:uppercase;letter-spacing:0.05em;">A creuser</p>
+          <div id="objList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+        <p id="analyseVide" class="text-sm" style="color:var(--ink3);">Aucune analyse disponible.</p>
+      </div>
+
+      <!-- CR Vendeur (accordion ferme par defaut) -->
+      <div class="card mb-4 hidden" id="crvCard">
+        <button type="button" onclick="var b=document.getElementById('crvBody');var a=document.getElementById('crvArrow');if(b.style.display==='none'){b.style.display='';a.style.transform='rotate(180deg)';}else{b.style.display='none';a.style.transform='';}" class="flex items-center justify-between w-full text-left" style="cursor:pointer;">
+          <div class="section-label mb-0">CR Vendeur</div>
+          <svg id="crvArrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4" style="color:var(--ink4);transition:transform 0.2s;"><path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>
+        </button>
+        <div id="crvBody" style="display:none;margin-top:8px;">
+          <div class="flex justify-end mb-1">
+            <button class="btn-copy" id="btn-copy-crv" onclick="copyField('crv-pre','btn-copy-crv')">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="w-3.5 h-3.5">
+                <path d="M3.5 2A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h6a1.5 1.5 0 0 0 1.5-1.5V8.621a1.5 1.5 0 0 0-.44-1.06L7.439 4.44A1.5 1.5 0 0 0 6.379 4H3.5ZM6 4.5v2.121a.5.5 0 0 0 .5.5H8.621L6 4.5ZM12 7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1v-.5H8v.5h4V8h-.5V7H12Z"/>
+              </svg>
+              Copier
+            </button>
+          </div>
+          <pre id="crv-pre" class="cr-block"></pre>
+        </div>
+      </div>
+
+      <!-- CR Interne -->
+      <div class="card mb-4 hidden" id="criCard">
+        <div class="flex items-center justify-between mb-1">
+          <div class="section-label mb-0">Notes internes</div>
+          <button class="btn-copy" id="btn-copy-cri" onclick="copyField('cri-content','btn-copy-cri')">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="w-3.5 h-3.5">
+              <path d="M3.5 2A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h6a1.5 1.5 0 0 0 1.5-1.5V8.621a1.5 1.5 0 0 0-.44-1.06L7.439 4.44A1.5 1.5 0 0 0 6.379 4H3.5ZM6 4.5v2.121a.5.5 0 0 0 .5.5H8.621L6 4.5ZM12 7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1v-.5H8v.5h4V8h-.5V7H12Z"/>
+            </svg>
+            Copier
+          </button>
+        </div>
+        <div id="cri-content"></div>
+        <pre id="cri-pre" class="cr-block" style="display:none;"></pre>
+      </div>
+
+      <!-- Negociation -->
+      <div id="negoCard" class="card mb-4 hidden" style="border-color:var(--accentLine);">
+        <div class="section-label" style="color:var(--accent);margin-bottom:12px;">Negociation</div>
+        <div id="negoTimeline" style="margin-bottom:12px;"></div>
+        <div id="negoEcart" style="margin-bottom:12px;"></div>
+        <div id="negoProgressWrap" style="margin-bottom:12px;display:none;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+            <span style="font-size:11px;color:var(--ink3);">Progression</span>
+            <span id="negoProgressPct" style="font-size:11px;font-weight:600;color:var(--accent);"></span>
+          </div>
+          <div style="width:100%;height:8px;border-radius:4px;background:rgba(0,0,0,.04);overflow:hidden;">
+            <div id="negoProgressBar" style="height:100%;border-radius:4px;transition:width 0.5s;"></div>
+          </div>
+        </div>
+        <div id="negoDeadline" style="font-size:11px;color:var(--ink3);margin-bottom:12px;display:none;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" onclick="ouvrirNegoForm('offre')" style="font-size:11px;padding:6px 14px;border-radius:20px;background:rgba(0,0,0,.03);border:1px solid var(--line);color:var(--ink);cursor:pointer;">Nouvelle offre</button>
+          <button type="button" onclick="ouvrirNegoForm('contre_offre_vendeur')" style="font-size:11px;padding:6px 14px;border-radius:20px;background:rgba(0,0,0,.03);border:1px solid var(--line);color:var(--ink);cursor:pointer;">Contre-offre vendeur</button>
+          <button type="button" onclick="enregistrerNego('accord')" style="font-size:11px;padding:6px 14px;border-radius:20px;background:var(--greenBg);border:1px solid rgba(45,122,80,0.2);color:var(--green);cursor:pointer;">Accord</button>
+          <button type="button" onclick="enregistrerNego('refus')" style="font-size:11px;padding:6px 14px;border-radius:20px;background:var(--redBg);border:1px solid rgba(179,59,42,0.2);color:var(--red);cursor:pointer;">Refus</button>
+        </div>
+        <div id="negoForm" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:var(--bg);border:1px solid var(--line);">
+          <input id="negoMontant" type="number" placeholder="Montant (€)" style="width:100%;padding:8px 12px;border-radius:12px;background:var(--white);border:1px solid var(--line);color:var(--ink);font-size:13px;margin-bottom:8px;font-family:inherit;">
+          <input id="negoNote" type="text" placeholder="Note (optionnel)" style="width:100%;padding:8px 12px;border-radius:12px;background:var(--white);border:1px solid var(--line);color:var(--ink);font-size:13px;margin-bottom:8px;font-family:inherit;">
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="negoSubmitBtn" onclick="submitNego()" style="font-size:12px;padding:8px 16px;border-radius:20px;background:var(--ink);color:var(--white);border:none;cursor:pointer;font-weight:600;">Enregistrer</button>
+            <button type="button" onclick="document.getElementById('negoForm').style.display='none'" style="font-size:12px;padding:8px 16px;border-radius:20px;background:rgba(0,0,0,.03);border:1px solid var(--line);color:var(--ink);cursor:pointer;">Annuler</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Proposition relance -->
+      <div class="card mb-4 hidden" id="relanceCard" style="border-color:var(--accentLine);">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4" style="color:var(--accent);">
+              <path d="M3 4a2 2 0 0 0-2 2v1.161l8.441 4.221a1.25 1.25 0 0 0 1.118 0L19 7.162V6a2 2 0 0 0-2-2H3Z"/>
+              <path d="m19 8.839-7.77 3.885a2.75 2.75 0 0 1-2.46 0L1 8.839V14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.839Z"/>
+            </svg>
+            <div class="section-label mb-0" style="color:var(--accent);">Proposition relance</div>
+          </div>
+          <button class="btn-copy" id="btn-copy-relance" onclick="copyField('relance-pre','btn-copy-relance')">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="w-3.5 h-3.5">
+              <path d="M3.5 2A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h6a1.5 1.5 0 0 0 1.5-1.5V8.621a1.5 1.5 0 0 0-.44-1.06L7.439 4.44A1.5 1.5 0 0 0 6.379 4H3.5ZM6 4.5v2.121a.5.5 0 0 0 .5.5H8.621L6 4.5ZM12 7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1v-.5H8v.5h4V8h-.5V7H12Z"/>
+            </svg>
+            Copier
+          </button>
+        </div>
+        <pre id="relance-pre" class="cr-block" style="border-color:var(--accentLine);"></pre>
+      </div>
+
+      <!-- Actions suggerees -->
+      <div class="card mb-4" id="actionsSuggereesCard">
+        <div class="flex items-center justify-between mb-3">
+          <div class="section-label">Actions suggerees</div>
+          <button type="button" onclick="genererRelance()" id="btnRelance" class="text-xs px-3 py-1.5 rounded-lg border transition" style="border-color:var(--accentLine);color:var(--accent);">Generer relance IA</button>
+        </div>
+        <div id="actionsSuggerees" class="flex flex-wrap gap-1"></div>
+        <div id="relanceGeneree" class="hidden mt-4 p-4 rounded-xl" style="background:var(--accentBg);border:1px solid var(--accentLine);">
+          <p class="text-xs mb-2" style="color:var(--ink3);">Relance personnalisee</p>
+          <pre id="relanceCorps" class="text-sm whitespace-pre-wrap" style="margin:0;font-family:inherit;line-height:1.6;color:var(--ink);"></pre>
+          <div id="relanceFrein" class="text-xs mt-2" style="color:var(--ink3);display:none;"></div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" onclick="copierRelance()" class="text-xs px-4 py-2 font-medium transition" style="border-radius:20px;background:var(--ink);color:var(--white);border:none;cursor:pointer;">Copier</button>
+            <button type="button" id="btnWhatsappRelance" onclick="envoyerWhatsappRelance()" class="text-xs px-4 py-2 font-medium transition" style="border-radius:20px;border:none;cursor:pointer;" disabled title="Numero acquereur manquant">Envoyer via WhatsApp</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Matchmaker interne : autres biens correspondants -->
+      <div id="matchsInternesCard" class="card mb-4 hidden" style="border-color:var(--accentLine);">
+        <div class="section-label" style="color:var(--accent);margin-bottom:12px;">Autres biens correspondants</div>
+        <div id="matchsInternesList"></div>
+      </div>
+
+      <!-- Score gauge -->
+      <div id="scoreGaugeCard" class="card mb-4 hidden">
+        <div class="section-label">Score d'interet</div>
+        <div class="flex items-center gap-6">
+          <div id="scoreGaugeWrap"></div>
+          <div>
+            <p id="scoreGaugeLabel" class="text-sm font-medium"></p>
+            <p id="scoreGaugeEvol" class="text-xs mt-0.5 hidden" style="color:var(--ink3);"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="card mb-4">
+        <div class="flex items-center justify-between mb-4">
+          <div class="section-label mb-0">Suivi</div>
+          <button type="button" onclick="ouvrirModalEvent()" class="no-print flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border transition cursor-pointer touch-target" style="border-color:var(--accentLine);color:var(--accent);" onmouseover="this.style.background='var(--accentBg)'" onmouseout="this.style.background='transparent'">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+              <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/>
+            </svg>
+            Ajouter
+          </button>
+        </div>
+        <div id="timelineFilters" class="no-print mb-3" style="display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);padding-bottom:10px;"></div>
+        <div id="timeline" class="relative pl-10">
+          <div class="tl-line"></div>
+          <div id="timelineEvents"></div>
+        </div>
+      </div>
+
+      <!-- Que s'est-il passe ? -->
+      <div class="card mb-4" id="updateSituationCard">
+        <div class="section-label mb-2">Que s'est-il pass&eacute; ?</div>
+        <p style="font-size:12px;color:var(--ink3);margin-bottom:12px;">Documentez rapidement ce qui s'est pass&eacute; depuis la derni&egrave;re visite.</p>
+        <div id="situationInputArea">
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <button type="button" id="btnSituationVocal" onclick="toggleSituationRecorder()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:12px;border-radius:16px;background:var(--bg);border:1px solid var(--line);color:var(--ink2);font-family:inherit;font-size:13px;cursor:pointer;transition:all 0.2s;">
+              <span style="font-size:18px;">&#127908;</span> Dicter
+            </button>
+            <button type="button" id="btnSituationTexte" onclick="toggleSituationTexte()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:12px;border-radius:16px;background:var(--bg);border:1px solid var(--line);color:var(--ink2);font-family:inherit;font-size:13px;cursor:pointer;transition:all 0.2s;">
+              <span style="font-size:18px;">&#9998;</span> &Eacute;crire
+            </button>
+          </div>
+          <div id="situationRecorder" style="display:none;text-align:center;padding:16px;background:var(--accentBg);border-radius:16px;border:1px solid var(--accentLine);">
+            <button type="button" id="btnRecSituation" onclick="toggleRecSituation()" style="width:56px;height:56px;border-radius:50%;background:var(--ink);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" class="w-6 h-6"><path d="M8.25 4.5a3.75 3.75 0 1 1 7.5 0v8.25a3.75 3.75 0 1 1-7.5 0V4.5Z"/><path d="M6 10.5a.75.75 0 0 1 .75.75 5.25 5.25 0 1 0 10.5 0 .75.75 0 0 1 1.5 0 6.75 6.75 0 0 1-6 6.709v2.291h3a.75.75 0 0 1 0 1.5h-7.5a.75.75 0 0 1 0-1.5h3v-2.291a6.75 6.75 0 0 1-6-6.709.75.75 0 0 1 .75-.75Z"/></svg>
+            </button>
+            <p id="recSituationLabel" style="font-size:13px;color:var(--ink2);">Appuyez pour enregistrer</p>
+            <p id="recSituationTimer" style="font-size:11px;color:var(--ink3);display:none;">0:00</p>
+          </div>
+          <div id="situationTexteArea" style="display:none;">
+            <textarea id="situationTexteInput" rows="3" placeholder="Ex: L'acqu&eacute;reur a rappel&eacute;, veut faire une contre-visite mardi..." style="width:100%;padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-family:inherit;font-size:13px;resize:vertical;"></textarea>
+            <button type="button" id="btnEnvoyerSituation" onclick="envoyerSituation()" style="margin-top:8px;width:100%;padding:10px;border-radius:12px;background:var(--ink);border:none;color:var(--white);font-weight:600;font-family:inherit;font-size:13px;cursor:pointer;">Analyser</button>
+          </div>
+        </div>
+        <div id="situationLoader" style="display:none;text-align:center;padding:20px;">
+          <div style="width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 8px;"></div>
+          <p style="font-size:12px;color:var(--ink3);">Analyse en cours...</p>
+        </div>
+        <div id="situationResult" style="display:none;padding:12px;border-radius:12px;background:var(--greenBg);border:1px solid rgba(45,122,80,0.2);">
+          <p id="situationResultText" style="font-size:13px;color:var(--green);"></p>
+        </div>
+      </div>
+
+      <!-- Planifier une relance -->
+      <div class="card mb-4 no-print" id="relanceFormCard" style="border-color:var(--accentLine);">
+        <button type="button" onclick="toggleRelanceForm()" class="flex items-center gap-2 w-full text-left touch-target" style="color:var(--accent);">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 flex-shrink-0">
+            <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/>
+          </svg>
+          <span class="text-sm font-medium">Planifier une relance</span>
+        </button>
+        <div id="relanceFormBody" class="hidden mt-4 space-y-3">
+          <div>
+            <label class="block text-xs mb-1.5" style="color:var(--ink3);">Type d'action</label>
+            <select id="relanceType" class="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+              <option value="appel">Appel</option>
+              <option value="email">Email</option>
+              <option value="contre-visite">Contre-visite</option>
+              <option value="autre">Autre</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs mb-1.5" style="color:var(--ink3);">Date prevue</label>
+            <input type="date" id="relanceDate" class="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+          </div>
+          <div>
+            <label class="block text-xs mb-1.5" style="color:var(--ink3);">Note <span style="opacity:0.5;">(optionnel, max 200 car.)</span></label>
+            <input type="text" id="relanceNote" maxlength="200" placeholder="Ex : Rappeler concernant le financement" class="w-full px-3 py-2.5 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+          </div>
+          <p id="relanceError" class="hidden text-xs" style="color:var(--red);"></p>
+          <button type="button" id="btnPlanifier" onclick="planifierRelance()" class="w-full py-2.5 rounded-xl font-medium text-sm cursor-pointer transition touch-target" style="background:var(--ink);color:var(--white);">Planifier la relance</button>
+        </div>
+      </div>
+
+      <!-- Notes internes -->
+      <div class="card mb-4 no-print">
+        <div class="section-label">Notes internes</div>
+        <textarea id="notes-acquereur" placeholder="Notes libres sur cet acquereur..." style="width:100%;min-height:100px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font-size:14px;resize:vertical;font-family:inherit;box-sizing:border-box;"></textarea>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:10px;">
+          <button onclick="sauvegarderNotes()" style="background:var(--ink);color:var(--white);border:none;border-radius:8px;padding:6px 16px;font-size:13px;cursor:pointer;font-weight:500;">Sauvegarder</button>
+          <span id="notes-saved-indicator" style="display:none;color:var(--green);font-size:12px;">Sauvegarde</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Modal ajout evenement -->
+  <div id="modalEvent" class="modal-overlay hidden no-print">
+    <div class="max-w-sm w-full mx-4 rounded-2xl p-6" style="background:var(--white);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.12);">
+      <h3 class="text-base font-semibold mb-4" style="color:var(--ink);">Ajouter un evenement</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs mb-1.5" style="color:var(--ink3);">Type</label>
+          <select id="eventType" class="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+            <option value="visite">Visite</option>
+            <option value="relance">Relance</option>
+            <option value="reponse">Reponse</option>
+            <option value="contre_visite">Contre-visite</option>
+            <option value="offre">Offre</option>
+            <option value="perdu">Perdu</option>
+            <option value="clos">Clos</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs mb-1.5" style="color:var(--ink3);">Resultat <span style="opacity:0.5;">(optionnel)</span></label>
+          <input type="text" id="eventResultat" maxlength="200" placeholder="Ex : Tres interesse" class="w-full px-3 py-2.5 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+        </div>
+        <div>
+          <label class="block text-xs mb-1.5" style="color:var(--ink3);">Note <span style="opacity:0.5;">(optionnel)</span></label>
+          <input type="text" id="eventNote" maxlength="100" placeholder="Ex : Rappeler mardi matin" class="w-full px-3 py-2.5 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-1 touch-target" style="background:var(--bg);border:1px solid var(--line);color:var(--ink);">
+        </div>
+      </div>
+      <p id="modalError" class="hidden text-xs mt-2 mb-0" style="color:var(--red);"></p>
+      <div class="flex gap-3 mt-4">
+        <button type="button" id="btnValiderEvent" onclick="validerEvent()" class="flex-1 py-2.5 rounded-xl font-medium text-sm transition cursor-pointer touch-target" style="background:var(--ink);color:var(--white);">Valider</button>
+        <button type="button" onclick="fermerModalEvent()" class="flex-1 py-2.5 rounded-xl text-sm transition cursor-pointer touch-target" style="background:rgba(0,0,0,.04);color:var(--ink3);">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SVG icons for timeline dots -->
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ico-visite" viewBox="0 0 20 20"><path fill-rule="evenodd" d="m9.69 18.933.003.001C9.89 19.02 10 19 10 19s.11.02.308-.066l.002-.001.006-.003.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 .976.544l.062.029.018.008.006.003ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-relance" viewBox="0 0 20 20"><path d="M3 4a2 2 0 0 0-2 2v1.161l8.441 4.221a1.25 1.25 0 0 0 1.118 0L19 7.162V6a2 2 0 0 0-2-2H3Z" fill="white"/><path d="m19 8.839-7.77 3.885a2.75 2.75 0 0 1-2.46 0L1 8.839V14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.839Z" fill="white"/></symbol>
+    <symbol id="ico-reponse" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2c-2.236 0-4.43.18-6.57.524C1.993 2.755 1 4.014 1 5.426v5.148c0 1.413.993 2.67 2.43 2.902.848.137 1.705.248 2.57.331v3.443a.75.75 0 0 0 1.28.53l3.58-3.579a.78.78 0 0 1 .527-.224 41.202 41.202 0 0 0 5.183-.5c1.437-.232 2.43-1.49 2.43-2.903V5.426c0-1.413-.993-2.67-2.43-2.902A41.289 41.289 0 0 0 10 2Zm0 7a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM8 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm5 1a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-contre_visite" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9.293 2.293a1 1 0 0 1 1.414 0l7 7A1 1 0 0 1 17 11h-1v6a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-6H3a1 1 0 0 1-.707-1.707l7-7Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-offre" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.798 7.45c.512-.67 1.135-.95 1.702-.95.567 0 1.19.28 1.702.95.506.66.798 1.602.798 2.55 0 .948-.292 1.89-.798 2.55-.512.67-1.135.95-1.702.95-.567 0-1.19-.28-1.702-.95C8.292 11.89 8 10.948 8 10c0-.948.292-1.89.798-2.55Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-perdu" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-clos" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" fill="white"/></symbol>
+    <symbol id="ico-default" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v4.59L7.3 9.24a.75.75 0 0 0-1.1 1.02l3.25 3.5a.75.75 0 0 0 1.1 0l3.25-3.5a.75.75 0 1 0-1.1-1.02l-1.95 2.11V6.75Z" clip-rule="evenodd" fill="white"/></symbol>
+  </svg>
+
+  <!-- Matchmaker Sticky Banner -->
+  <div id="matchmakerBanner" style="position:fixed;bottom:0;left:0;right:0;background:rgba(248,247,244,0.97);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:14px 24px;display:flex;justify-content:space-between;align-items:center;z-index:1000;cursor:pointer;" onclick="goMatchmaker()">
+    <div>
+      <div style="color:var(--accent);font-weight:600;font-size:14px;">Voir les biens correspondants chez les concurrents</div>
+      <div id="matchmakerSubtext" style="color:var(--ink3);font-size:12px;margin-top:2px;">Chargement en cours...</div>
+    </div>
+    <div style="color:var(--accent);font-size:20px;">&rarr;</div>
+  </div>
+  <div style="height:64px;"></div>
+
+  <!-- Toast -->
+  <div id="toast" style="display:none;position:fixed;bottom:80px;right:16px;z-index:1001;padding:10px 18px;border-radius:12px;font-size:13px;font-weight:500;background:var(--green);color:#fff;box-shadow:0 4px 16px rgba(0,0,0,0.12);transition:opacity 0.3s;"></div>
+
+  <!-- Bottom bar mobile -->
+  <nav class="bb no-print" style="bottom:0;">
+    <div class="bb-inner">
+      <a href="/upload.html" class="bb-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11.47 1.72a.75.75 0 0 1 1.06 0l3 3a.75.75 0 0 1-1.06 1.06l-1.72-1.72V7.5h-1.5V4.06L9.53 5.78a.75.75 0 0 1-1.06-1.06l3-3ZM11.25 7.5V15a.75.75 0 0 0 1.5 0V7.5h-1.5Z"/><path d="M7.5 10.5a.75.75 0 0 0-.75.75v6a2.25 2.25 0 0 0 2.25 2.25h6a2.25 2.25 0 0 0 2.25-2.25v-6a.75.75 0 0 0-1.5 0v6a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v-6a.75.75 0 0 0-.75-.75Z"/></svg>
+        Visite
+      </a>
+      <a href="/dashboard-frontend.html" class="bb-item">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11.47 3.841a.75.75 0 0 1 1.06 0l8.69 8.69a.75.75 0 1 0 1.06-1.061l-8.689-8.69a2.25 2.25 0 0 0-3.182 0l-8.69 8.69a.75.75 0 1 0 1.061 1.06l8.69-8.689Z"/><path d="m12 5.432 8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 0 1-.75-.75v-4.5a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0-.75.75V21a.75.75 0 0 1-.75.75H5.625A1.875 1.875 0 0 1 3.75 19.875v-6.198a2.29 2.29 0 0 0 .091-.086L12 5.432Z"/></svg>
+        Dashboard
+      </a>
+      <a href="#" class="bb-item" onclick="if(acqId){var p=new URLSearchParams(location.search);var t=p.get('tel')||'';if(t)window.open('https://wa.me/'+t.replace(/[^0-9]/g,''),'_blank');else showToast('Numero manquant','#B33B2A');}return false;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M1.5 8.67v8.58a3 3 0 0 0 3 3h15a3 3 0 0 0 3-3V8.67l-8.928 5.493a3 3 0 0 1-3.144 0L1.5 8.67Z"/><path d="M22.5 6.908V6.75a3 3 0 0 0-3-3h-15a3 3 0 0 0-3 3v.158l9.714 5.978a1.5 1.5 0 0 0 1.572 0L22.5 6.908Z"/></svg>
+        WhatsApp
+      </a>
+    </div>
+  </nav>
+
+  <script>
+    // Escape HTML pour injection sûre dans innerHTML
+    function escHtml(str) {
+      if (!str) return '';
+      var d = document.createElement('div');
+      d.appendChild(document.createTextNode(String(str)));
+      return d.innerHTML;
+    }
+    // Intercepteur 401 — session expirée
+    (function() { var _f = window.fetch; window.fetch = function() { return _f.apply(this, arguments).then(function(r) { if (r.status === 401 && window.location.pathname !== '/login.html') { setTimeout(function() { window.location.href = '/login.html?expired=1'; }, 2000); } return r; }); }; })();
+    var acqId = null;
+    var _loadAbortCtrl = null;
+    var _allJobs = [];
+    var _tlFilter = 'all';
+    var _cachedDossierId = null;
+    var _cachedBienId = null;
+
+    function loadTimelineEvents(fallbackJobs) {
+      if (!_cachedDossierId) { renderTimeline(fallbackJobs || []); return; }
+      fetch(window.location.origin + '/api/mvp2/dossier/' + _cachedDossierId + '/timeline', { headers: getHeaders() })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          var events = d.events || [];
+          renderTimeline(events.length > 0 ? events : (fallbackJobs || []));
+        })
+        .catch(function() { renderTimeline(fallbackJobs || []); });
+    }
+
+    function getToken() {
+      try { return localStorage.getItem('auth_token'); } catch(e) { return null; }
+    }
+    function getHeaders() {
+      var h = { 'Content-Type': 'application/json' };
+      var t = getToken();
+      if (t) h['Authorization'] = 'Bearer ' + t;
+      return h;
+    }
+
+    function authHeaders() { return getHeaders(); }
+
+    function goMatchmaker() {
+      var id = new URLSearchParams(window.location.search).get('acq_id') || new URLSearchParams(window.location.search).get('id');
+      if (id) window.location.href = '/matchmaker.html?id=' + id;
+    }
+
+    async function loadMatchmakerCount(id) {
+      try {
+        var r = await fetch('/api/mvp2/recommendations/' + id, { headers: getHeaders() });
+        if (!r.ok) {
+          document.getElementById('matchmakerSubtext').textContent = 'Biens concurrents disponibles · Cliquer pour voir';
+          return;
+        }
+        var data = await r.json();
+        var count = Array.isArray(data) ? data.length : (data.biens ? data.biens.length : 0);
+        var txt = count > 0
+          ? count + ' biens trouves sur SeLoger, PAP et agences partenaires'
+          : 'Matching disponible sur SeLoger, PAP et agences partenaires';
+        document.getElementById('matchmakerSubtext').textContent = txt;
+      } catch(e) {
+        console.error('[dossier-ab] fetch error:', e);
+        document.getElementById('matchmakerSubtext').textContent = 'Biens concurrents disponibles · Cliquer pour voir';
+      }
+    }
+
+    async function loadProchainMove(id) {
+      try {
+        var r = await fetch('/api/mvp2/acquereur/' + id + '/prochain-move', { headers: getHeaders() });
+        if (!r.ok) return;
+        var data = await r.json();
+        if (data.move) {
+          document.getElementById('prochainMoveTexte').textContent = data.move;
+          document.getElementById('prochainMoveSection').style.display = 'block';
+        }
+      } catch(e) { console.error('[dossier-ab] fetch error:', e); }
+    }
+
+    async function loadCriteresConsolides(id) {
+      try {
+        var r = await fetch('/api/mvp2/acquereur/' + id + '/criteres-consolides', { headers: getHeaders() });
+        if (!r.ok) return;
+        var data = await r.json();
+        if (data.criteres && data.criteres.length) {
+          document.getElementById('criteresLabel').textContent =
+            'CRITERES PRIORITAIRES (CONSOLIDES SUR ' + (data.nb_visites || '?') + ' VISITES)';
+          document.getElementById('criteresTags').innerHTML = data.criteres.map(function(c) {
+            return '<span style="background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);color:#818cf8;padding:4px 10px;border-radius:20px;font-size:13px;">' + escapeHtml(c) + '</span>';
+          }).join('');
+          document.getElementById('criteresSection').style.display = 'block';
+        }
+      } catch(e) { console.error('[dossier-ab] fetch error:', e); }
+    }
+
+    function renderTags(containerId, items, style) {
+      var el = document.getElementById(containerId);
+      if (!el) return;
+      var arr = Array.isArray(items) ? items : (items ? (function() { try { return JSON.parse(items); } catch(e) { return []; } })() : []);
+      if (!arr.length) { el.innerHTML = '<span style="color:rgba(255,255,255,0.3);font-size:13px;">Aucun signal detecte</span>'; return; }
+      el.innerHTML = arr.map(function(t) { return '<span style="' + style + '">' + escapeHtml(typeof t === 'string' ? t : (t.verbatim || t.type || String(t))) + '</span>'; }).join('');
+    }
+
+    function tlIcon(type) {
+      var map = { visite:'ico-visite', relance:'ico-relance', reponse:'ico-reponse', contre_visite:'ico-contre_visite', offre:'ico-offre', perdu:'ico-perdu', clos:'ico-clos' };
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="w-4 h-4" fill="white"><use href="#' + (map[type]||'ico-visite') + '"/></svg>';
+    }
+
+    function showToast(msg, color) {
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = color || '#5BA87A';
+      el.style.display = 'block';
+      el.style.opacity = '1';
+      clearTimeout(el._t);
+      el._t = setTimeout(function() { el.style.opacity = '0'; setTimeout(function() { el.style.display = 'none'; }, 300); }, 2200);
+    }
+
+    async function loadDossier() {
+      if (_loadAbortCtrl) _loadAbortCtrl.abort();
+      _loadAbortCtrl = new AbortController();
+      var signal = _loadAbortCtrl.signal;
+      var params = new URLSearchParams(window.location.search);
+      // Accepte ?acq_id= (principal) ou ?id= (legacy)
+      acqId = params.get('acq_id') || params.get('id');
+      if (!acqId) { showError('ID acquéreur manquant.'); return; }
+      try {
+        var r = await fetch(window.location.origin + '/api/mvp2/acquereur/' + acqId, { headers: getHeaders(), signal: signal });
+        if (r.status === 401) { window.location.href = '/login.html'; return; }
+        if (r.status === 404) { showError('Acquéreur introuvable.'); return; }
+        var data = await r.json();
+        if (data.error) throw new Error(data.error);
+        var acq = data.acquereur || data;
+        var jobs = data.historique_visites || [];
+        var lastJob = jobs[0] || null;
+        var nbVisitesReelles = jobs.filter(function(j) { return (j.type_event || 'visite') === 'visite' || (j.type_event || '') === 'contre_visite'; }).length;
+        renderHeader(acq, nbVisitesReelles);
+        renderAnalyse(acq);
+        renderCR(lastJob, acq);
+        if (acq.notes) document.getElementById('notes-acquereur').value = acq.notes;
+        renderProchaineAction(jobs);
+
+        // Charger timeline depuis timeline_events
+        var dossiers = data.dossiers_ab || [];
+        if (dossiers.length > 0) {
+          _cachedDossierId = dossiers[0].id || dossiers[0].dossier_id || null;
+          _cachedBienId = dossiers[0].bien_id || null;
+        }
+        loadTimelineEvents(jobs);
+
+        // Badge "Dernière visite" dans le header
+        var visitesReal = jobs.filter(function(j) { return (j.type_event || 'visite') === 'visite' || (j.type_event || '') === 'contre_visite'; });
+        if (visitesReal.length > 0) {
+          var lastVisiteDate = new Date(Math.max.apply(null, visitesReal.map(function(j) { return new Date(j.date || j.created_at || 0); })));
+          var joursEcoules = Math.floor((Date.now() - lastVisiteDate) / 86400000);
+          var visitLabel = joursEcoules === 0 ? "aujourd'hui" : joursEcoules === 1 ? "hier" : ("il y a " + joursEcoules + " jours");
+          var derEl = document.getElementById('derniereActivite');
+          if (derEl) derEl.textContent = "Derniere visite : " + visitLabel;
+        }
+
+        // Nombre de biens visites dans le header
+        var nbVisitesTotal = jobs ? jobs.length : 0;
+        var premierJob = jobs && jobs.length ? new Date(jobs[jobs.length-1].created_at).toLocaleDateString('fr-FR') : null;
+        var visitesText = premierJob
+          ? nbVisitesTotal + ' bien(s) visite(s) · depuis le ' + premierJob
+          : nbVisitesTotal + ' bien(s) visite(s)';
+        var biensVisitesEl = document.getElementById('biensVisitesInfo');
+        if (biensVisitesEl) biensVisitesEl.textContent = visitesText;
+
+        // Appels enrichissement
+        loadProchainMove(acqId);
+        loadCriteresConsolides(acqId);
+        loadMatchmakerCount(acqId);
+
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('content').classList.remove('hidden');
+        if (_isShareMode) applyShareMode();
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.error('[dossier-ab] fetch error:', err);
+        showError('Erreur de chargement. Actualisez la page.');
+      }
+    }
+
+    function showError(msg) {
+      document.getElementById('loading').classList.add('hidden');
+      var el = document.getElementById('error');
+      el.classList.remove('hidden');
+      el.textContent = msg;
+    }
+
+    function renderScoreGauge(score) {
+      var wrap = document.getElementById('scoreGaugeWrap');
+      var card = document.getElementById('scoreGaugeCard');
+      if (score == null || isNaN(score)) return;
+      var pct   = Math.min(Math.max(score / 10, 0), 1);
+      var circ  = Math.PI * 42;
+      var dash  = pct * circ;
+      var color = score >= 7 ? '#5BA87A' : score >= 4 ? '#D4A843' : '#C75050';
+      var label = score >= 7 ? 'Très motivé' : score >= 4 ? 'Intéressé' : 'Peu motivé';
+      wrap.innerHTML =
+        '<svg viewBox="0 0 100 60" width="100" height="60">' +
+          '<path d="M 8 55 A 42 42 0 0 1 92 55" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" stroke-linecap="round"/>' +
+          '<path d="M 8 55 A 42 42 0 0 1 92 55" fill="none" stroke="' + color + '" stroke-width="8" stroke-linecap="round"' +
+            ' stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + (circ - dash).toFixed(2) + '"/>' +
+          '<text x="50" y="54" text-anchor="middle" font-size="20" font-weight="600" fill="' + color + '" font-family="Inter,sans-serif">' + score + '</text>' +
+        '</svg>';
+      document.getElementById('scoreGaugeLabel').textContent = label;
+      document.getElementById('scoreGaugeLabel').style.color = color;
+      card.classList.remove('hidden');
+    }
+
+    function renderHeader(acq, nbVisites) {
+      var nom = acq.nom || acq.email || 'Sans nom';
+      document.getElementById('dossierNom').textContent = nom;
+
+      // Enriched header: full name
+      var fullName = ((acq.prenom || '') + ' ' + (acq.nom || '')).trim();
+      document.getElementById('acqNom').textContent = fullName || nom;
+
+      // Contact line
+      var contactParts = [];
+      if (acq.email) contactParts.push(acq.email);
+      if (acq.telephone) contactParts.push(acq.telephone);
+      document.getElementById('acqContact').textContent = contactParts.join(' · ');
+
+      var bienAdresse = acq.bien_adresse || acq.adresse || '';
+      document.getElementById('dossierBien').textContent = bienAdresse || '—';
+
+      var scoreBrut = acq.intention_score != null ? Number(acq.intention_score) : null;
+      var scoreAffiche = acq.score_ajuste != null ? Number(acq.score_ajuste) : scoreBrut;
+      var score = scoreAffiche != null ? scoreAffiche : '\u2014';
+      var priorite = (score >= 8) ? 'chaud' : (score >= 5) ? 'tiede' : 'froid';
+      document.getElementById('dossierScore').textContent = score + '/10';
+      document.getElementById('dossierScore').className = 'badge ' + priorite;
+
+      // Score badge (right side)
+      if (scoreAffiche != null) {
+        var s = Number(scoreAffiche);
+        var label = s >= 8 ? 'Chaud' : s >= 5 ? 'Tiede' : 'Froid';
+        var color = s >= 8 ? '#C75050' : s >= 5 ? '#D4A843' : '#6b7280';
+        document.getElementById('scoreBadge').innerHTML = '<span style="background:' + color + ';color:white;padding:6px 14px;border-radius:20px;font-size:14px;">' + label + ' ' + s + '/10</span>';
+      }
+
+      // Score source indicator (basé sur le score brut agent)
+      if (scoreBrut != null) {
+        var srcEl = document.getElementById('scoreSourceBadge');
+        var isAgent = [9, 6, 3].indexOf(scoreBrut) !== -1;
+        srcEl.textContent = isAgent ? 'Score agent \u2713' : 'Score IA (non confirm\u00e9)';
+        srcEl.style.color = isAgent ? '#10B981' : '#F59E0B';
+      }
+
+      // Dégradation badge
+      var degradation = acq.degradation != null ? Number(acq.degradation) : 0;
+      if (degradation > 0 && scoreBrut != null) {
+        var degEl = document.getElementById('degradationBadge');
+        degEl.textContent = '\u2193 ' + degradation + ' pts (score agent : ' + scoreBrut + ')';
+      }
+
+      // Inactivité badge
+      var inacEl = document.getElementById('inactiviteBadge');
+      var joursInactif = acq.jours_inactif != null ? Number(acq.jours_inactif) : null;
+      if (joursInactif != null && joursInactif >= 7) {
+        if (joursInactif >= 14) {
+          inacEl.textContent = '\u26A0\uFE0F Inactif depuis ' + joursInactif + 'j';
+          inacEl.style.color = '#F59E0B';
+        } else {
+          inacEl.textContent = '\uD83D\uDCA4 ' + joursInactif + 'j sans activit\u00e9';
+          inacEl.style.color = 'rgba(235,230,220,0.6)';
+        }
+      }
+
+      // Budget info (right side)
+      var budgetParts = [];
+      if (acq.budget_max) budgetParts.push('Budget max : ' + Number(acq.budget_max).toLocaleString('fr-FR') + ' \u20AC');
+      if (acq.budget_ideal) budgetParts.push('Ideal : ' + Number(acq.budget_ideal).toLocaleString('fr-FR') + ' \u20AC');
+      if (budgetParts.length) document.getElementById('budgetInfo').textContent = budgetParts.join(' · ');
+
+      // Profil badges
+      var profilTypes = [];
+      try {
+        profilTypes = Array.isArray(acq.profil_type) ? acq.profil_type :
+          (acq.profil_type ? JSON.parse(acq.profil_type) : []);
+      } catch(e) { profilTypes = acq.profil_type ? [acq.profil_type] : []; }
+      if (profilTypes.length) {
+        document.getElementById('profilBadges').innerHTML = profilTypes.map(function(p) {
+          return '<span style="background:rgba(201,184,140,0.15);border:1px solid rgba(201,184,140,0.3);color:#C9B88C;padding:3px 10px;border-radius:12px;font-size:12px;">' + escapeHtml(p) + '</span>';
+        }).join('');
+      }
+
+      // Sticky nav
+      document.getElementById('stickyNom').textContent = fullName || nom;
+      var stickyScore = document.getElementById('stickyScore');
+      stickyScore.textContent = score + '/10';
+      stickyScore.className = 'badge ' + priorite;
+
+      // Statut badge
+      var statutVal = acq.statut_suivi || acq.statut || 'Nouveau';
+      var statutEl = document.getElementById('dossierStatut');
+      statutEl.textContent = cap(statutVal);
+      var statutClass = { 'chaud': 'statut-chaud', 'tiède': 'statut-tiede', 'tiede': 'statut-tiede', 'froid': 'statut-froid', 'perdu': 'statut-perdu' };
+      statutEl.className = 'badge ' + (statutClass[statutVal.toLowerCase()] || 'statut-froid');
+
+      // Active pill
+      updateStatutPills(statutVal);
+
+      // Budget (existing badge)
+      if (acq.budget != null && acq.budget !== '') {
+        var budgetEl = document.getElementById('dossierBudget');
+        budgetEl.textContent = Number(acq.budget).toLocaleString('fr-FR') + ' \u20AC';
+        budgetEl.classList.remove('hidden');
+      }
+
+      // Nb visites
+      if (nbVisites > 0) {
+        var v = document.getElementById('dossierVisites');
+        v.textContent = nbVisites + ' visite' + (nbVisites > 1 ? 's' : '');
+        v.classList.remove('hidden');
+      }
+
+      // Signaux: points forts & vigilance tags
+      renderTags('pointsFortsTags', acq.points_forts,
+        'background:rgba(91,168,122,0.15);border:1px solid rgba(91,168,122,0.3);color:#5BA87A;padding:4px 10px;border-radius:20px;font-size:13px;');
+      renderTags('pointsVigilanceTags', acq.points_vigilance || acq.dealbreakers || acq.points_faibles,
+        'background:rgba(212,168,67,0.15);border:1px solid rgba(212,168,67,0.3);color:#D4A843;padding:4px 10px;border-radius:20px;font-size:13px;');
+
+      var action = acq.action_suggeree || '';
+      if (action) {
+        document.getElementById('actionSuggereeTxt').textContent = action;
+        document.getElementById('actionSuggereeLine').classList.remove('hidden');
+      }
+
+      var scoreGaugeNum = scoreAffiche != null ? Number(scoreAffiche) : null;
+      if (scoreGaugeNum != null && !isNaN(scoreGaugeNum)) renderScoreGauge(scoreGaugeNum);
+    }
+
+    function updateStatutPills(statutVal) {
+      document.querySelectorAll('.statut-pill').forEach(function(p) {
+        p.classList.toggle('active', p.dataset.val.toLowerCase() === statutVal.toLowerCase());
+      });
+    }
+
+    async function changerStatut(val) {
+      if (!acqId) return;
+      try {
+        var r = await fetch('/api/mvp2/acquereur/' + acqId, {
+          method: 'PATCH', headers: getHeaders(),
+          body: JSON.stringify({ statut_suivi: val })
+        });
+        if (!r.ok) throw new Error('Erreur ' + r.status);
+        // Mettre à jour le badge
+        var statutEl = document.getElementById('dossierStatut');
+        statutEl.textContent = cap(val);
+        var statutClass = { 'chaud': 'statut-chaud', 'tiède': 'statut-tiede', 'tiede': 'statut-tiede', 'froid': 'statut-froid', 'perdu': 'statut-perdu' };
+        statutEl.className = 'badge ' + (statutClass[val.toLowerCase()] || 'statut-froid');
+        updateStatutPills(val);
+        showToast('Statut mis à jour ✓');
+      } catch(err) {
+        console.error('[dossier-ab] fetch error:', err);
+        showToast('Erreur lors de la mise à jour', '#C75050');
+      }
+    }
+
+    function renderTagList(containerId, items, bgColor, textColor, borderColor) {
+      var container = document.getElementById(containerId);
+      container.innerHTML = '';
+      items.forEach(function(item) {
+        var tag = document.createElement('span');
+        tag.textContent = typeof item === 'string' ? item : (item.verbatim || item.type || '');
+        tag.style.cssText = 'display:inline-block;padding:4px 12px;border-radius:20px;font-size:0.75rem;font-family:Inter,sans-serif;background:' + bgColor + ';color:' + textColor + ';border:1px solid ' + borderColor + ';';
+        container.appendChild(tag);
+      });
+    }
+
+    function renderAnalyse(acq) {
+      var hasAnalyse = false;
+      var pf  = acq.points_forts || [];
+      var vigilance = acq.points_vigilance || acq.dealbreakers || acq.points_faibles || [];
+      var sig = acq.signaux_achat || [];
+      var quest = acq.questions_a_creuser || [];
+      // Fallback: merge objections into vigilance if no dedicated vigilance
+      if (!vigilance.length && Array.isArray(acq.objections) && acq.objections.length) {
+        vigilance = acq.objections.map(function(o) { return typeof o === 'string' ? o : (o.verbatim || o.type || ''); }).filter(Boolean);
+      }
+
+      if (Array.isArray(pf) && pf.length) {
+        renderTagList('pfList', pf, 'rgba(91,168,122,0.15)', '#5BA87A', 'rgba(91,168,122,0.3)');
+        document.getElementById('pfBlock').classList.remove('hidden');
+        hasAnalyse = true;
+      }
+      if (Array.isArray(vigilance) && vigilance.length) {
+        var vigTexts = vigilance.map(function(o) { return typeof o === 'string' ? o : (o.verbatim || o.type || ''); }).filter(Boolean);
+        if (vigTexts.length) {
+          renderTagList('pfList2', vigTexts, 'rgba(212,168,67,0.15)', '#D4A843', 'rgba(212,168,67,0.3)');
+          document.getElementById('pfaBlock').classList.remove('hidden');
+          hasAnalyse = true;
+        }
+      }
+      if (Array.isArray(sig) && sig.length) {
+        renderTagList('sigList', sig, 'rgba(201,184,140,0.15)', '#C9B88C', 'rgba(201,184,140,0.3)');
+        document.getElementById('sigBlock').classList.remove('hidden');
+        hasAnalyse = true;
+      }
+      if (Array.isArray(quest) && quest.length) {
+        renderTagList('objList', quest, 'rgba(96,165,250,0.15)', '#60A5FA', 'rgba(96,165,250,0.3)');
+        document.getElementById('objBlock').classList.remove('hidden');
+        hasAnalyse = true;
+      }
+      // Actions suggérées
+      var actionsSugg = acq.actions_suggerees || (acq.action_suggeree ? [acq.action_suggeree] : []);
+      if (actionsSugg.length) {
+        var cont = document.getElementById('actionsSuggerees');
+        cont.innerHTML = '';
+        actionsSugg.forEach(function(a) {
+          var chip = document.createElement('span');
+          chip.className = 'action-chip';
+          chip.textContent = a;
+          cont.appendChild(chip);
+        });
+        document.getElementById('actionsSuggereesCard').classList.remove('hidden');
+      }
+      if (hasAnalyse) document.getElementById('analyseVide').classList.add('hidden');
+    }
+
+    function renderCR(lastJob, acq) {
+      if (!lastJob) return;
+      var crv = lastJob.output_vendor || lastJob.compte_rendu_vendeur || '';
+      var cri = lastJob.output_internal || lastJob.compte_rendu_interne || lastJob.compte_rendu_manager || '';
+
+      if (crv) {
+        document.getElementById('crv-pre').textContent = crv;
+        document.getElementById('crvCard').classList.remove('hidden');
+      }
+
+      // Notes internes — afficher output_internal en priorité (CR Manager complet)
+      var so = lastJob.structured_output;
+      if (typeof so === 'string') { try { so = JSON.parse(so); } catch(_) { so = null; } }
+      var criContent = document.getElementById('cri-content');
+      var criPre = document.getElementById('cri-pre');
+
+      if (cri) {
+        criPre.textContent = cri;
+        criPre.style.display = '';
+        document.getElementById('criCard').classList.remove('hidden');
+      } else if (so && typeof so === 'object' && Object.keys(so).length > 0) {
+        var phrases = [];
+
+        // 1) Réaction principale + verbatim
+        var accroches = so.accroches_relance || {};
+        var verbatim = accroches.verbatim_decisif;
+        var pfList = accroches.points_forts || [];
+        if (verbatim) {
+          var pointsFortsTxt = '';
+          if (pfList.length) {
+            var pfs = pfList.map(function(p) { return typeof p === 'string' ? p : (p.element || ''); }).join(', ');
+            pointsFortsTxt = ' sur ' + escHtml(pfs);
+          }
+          phrases.push('Coup de c\u0153ur' + pointsFortsTxt + ' \u2014 <span style="color:#C9B88C;font-style:italic;">\u00AB\u202F' + escHtml(verbatim) + '\u202F\u00BB</span>');
+        } else if (pfList.length) {
+          var pfs2 = pfList.map(function(p) { return typeof p === 'string' ? p : (p.element || ''); }).join(', ');
+          phrases.push('Points forts retenus\u00A0: ' + escHtml(pfs2));
+        }
+
+        // 2) Profil social (situation, âge, métier)
+        var ps = so.profil_social || {};
+        if (ps.situation_actuelle) {
+          phrases.push(escHtml(ps.situation_actuelle));
+        }
+
+        // 3) Budget
+        var budgetParts = [];
+        var bullets = so.dictee_bullets || [];
+        for (var bi = 0; bi < bullets.length; bi++) {
+          if (/budget/i.test(bullets[bi])) {
+            var budgetLine = bullets[bi].replace(/^budget\s*:\s*/i, '');
+            budgetParts.push(escHtml(budgetLine));
+            break;
+          }
+        }
+        if (!budgetParts.length && acq.budget_max) {
+          budgetParts.push('Budget ' + Number(acq.budget_max).toLocaleString('fr-FR') + '\u202F\u20AC');
+        }
+        if (budgetParts.length) phrases.push(budgetParts[0]);
+
+        // 4) Freins
+        var contraintes = so.contraintes || {};
+        var freins = contraintes.dealbreakers || contraintes.objections_negociables || contraintes.freins_identifies || [];
+        var freinsBullets = [];
+        for (var fi = 0; fi < bullets.length; fi++) {
+          if (/points? faibles?|freins?/i.test(bullets[fi])) {
+            var freinLine = bullets[fi].replace(/^points? faibles?\s*:\s*/i, '').replace(/^freins?\s*:\s*/i, '');
+            freinsBullets.push(freinLine);
+            break;
+          }
+        }
+        if (freinsBullets.length) {
+          phrases.push('Seul frein\u00A0: ' + escHtml(freinsBullets[0]));
+        } else if (freins.length) {
+          var freinTexts = freins.slice(0, 2).map(function(f) {
+            if (typeof f === 'string') return f;
+            return f.type || f.element || '';
+          }).filter(Boolean);
+          if (freinTexts.length) phrases.push('Frein' + (freinTexts.length > 1 ? 's' : '') + '\u00A0: ' + escHtml(freinTexts.join(', ')));
+        }
+
+        // 5) Timing + prochaine étape
+        var nextParts = [];
+        for (var ti = 0; ti < bullets.length; ti++) {
+          if (/timing/i.test(bullets[ti])) {
+            nextParts.push(bullets[ti].replace(/^timing\s*:\s*/i, ''));
+            break;
+          }
+        }
+        for (var ni = 0; ni < bullets.length; ni++) {
+          if (/prochaine|next/i.test(bullets[ni])) {
+            nextParts.push(bullets[ni].replace(/^prochaine \u00e9tape\s*:\s*/i, ''));
+            break;
+          }
+        }
+        var ai = so.action_immediate || {};
+        if (!nextParts.length && (ai.type || ai.argumentaire)) {
+          if (ai.type) nextParts.push(ai.type + (ai.delai ? ' (' + ai.delai + ')' : ''));
+        }
+        if (nextParts.length) phrases.push(escHtml(nextParts.join('. ')));
+
+        // 6) Score
+        var ad = so.analyse_decision || {};
+        if (ad.intention_score != null) {
+          var scoreLabel = ad.intention_score >= 8 ? 'Profil tr\u00e8s s\u00e9rieux' : (ad.intention_score >= 6 ? 'Profil s\u00e9rieux' : 'Profil \u00e0 suivre');
+          phrases.push(scoreLabel + ', score ' + ad.intention_score + '/10' + (ad.confidence_level ? ' (' + escHtml(ad.confidence_level) + ')' : ''));
+        }
+
+        if (phrases.length) {
+          var html = '<div style="color:#E8E5DE;font-size:14px;line-height:1.7;">'
+            + phrases.join('.<br>') + '.'
+            + '</div>';
+          criContent.innerHTML = html;
+          document.getElementById('criCard').classList.remove('hidden');
+        } else if (cri) {
+          criPre.textContent = cri;
+          criPre.style.display = '';
+          document.getElementById('criCard').classList.remove('hidden');
+        }
+      } else if (cri) {
+        criPre.textContent = cri;
+        criPre.style.display = '';
+        document.getElementById('criCard').classList.remove('hidden');
+      } else {
+        criContent.innerHTML = '<p style="color:rgba(232,229,222,0.4);font-size:13px;font-style:italic;">Les notes seront g\u00e9n\u00e9r\u00e9es apr\u00e8s la prochaine dict\u00e9e.</p>';
+        document.getElementById('criCard').classList.remove('hidden');
+      }
+
+      // Relance générée
+      var pf = acq.points_forts || [];
+      var obj = acq.objections || [];
+      var adresse = lastJob.bien_adresse || acq.bien_adresse || 'votre bien';
+      var relance = 'Bonjour,\n\nSuite à votre visite au ' + adresse + ', nous espérons que vous avez pu vous projeter.\n\n';
+      if (pf.length) relance += 'Ce qui vous a plu :\n• ' + pf.join('\n• ') + '\n\n';
+      if (obj.length) {
+        var objTexts = obj.map(function(o){ return typeof o === 'string' ? o : (o.verbatim || o.type || ''); }).filter(Boolean);
+        if (objTexts.length) relance += 'Points à éclaircir :\n• ' + objTexts.join('\n• ') + '\n\n';
+      }
+      relance += 'Souhaitez-vous organiser une seconde visite ou un échange ?\n\nBien cordialement';
+      document.getElementById('relance-pre').textContent = relance;
+      document.getElementById('relanceCard').classList.remove('hidden');
+    }
+
+    function renderProchaineAction(jobs) {
+      var now = Date.now();
+      var futureActions = (jobs || []).filter(function(j) {
+        var type = j.type_event || '';
+        if (type !== 'a_faire' && type !== 'relance' && type !== 'appel' && type !== 'email' && type !== 'contre-visite' && type !== 'autre') {
+          // Accepter aussi les events avec date_prevue dans le futur
+          if (!j.date_prevue) return false;
+        }
+        var dateStr = j.date_prevue || j.date || j.created_at || '';
+        if (!dateStr) return false;
+        return new Date(dateStr).getTime() > now;
+      });
+      var card = document.getElementById('prochaineActionCard');
+      var txt  = document.getElementById('prochaineActionTxt');
+      if (!futureActions.length) { card.classList.add('hidden'); return; }
+      // Trier par date la plus proche
+      futureActions.sort(function(a, b) {
+        var da = new Date(a.date_prevue || a.date || a.created_at).getTime();
+        var db = new Date(b.date_prevue || b.date || b.created_at).getTime();
+        return da - db;
+      });
+      var next = futureActions[0];
+      var dateStr = next.date_prevue || next.date || next.created_at;
+      var diff = Math.ceil((new Date(dateStr).getTime() - now) / 86400000);
+      var relLabel = diff === 0 ? "aujourd'hui" : diff === 1 ? 'demain' : 'dans ' + diff + ' jours';
+      var desc = next.resultat || next.note || next.type_event || 'Relance prévue';
+      txt.textContent = desc + ' — ' + relLabel;
+      card.classList.remove('hidden');
+    }
+
+    function renderTimeline(jobs) {
+      _allJobs = jobs || [];
+      _tlFilter = 'all';
+      renderTimelineFilters();
+      renderTimelineItems(_allJobs);
+      renderDerniereActivite(_allJobs);
+    }
+
+    function classifyEvent(j) {
+      var t = (j.type_event || '').toLowerCase();
+      var txt = ((j.resultat || '') + ' ' + (j.note || '') + ' ' + (j.type_event || '')).toLowerCase();
+      if (t === 'visite' || t === 'contre_visite' || txt.indexOf('visite') !== -1) return 'visites';
+      if (t === 'relance' || t === 'reponse' || t === 'offre' || txt.indexOf('action') !== -1 || txt.indexOf('relance') !== -1) return 'actions';
+      return 'crs';
+    }
+
+    function renderTimelineFilters() {
+      var el = document.getElementById('timelineFilters');
+      if (!el) return;
+      var counts = { all: _allJobs.length, visites: 0, actions: 0, crs: 0 };
+      _allJobs.forEach(function(j) {
+        var cat = classifyEvent(j);
+        counts[cat]++;
+      });
+      var filters = [
+        { key: 'all', label: 'Tout' },
+        { key: 'visites', label: 'Visites' },
+        { key: 'actions', label: 'Actions' },
+        { key: 'crs', label: 'CRs' },
+      ];
+      el.innerHTML = filters.map(function(f) {
+        var cnt = counts[f.key];
+        var active = _tlFilter === f.key ? ' active' : '';
+        var countBadge = cnt > 0 ? ' <span style="font-size:10px;opacity:0.55;">(' + cnt + ')</span>' : '';
+        return '<button class="tl-filter-btn' + active + '" data-filter="' + f.key + '" onclick="filterTimeline(\'' + f.key + '\')">' + f.label + countBadge + '</button>';
+      }).join('');
+      el.style.display = _allJobs.length > 0 ? 'flex' : 'none';
+    }
+
+    function filterTimeline(type) {
+      _tlFilter = type;
+      document.querySelectorAll('.tl-filter-btn').forEach(function(b) {
+        b.classList.toggle('active', b.dataset.filter === type);
+      });
+      var filtered = type === 'all' ? _allJobs : _allJobs.filter(function(j) {
+        return classifyEvent(j) === type;
+      });
+      renderTimelineItems(filtered);
+    }
+
+    function renderTimelineItems(jobs) {
+      var container = document.getElementById('timelineEvents');
+      container.innerHTML = '';
+      if (!jobs || jobs.length === 0) {
+        container.innerHTML = '<p class="text-sm py-4" style="color:var(--toit-muted);">' + (_tlFilter === 'all' ? 'Aucune activité enregistrée pour ce dossier.' : 'Aucun événement dans cette catégorie.') + '</p>';
+        return;
+      }
+      var typeLabels = { visite: 'Visite', relance: 'Relance', reponse: 'Réponse', contre_visite: 'Contre-visite', offre: 'Offre', perdu: 'Perdu', clos: 'Clos', note: 'Note' };
+      jobs.forEach(function(job, idx) {
+        var type = job.type_event || 'visite';
+        var dateIso = job.created_at || job.date || '';
+        var dateLabel = dateIso ? dateRelative(dateIso) : '—';
+        var adresse = job.bien_adresse || (job.input_meta_json && job.input_meta_json.adresse) || '';
+        var resultat = job.resultat || '';
+        var note = job.note || '';
+        var typeLabel = typeLabels[type] || cap(type);
+        var noteAreaId = 'na-' + (job.id ? job.id.toString().replace(/[^a-z0-9]/gi, '') : idx);
+
+        var dotStyle = '';
+        if (type === 'reponse' && resultat) {
+          var rl = resultat.toLowerCase();
+          if (rl.includes('intéress') || rl.includes('interesse')) dotStyle = 'style="background:#5BA87A"';
+          else if (rl.includes('pas') || rl.includes('non') || rl.includes('refus')) dotStyle = 'style="background:#C75050"';
+          else if (rl.includes('hésit') || rl.includes('hesit') || rl.includes('peut-être')) dotStyle = 'style="background:#D4A843"';
+        }
+
+        var jobScore = job.intention_score || job.score || null;
+        var bienId = job.bien_id || null;
+
+        var div = document.createElement('div');
+        div.className = 'relative flex gap-4 mb-5';
+        div.innerHTML =
+          '<div class="tl-dot ' + escapeHtml(type) + '" ' + dotStyle + '>' + tlIcon(type) + '</div>' +
+          '<div class="flex-1 pb-1">' +
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
+              '<div>' +
+                (adresse ? '<p class="text-sm font-medium" style="color:white;">' + escapeHtml(adresse) + '</p>' : '') +
+                '<div class="flex items-baseline gap-2 mt-0.5">' +
+                  '<span class="text-xs" style="color:var(--toit-muted);">' + escapeHtml(dateLabel) + '</span>' +
+                  '<span class="text-xs font-medium" style="color:rgba(255,255,255,0.6);">' + escapeHtml(typeLabel) + '</span>' +
+                  (resultat ? '<span class="text-xs" style="color:var(--toit-muted);">· ' + escapeHtml(resultat) + '</span>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
+                (jobScore ? '<span style="background:rgba(201,184,140,0.15);color:#C9B88C;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;">' + jobScore + '/10</span>' : '') +
+                (bienId ? '<a href="/bien.html?id=' + encodeURIComponent(bienId) + '" style="color:var(--toit-accent);font-size:12px;white-space:nowrap;text-decoration:none;border:1px solid rgba(201,184,140,0.3);padding:2px 8px;border-radius:8px;" onmouseover="this.style.background=\'rgba(201,184,140,0.1)\'" onmouseout="this.style.background=\'transparent\'">Bien &rarr;</a>' : '') +
+              '</div>' +
+            '</div>' +
+            (note ? '<p class="text-xs mt-1 italic" style="color:var(--toit-muted);">' + escapeHtml(note) + '</p>' : '') +
+            '<div id="' + noteAreaId + '" class="note-inline-area">' +
+              '<textarea placeholder="Ajouter une note..."></textarea>' +
+              '<div style="display:flex;gap:8px;margin-top:6px;">' +
+                '<button onclick="submitNote(\'' + noteAreaId + '\')" style="font-size:11px;padding:4px 10px;border-radius:6px;background:rgba(201,184,140,0.15);border:1px solid rgba(201,184,140,0.3);color:var(--toit-accent);cursor:pointer;">Sauvegarder</button>' +
+                '<button onclick="cancelNote(\'' + noteAreaId + '\')" style="font-size:11px;padding:4px 10px;border-radius:6px;background:transparent;border:1px solid var(--toit-border);color:var(--toit-muted);cursor:pointer;">Annuler</button>' +
+              '</div>' +
+            '</div>' +
+            '<button class="no-print" onclick="toggleNoteArea(\'' + noteAreaId + '\')" style="margin-top:6px;font-size:11px;padding:2px 8px;border-radius:6px;background:transparent;border:1px solid var(--toit-border);color:var(--toit-muted);cursor:pointer;transition:all 0.15s;">＋ Note</button>' +
+          '</div>';
+        container.appendChild(div);
+      });
+    }
+
+    function toggleNoteArea(areaId) {
+      var el = document.getElementById(areaId);
+      if (!el) return;
+      var visible = el.style.display === 'block';
+      el.style.display = visible ? 'none' : 'block';
+      if (!visible) el.querySelector('textarea').focus();
+    }
+    function cancelNote(areaId) {
+      var el = document.getElementById(areaId);
+      if (el) { el.style.display = 'none'; el.querySelector('textarea').value = ''; }
+    }
+    async function submitNote(areaId) {
+      var el = document.getElementById(areaId);
+      if (!el) return;
+      var ta = el.querySelector('textarea');
+      var noteText = ta.value.trim();
+      if (!noteText) { cancelNote(areaId); return; }
+      try {
+        await fetch('/api/mvp2/action', {
+          method: 'POST', headers: getHeaders(),
+          body: JSON.stringify({ acquereur_id: acqId, type_action: 'note', note: noteText })
+        });
+      } catch(err) { console.error('[dossier-ab] fetch error:', err); }
+      var saved = document.createElement('p');
+      saved.className = 'note-saved';
+      saved.textContent = '📝 ' + noteText;
+      el.parentNode.insertBefore(saved, el);
+      cancelNote(areaId);
+    }
+
+    function renderDerniereActivite(jobs) {
+      var el = document.getElementById('derniereActivite');
+      if (!el) return;
+      if (!jobs || jobs.length === 0) {
+        el.textContent = 'Aucune activité enregistrée';
+        el.style.color = 'var(--toit-muted)';
+        return;
+      }
+      var latest = jobs.reduce(function(best, j) {
+        return (!best || new Date(j.created_at) > new Date(best.created_at)) ? j : best;
+      }, null);
+      if (!latest || !latest.created_at) { el.style.display = 'none'; return; }
+      var days = Math.floor((Date.now() - new Date(latest.created_at).getTime()) / 86400000);
+      var label = days === 0 ? "aujourd'hui" : days === 1 ? 'il y a 1 jour' : 'il y a ' + days + ' jours';
+      el.textContent = 'Dernière activité : ' + label;
+      el.style.color = days < 7 ? '#5BA87A' : days < 30 ? '#D4A843' : '#C75050';
+    }
+
+    function toggleRelanceForm() {
+      var body = document.getElementById('relanceFormBody');
+      body.classList.toggle('hidden');
+      if (!body.classList.contains('hidden')) {
+        var demain = new Date(); demain.setDate(demain.getDate() + 1);
+        document.getElementById('relanceDate').value = demain.toISOString().split('T')[0];
+        document.getElementById('relanceNote').value = '';
+        document.getElementById('relanceError').classList.add('hidden');
+      }
+    }
+
+    async function planifierRelance() {
+      if (!acqId) return;
+      var type  = document.getElementById('relanceType').value;
+      var date  = document.getElementById('relanceDate').value;
+      var note  = document.getElementById('relanceNote').value.trim();
+      var errEl = document.getElementById('relanceError');
+      var btn   = document.getElementById('btnPlanifier');
+      errEl.classList.add('hidden');
+      btn.disabled = true; btn.textContent = 'Envoi…';
+      try {
+        var body = { acquereur_id: acqId, type_action: type };
+        if (date) body.date_prevue = date;
+        if (note) body.note = note;
+        var r = await fetch('/api/mvp2/action', { method: 'POST', headers: getHeaders(), body: JSON.stringify(body) });
+        if (!r.ok) { var d = await r.json().catch(function(){ return {}; }); throw new Error(d.error || 'Erreur ' + r.status); }
+        document.getElementById('relanceFormBody').classList.add('hidden');
+        var dateLabel = date ? new Date(date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+        showToast('Relance planifiée' + (dateLabel ? ' pour le ' + dateLabel : '') + ' ✓');
+        loadTimelineEvents([]);
+      } catch(err) {
+        console.error('[dossier-ab] fetch error:', err);
+        errEl.textContent = 'Erreur. Réessayez.'; errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Planifier la relance';
+      }
+    }
+
+    function ouvrirModalEvent() {
+      document.getElementById('modalEvent').classList.remove('hidden');
+      document.getElementById('eventType').value = 'reponse';
+      document.getElementById('eventResultat').value = '';
+      document.getElementById('eventNote').value = '';
+      var errEl = document.getElementById('modalError');
+      if (errEl) errEl.classList.add('hidden');
+    }
+    function fermerModalEvent() { document.getElementById('modalEvent').classList.add('hidden'); }
+    async function validerEvent() {
+      if (!acqId) { fermerModalEvent(); return; }
+      var type     = document.getElementById('eventType').value;
+      var resultat = document.getElementById('eventResultat').value.trim();
+      var note     = document.getElementById('eventNote').value.trim();
+      var btn      = document.getElementById('btnValiderEvent');
+      var errEl    = document.getElementById('modalError');
+      if (errEl) errEl.classList.add('hidden');
+      btn.disabled    = true;
+      btn.textContent = 'Envoi…';
+      try {
+        var body = { type: type, type_event: type, note: note || '', source: 'agent' };
+        if (resultat) body.resultat = resultat;
+        var eventUrl = _cachedDossierId
+          ? '/api/mvp2/dossier/' + _cachedDossierId + '/event'
+          : '/api/mvp2/dossier/' + acqId + '/' + _cachedBienId + '/timeline-event';
+        var r = await fetch(eventUrl, {
+          method: 'POST', headers: getHeaders(), body: JSON.stringify(body)
+        });
+        if (!r.ok) {
+          var d = await r.json().catch(function() { return {}; });
+          throw new Error(d.error || 'Erreur ' + r.status);
+        }
+        fermerModalEvent();
+        showToast('Événement ajouté ✓');
+        // Recharger la timeline
+        loadTimelineEvents([]);
+      } catch(err) {
+        console.error('[dossier-ab] fetch error:', err);
+        if (errEl) { errEl.textContent = 'Erreur. Réessayez.'; errEl.classList.remove('hidden'); }
+      } finally {
+        btn.disabled    = false;
+        btn.textContent = 'Valider';
+      }
+    }
+
+    // ── Que s'est-il passé ? ──
+    var _situationRecording = false;
+    var _situationMediaRec = null;
+    var _situationChunks = [];
+    var _situationTimer = null;
+    var _situationSec = 0;
+
+    function toggleSituationRecorder() {
+      document.getElementById('situationRecorder').style.display = '';
+      document.getElementById('situationTexteArea').style.display = 'none';
+    }
+    function toggleSituationTexte() {
+      document.getElementById('situationTexteArea').style.display = '';
+      document.getElementById('situationRecorder').style.display = 'none';
+    }
+    function toggleRecSituation() {
+      if (_situationRecording) { stopRecSituation(); return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+        _situationChunks = [];
+        _situationSec = 0;
+        _situationMediaRec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4' });
+        _situationMediaRec.ondataavailable = function(e) { if (e.data.size > 0) _situationChunks.push(e.data); };
+        _situationMediaRec.onstop = function() {
+          stream.getTracks().forEach(function(t) { t.stop(); });
+          var blob = new Blob(_situationChunks, { type: _situationMediaRec.mimeType });
+          envoyerSituationVocal(blob);
+        };
+        _situationMediaRec.start(1000);
+        _situationRecording = true;
+        document.getElementById('recSituationLabel').textContent = 'Enregistrement...';
+        document.getElementById('recSituationTimer').style.display = '';
+        document.getElementById('btnRecSituation').style.background = '#C75050';
+        _situationTimer = setInterval(function() {
+          _situationSec++;
+          var m = Math.floor(_situationSec / 60);
+          var s = _situationSec % 60;
+          document.getElementById('recSituationTimer').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+        }, 1000);
+      }).catch(function() { showToast('Micro non disponible', '#C75050'); });
+    }
+    function stopRecSituation() {
+      if (_situationMediaRec && _situationRecording) { _situationMediaRec.stop(); }
+      _situationRecording = false;
+      clearInterval(_situationTimer);
+      document.getElementById('recSituationLabel').textContent = 'Transcription...';
+      document.getElementById('btnRecSituation').style.background = 'linear-gradient(135deg,#C9B88C,#B8A67A)';
+    }
+    function envoyerSituationVocal(blob) {
+      document.getElementById('situationInputArea').style.display = 'none';
+      document.getElementById('situationLoader').style.display = '';
+      document.getElementById('situationResult').style.display = 'none';
+      var fd = new FormData();
+      var ext = blob.type.indexOf('webm') !== -1 ? 'webm' : 'm4a';
+      fd.append('audio', new File([blob], 'situation.' + ext, { type: blob.type }));
+      fd.append('nom_acquereur', 'situation');
+      fd.append('adresse', 'situation');
+      fd.append('situation_familiale', 'situation');
+      fd.append('agent_signature', 'situation');
+      fd.append('ressenti_agent', 'interesse');
+      var headers = {};
+      var token = getToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      fetch('/api/upload-dictation', { method: 'POST', body: fd, headers: headers })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          if (d.transcript && d.transcript.length > 5) {
+            envoyerSituationTexte(d.transcript);
+          } else {
+            showSituationError('Transcription vide. Réessayez ou écrivez.');
+          }
+        })
+        .catch(function() { showSituationError('Erreur transcription.'); });
+    }
+    function envoyerSituation() {
+      var txt = document.getElementById('situationTexteInput').value.trim();
+      if (!txt) return;
+      envoyerSituationTexte(txt);
+    }
+    function envoyerSituationTexte(txt) {
+      if (!_cachedBienId) { showSituationError('Bien non identifié.'); return; }
+      document.getElementById('situationInputArea').style.display = 'none';
+      document.getElementById('situationLoader').style.display = '';
+      document.getElementById('situationResult').style.display = 'none';
+      var url = '/api/mvp2/dossier/' + acqId + '/' + _cachedBienId + '/update-situation';
+      fetch(url, { method: 'POST', headers: getHeaders(), body: JSON.stringify({ contenu: txt, type: 'texte' }) })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          document.getElementById('situationLoader').style.display = 'none';
+          if (d.success) {
+            document.getElementById('situationResultText').textContent = d.message_confirmation;
+            document.getElementById('situationResult').style.display = '';
+            loadTimelineEvents([]);
+            setTimeout(function() {
+              document.getElementById('situationResult').style.display = 'none';
+              document.getElementById('situationInputArea').style.display = '';
+              document.getElementById('situationRecorder').style.display = 'none';
+              document.getElementById('situationTexteArea').style.display = 'none';
+              document.getElementById('situationTexteInput').value = '';
+            }, 5000);
+          } else {
+            showSituationError(d.error || 'Erreur.');
+          }
+        })
+        .catch(function() { showSituationError('Erreur réseau.'); });
+    }
+    function showSituationError(msg) {
+      document.getElementById('situationLoader').style.display = 'none';
+      document.getElementById('situationInputArea').style.display = '';
+      showToast(msg, '#C75050');
+    }
+
+    function copyField(preId, btnId) {
+      var text = document.getElementById(preId).textContent;
+      var btn  = document.getElementById(btnId);
+      var prev = btn.innerHTML;
+      navigator.clipboard.writeText(text).then(function() {
+        btn.classList.add('copied');
+        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="w-3.5 h-3.5"><path fill-rule="evenodd" d="M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.154.114l-3-3a.75.75 0 0 1 1.06-1.06l2.353 2.353 4.493-6.74a.75.75 0 0 1 1.04-.207Z" clip-rule="evenodd"/></svg> Copié';
+        setTimeout(function() { btn.classList.remove('copied'); btn.innerHTML = prev; }, 2000);
+      }).catch(function() {
+        btn.textContent = 'Erreur';
+        setTimeout(function() { btn.innerHTML = prev; }, 2000);
+      });
+    }
+
+    function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+
+    async function genererRelance() {
+      if (!acqId || !_cachedBienId) {
+        alert('Acquéreur ou bien manquant pour générer la relance.');
+        return;
+      }
+      var btn = document.getElementById('btnRelance');
+      btn.textContent = 'Génération...';
+      btn.disabled = true;
+      try {
+        var url = '/api/mvp2/dossier/' + encodeURIComponent(acqId) + '/' + encodeURIComponent(_cachedBienId) + '/generer-relance';
+        var r = await fetch(window.location.origin + url, {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify({})
+        });
+        if (r.status === 401) { window.location.href = '/login.html'; return; }
+        if (!r.ok) {
+          var e = await r.json().catch(function() { return {}; });
+          throw new Error(e.error || 'Erreur génération');
+        }
+        var data = await r.json();
+        var relanceText = data.relance || '—';
+        document.getElementById('relanceCorps').textContent = relanceText;
+        var freinEl = document.getElementById('relanceFrein');
+        if (data.frein_principal) {
+          freinEl.textContent = 'Frein adressé : ' + data.frein_principal;
+          freinEl.style.display = 'block';
+        } else {
+          freinEl.style.display = 'none';
+        }
+        document.getElementById('relanceGeneree').classList.remove('hidden');
+        // WhatsApp button state
+        var waBtn = document.getElementById('btnWhatsappRelance');
+        var waLink = data.lien_whatsapp || null;
+        waBtn.setAttribute('data-wa-link', waLink || '');
+        if (waLink) {
+          waBtn.disabled = false;
+          waBtn.title = 'Envoyer via WhatsApp';
+          waBtn.style.background = '#10B981';
+          waBtn.style.color = '#fff';
+        } else {
+          waBtn.disabled = true;
+          waBtn.title = 'Numéro acquéreur manquant';
+          waBtn.style.background = 'rgba(255,255,255,0.1)';
+          waBtn.style.color = 'rgba(255,255,255,0.35)';
+        }
+        btn.textContent = 'Générer relance IA';
+        btn.disabled = false;
+      } catch (err) {
+        alert(err.message || 'Erreur lors de la génération.');
+        btn.textContent = 'Générer relance IA';
+        btn.disabled = false;
+      }
+    }
+
+    function copierRelance() {
+      var texte = document.getElementById('relanceCorps').textContent;
+      navigator.clipboard.writeText(texte).then(function() {
+        showToast('Relance copiée !');
+      }).catch(function() {
+        alert('Erreur copie.');
+      });
+    }
+    function envoyerWhatsappRelance() {
+      var waBtn = document.getElementById('btnWhatsappRelance');
+      var waLink = waBtn.getAttribute('data-wa-link');
+      if (!waLink) return;
+      window.open(waLink, '_blank');
+    }
+
+    function escapeHtml(s) {
+      if (!s) return '';
+      var d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+    }
+    function dateRelative(iso) {
+      try {
+        var diff = Date.now() - new Date(iso).getTime();
+        var j = Math.floor(diff / 86400000);
+        if (j === 0) return "aujourd'hui";
+        if (j === 1) return 'hier';
+        if (j < 7) return 'il y a ' + j + ' jours';
+        if (j < 30) return 'il y a ' + Math.floor(j / 7) + ' semaine' + (j >= 14 ? 's' : '');
+        return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      } catch (_) { return ''; }
+    }
+
+    function partagerDossier() {
+      if (!acqId) return;
+      var url = window.location.origin + '/dossier-ab.html?acq_id=' + encodeURIComponent(acqId) + '&share=1';
+      var fallback = function() {
+        var ta = document.createElement('textarea');
+        ta.value = url; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0;';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        try { document.execCommand('copy'); showToast('Lien copié !'); }
+        catch(_) { showToast('Impossible de copier le lien', '#C75050'); }
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(function(){ showToast('Lien copié !'); }).catch(fallback);
+      } else { fallback(); }
+    }
+
+    function copyAllDossier() {
+      var nom = document.getElementById('dossierNom')?.textContent || '';
+      var score = document.getElementById('dossierScore')?.textContent || '';
+      var crv = document.getElementById('crv-pre')?.textContent || '';
+      var cri = document.getElementById('cri-content')?.textContent || document.getElementById('cri-pre')?.textContent || '';
+      var text = [
+        '=== DOSSIER AB ===',
+        nom ? 'Acquéreur : ' + nom.trim() : '',
+        score ? 'Score : ' + score.trim() : '',
+        crv ? '\n--- CR VENDEUR ---\n' + crv.trim() : '',
+        cri ? '\n--- CR INTERNE ---\n' + cri.trim() : '',
+      ].filter(Boolean).join('\n');
+      var fallbackCopyAll = function(t) {
+        var ta = document.createElement('textarea');
+        ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        try { document.execCommand('copy'); showToast('Copié !'); } catch(e) { showToast('Erreur copie', '#C75050'); }
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function() { showToast('Copié !'); }).catch(function() { fallbackCopyAll(text); });
+      } else { fallbackCopyAll(text); }
+    }
+
+    function applyShareMode() {
+      var hideSelectors = ['[onclick="ouvrirModalEvent()"]', '#relanceFormCard', '#btnPartager', '#btn-changer-statut', '#btn-planifier-relance', '#agent-note-ta', '#agent-note-status', '.btn-edit', '[data-edit]', '#btn-statut', '#statutPills'];
+      hideSelectors.forEach(function(sel) { document.querySelectorAll(sel).forEach(function(el) { el.style.display = 'none'; }); });
+      // Bannière lecture seule
+      if (!document.getElementById('share-banner')) {
+        var banner = document.createElement('div');
+        banner.id = 'share-banner';
+        banner.textContent = 'Mode lecture — Partagé en lecture seule';
+        banner.style.cssText = 'position:fixed;top:0;left:0;right:0;background:rgba(201,184,140,0.15);border-bottom:1px solid rgba(201,184,140,0.3);color:#C9B88C;text-align:center;font-size:13px;padding:8px;z-index:100';
+        document.body.prepend(banner);
+      }
+    }
+
+    var _isShareMode = new URLSearchParams(window.location.search).get('share') === '1';
+
+    // Keyboard navigation
+    document.addEventListener('keydown', function(e) {
+      var tag = document.activeElement && document.activeElement.tagName;
+      var inInput = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+      if (e.key === 'Escape') {
+        var modal = document.getElementById('modalEvent');
+        if (!modal.classList.contains('hidden')) { fermerModalEvent(); return; }
+        history.back();
+        return;
+      }
+      if (inInput) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); window.scrollBy({ top: 120, behavior: 'smooth' }); }
+      if (e.key === 'ArrowUp')   { e.preventDefault(); window.scrollBy({ top: -120, behavior: 'smooth' }); }
+    });
+
+    // Pull-to-refresh
+    (function() {
+      var startY = 0;
+      var pulling = false;
+      window.addEventListener('touchstart', function(e) {
+        if (window.scrollY === 0) { startY = e.touches[0].clientY; pulling = true; }
+      }, { passive: true });
+      window.addEventListener('touchend', function(e) {
+        if (!pulling) return;
+        var dy = e.changedTouches[0].clientY - startY;
+        pulling = false;
+        if (dy > 80) {
+          document.getElementById('content').classList.add('hidden');
+          document.getElementById('loading').classList.remove('hidden');
+          loadDossier();
+        }
+      }, { passive: true });
+    })();
+
+    // Sticky nav scroll
+    (function() {
+      var header = document.querySelector('header');
+      var nav = document.getElementById('stickyNav');
+      var threshold = 80;
+      window.addEventListener('scroll', function() {
+        var show = window.scrollY > (header ? header.offsetHeight + threshold : 120);
+        nav.style.display = show ? 'block' : 'none';
+      }, { passive: true });
+    })();
+
+    function sauvegarderNotes() {
+      var id = acqId || new URLSearchParams(location.search).get('acq_id') || new URLSearchParams(location.search).get('id');
+      if (!id) return;
+      var notes = document.getElementById('notes-acquereur').value;
+      fetch('/api/mvp2/acquereur/' + id, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ notes: notes })
+      }).then(function(r) {
+        if (r.ok) {
+          var ind = document.getElementById('notes-saved-indicator');
+          ind.style.display = 'inline';
+          setTimeout(function() { ind.style.display = 'none'; }, 2000);
+        }
+      }).catch(function(err) { console.error('[dossier-ab] fetch error:', err); });
+    }
+
+    // --- Négociation ---
+    var _negoType = null;
+
+    function loadNego() {
+      if (!_cachedDossierId) return;
+      fetch(window.location.origin + '/api/mvp2/dossier/' + _cachedDossierId + '/nego', { headers: getHeaders() })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var card = document.getElementById('negoCard');
+          var offres = data.offres || [];
+          if (!data.statut && offres.length === 0) { card.classList.add('hidden'); return; }
+          card.classList.remove('hidden');
+
+          // Timeline des offres
+          var tl = document.getElementById('negoTimeline');
+          var lines = [];
+          if (data.prix_initial) lines.push('<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(235,230,220,0.06);"><span style="font-size:12px;color:rgba(235,230,220,0.5);">Prix vendeur initial</span><span style="font-size:13px;font-weight:600;color:#EBE6DC;">' + data.prix_initial.toLocaleString() + ' &euro;</span></div>');
+          offres.forEach(function(o) {
+            var label = o.type === 'offre' ? 'Offre acqu\u00e9reur' : o.type === 'contre_offre_vendeur' ? 'Contre-offre vendeur' : o.type === 'contre_offre_acquereur' ? 'Contre-offre acqu\u00e9reur' : o.type === 'accord' ? 'Accord' : o.type === 'refus' ? 'Refus' : o.type;
+            var dateStr = o.date ? new Date(o.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
+            var montantStr = o.montant ? o.montant.toLocaleString() + ' &euro;' : '';
+            var color = o.type === 'accord' ? '#10B981' : o.type === 'refus' ? '#EF4444' : '#EBE6DC';
+            lines.push('<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(235,230,220,0.06);"><span style="font-size:12px;color:rgba(235,230,220,0.6);">' + escHtml(label) + ' <span style="color:rgba(235,230,220,0.3);">' + dateStr + '</span></span><span style="font-size:13px;font-weight:600;color:' + color + ';">' + montantStr + '</span></div>');
+          });
+          tl.innerHTML = lines.join('');
+
+          // Écart
+          var ecartEl = document.getElementById('negoEcart');
+          if (data.ecart_restant != null && data.statut !== 'accord' && data.statut !== 'refus') {
+            ecartEl.innerHTML = '<span style="font-size:12px;color:rgba(235,230,220,0.5);">&Eacute;cart restant : </span><span style="font-size:14px;font-weight:600;color:#F59E0B;">' + data.ecart_restant.toLocaleString() + ' &euro;</span>';
+          } else { ecartEl.innerHTML = ''; }
+
+          // Progression
+          var progWrap = document.getElementById('negoProgressWrap');
+          if (data.progression > 0) {
+            progWrap.style.display = 'block';
+            document.getElementById('negoProgressPct').textContent = data.progression + '%';
+            var bar = document.getElementById('negoProgressBar');
+            bar.style.width = data.progression + '%';
+            bar.style.background = data.progression > 80 ? '#10B981' : data.progression > 50 ? '#F59E0B' : '#EF4444';
+          } else { progWrap.style.display = 'none'; }
+
+          // Deadline
+          var dlEl = document.getElementById('negoDeadline');
+          if (data.deadline) {
+            dlEl.style.display = 'block';
+            dlEl.textContent = 'R\u00e9ponse attendue avant le ' + new Date(data.deadline).toLocaleDateString('fr-FR');
+          } else { dlEl.style.display = 'none'; }
+        })
+        .catch(function(err) { console.warn('[nego]', err); });
+    }
+
+    function ouvrirNegoForm(type) {
+      _negoType = type;
+      document.getElementById('negoForm').style.display = 'block';
+      document.getElementById('negoMontant').value = '';
+      document.getElementById('negoNote').value = '';
+      document.getElementById('negoMontant').focus();
+    }
+
+    function submitNego() {
+      if (!_cachedDossierId || !_negoType) return;
+      var montant = parseInt(document.getElementById('negoMontant').value);
+      var note = document.getElementById('negoNote').value;
+      var body = { type: _negoType };
+      if (montant > 0) body.montant = montant;
+      if (note) body.note = note;
+      fetch(window.location.origin + '/api/mvp2/dossier/' + _cachedDossierId + '/nego', {
+        method: 'POST', headers: getHeaders(), body: JSON.stringify(body)
+      }).then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.success) {
+            document.getElementById('negoForm').style.display = 'none';
+            loadNego();
+            loadTimelineEvents();
+          } else { alert(data.error || 'Erreur'); }
+        }).catch(function(err) { alert('Erreur : ' + err.message); });
+    }
+
+    function enregistrerNego(type) {
+      if (!_cachedDossierId) return;
+      if (!confirm(type === 'accord' ? 'Confirmer l\'accord ?' : 'Confirmer le refus ?')) return;
+      fetch(window.location.origin + '/api/mvp2/dossier/' + _cachedDossierId + '/nego', {
+        method: 'POST', headers: getHeaders(), body: JSON.stringify({ type: type })
+      }).then(function(r) { return r.json(); })
+        .then(function() { loadNego(); loadTimelineEvents(); })
+        .catch(function(err) { alert('Erreur : ' + err.message); });
+    }
+
+    // --- Matchmaker interne ---
+    function loadMatchsInternes() {
+      if (!acqId) return;
+      fetch(window.location.origin + '/api/mvp2/acquereur/' + acqId + '/matchs-internes', { headers: getHeaders() })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          var matchs = data.matchs || [];
+          var card = document.getElementById('matchsInternesCard');
+          var list = document.getElementById('matchsInternesList');
+          if (!matchs.length) { card.classList.add('hidden'); return; }
+          card.classList.remove('hidden');
+          list.innerHTML = matchs.map(function(m) {
+            var pos = (m.raisons_positives || []).map(function(r) { return '<span style="color:#10B981;font-size:11px;">✓ ' + escHtml(r) + '</span>'; }).join(' · ');
+            var neg = (m.raisons_negatives || []).map(function(r) { return '<span style="color:#F59E0B;font-size:11px;">⚠ ' + escHtml(r) + '</span>'; }).join(' · ');
+            var badge = m.deja_visite ? '<span style="font-size:10px;color:rgba(235,230,220,0.5);margin-left:8px;">Déjà visité</span>' : '';
+            var reco = m.recommandation_ia ? '<p style="font-size:11px;color:rgba(235,230,220,0.6);margin:6px 0 0;font-style:italic;">' + escHtml(m.recommandation_ia) + '</p>' : '';
+            var prixStr = m.prix ? m.prix.toLocaleString() + '€' : '';
+            return '<div style="padding:12px;margin-bottom:8px;border-radius:16px;background:rgba(235,230,220,0.03);border:1px solid rgba(235,230,220,0.08);">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+                '<span style="font-size:13px;color:#EBE6DC;font-weight:500;">' + escHtml(m.adresse || '') + '</span>' +
+                '<span style="font-size:12px;font-weight:600;color:#C9B88C;">' + m.score_compatibilite + '% match</span>' +
+              '</div>' +
+              '<div style="font-size:11px;color:rgba(235,230,220,0.5);margin-bottom:6px;">' + prixStr + (m.surface ? ' · ' + m.surface + 'm²' : '') + (m.nb_pieces ? ' · ' + m.nb_pieces + 'p' : '') + badge + '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:4px;">' + pos + (neg ? ' · ' + neg : '') + '</div>' +
+              reco +
+              '<div style="display:flex;gap:8px;margin-top:8px;">' +
+                '<a href="/bien.html?id=' + m.bien_id + '" style="font-size:11px;color:#C9B88C;text-decoration:none;">Voir le bien →</a>' +
+                '<button type="button" onclick="proposerBienAcquereur(\'' + escHtml(m.adresse || '') + '\',' + (m.prix || 0) + ')" style="font-size:11px;color:#C9B88C;background:none;border:none;cursor:pointer;padding:0;">Proposer à l\'acquéreur</button>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+        })
+        .catch(function(err) { console.warn('[matchs-internes]', err); });
+    }
+
+    function proposerBienAcquereur(adresse, prix) {
+      var prixStr = prix ? prix.toLocaleString() + '€' : '';
+      var msg = 'Bonjour, je vous contacte car un bien qui pourrait vous correspondre vient d\'être ajouté à notre portefeuille : ' + adresse + (prixStr ? ' à ' + prixStr : '') + '. Souhaitez-vous organiser une visite ?';
+      var params2 = new URLSearchParams(window.location.search);
+      var tel = params2.get('tel') || '';
+      if (tel) {
+        window.open('https://wa.me/' + tel.replace(/[^0-9]/g, '') + '?text=' + encodeURIComponent(msg), '_blank');
+      } else {
+        if (navigator.clipboard) { navigator.clipboard.writeText(msg); }
+        alert('Message copié (numéro acquéreur non disponible) :\n\n' + msg);
+      }
+    }
+
+    loadDossier();
+    // Charger négociation + matchs internes après un court délai (acqId/_cachedDossierId définis par loadDossier)
+    setTimeout(function() { loadNego(); loadMatchsInternes(); }, 1500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Préférences — ImmOS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #0B0D10; --cream: #E8E5DE; --gold: #C9B88C; --border: rgba(232,229,222,0.12); --muted: rgba(232,229,222,0.5); --font-display: 'Cormorant Garamond', serif; --font-body: 'Inter', sans-serif; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: var(--bg); color: var(--cream); font-family: var(--font-body); min-height: 100vh; padding: 20px; }
+    .container { max-width: 520px; margin: 0 auto; }
+    .back { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); text-decoration: none; font-size: 13px; margin-bottom: 20px; }
+    .back:hover { opacity: 0.8; }
+    h1 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 24px; }
+    .card { background: rgba(232,229,222,0.04); backdrop-filter: blur(20px); border: 1px solid var(--border); border-radius: 24px; padding: 24px; margin-bottom: 16px; }
+    .card-title { font-family: var(--font-display); font-size: 16px; margin-bottom: 16px; color: var(--cream); }
+    .row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(232,229,222,0.06); }
+    .row:last-child { border-bottom: none; }
+    .row-label { font-size: 13px; color: rgba(232,229,222,0.8); }
+    .row-label small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+    select, input[type="number"] { background: rgba(232,229,222,0.06); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; color: var(--cream); font-family: var(--font-body); font-size: 13px; cursor: pointer; min-width: 60px; }
+    select option { background: #0B0D10; color: var(--cream); }
+    input[type="number"] { width: 60px; text-align: center; -moz-appearance: textfield; }
+    input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { opacity: 1; }
+    .input-unit { display: flex; align-items: center; gap: 8px; }
+    .input-unit span { font-size: 13px; color: var(--muted); }
+    .btn-save { display: block; width: 100%; padding: 14px; border: none; border-radius: 16px; background: linear-gradient(135deg, #C9B88C, #B8A67A); color: #0B0D10; font-family: var(--font-body); font-weight: 600; font-size: 14px; cursor: pointer; margin-top: 8px; transition: all 0.2s; }
+    .btn-save:hover { box-shadow: 0 4px 20px rgba(201,184,140,0.35); }
+    .btn-save:disabled { background: rgba(232,229,222,0.06); color: rgba(232,229,222,0.25); box-shadow: none; cursor: default; }
+    .toast { display: none; position: fixed; bottom: 30px; right: 20px; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 500; color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.3); z-index: 100; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="/dashboard" class="back">&larr; Dashboard</a>
+    <h1>Pr&eacute;f&eacute;rences</h1>
+
+    <div class="card">
+      <div class="card-title">Relances</div>
+      <div class="row">
+        <div class="row-label">Coup de c&oelig;ur <small>Score 8-10</small></div>
+        <div class="input-unit"><input type="number" id="pref_coup_de_coeur" min="1" max="30" step="1" placeholder="2"><span>jours</span></div>
+      </div>
+      <div class="row">
+        <div class="row-label">Int&eacute;ress&eacute; <small>Score 5-7</small></div>
+        <div class="input-unit"><input type="number" id="pref_interesse" min="1" max="30" step="1" placeholder="3"><span>jours</span></div>
+      </div>
+      <div class="row">
+        <div class="row-label">Pas convaincu <small>Score 2-4</small></div>
+        <div class="input-unit"><input type="number" id="pref_pas_convaincu" min="1" max="30" step="1" placeholder="7"><span>jours</span></div>
+      </div>
+      <div class="row">
+        <div class="row-label">Perdu <small>Score 0-1</small></div>
+        <div class="input-unit"><input type="number" id="pref_perdu" min="1" max="30" step="1" placeholder="14"><span>jours</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">CR propri&eacute;taire de suivi</div>
+      <div class="row">
+        <div class="row-label">D&eacute;lai apr&egrave;s visite</div>
+        <div class="input-unit"><input type="number" id="pref_cr_suivi" min="1" max="30" step="1" placeholder="7"><span>jours</span></div>
+      </div>
+    </div>
+
+    <button type="button" class="btn-save" id="btnSave" onclick="savePrefs()">Enregistrer</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    function getToken() { try { return localStorage.getItem('auth_token'); } catch(e) { return null; } }
+    function getHeaders() {
+      var h = { 'Content-Type': 'application/json' };
+      var t = getToken();
+      if (t) h['Authorization'] = 'Bearer ' + t;
+      return h;
+    }
+    function showToast(msg, color) {
+      var el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = color || '#5BA87A';
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(function() { el.style.display = 'none'; }, 2500);
+    }
+
+    function delaiToNum(v) { if (!v) return ''; var m = String(v).match(/J\+(\d+)/); return m ? m[1] : v; }
+    function numToDelai(v) { if (!v) return null; return 'J+' + v; }
+
+    function loadPrefs() {
+      fetch('/api/mvp2/preferences', { headers: getHeaders() })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          if (d.relance_coup_de_coeur_delai) document.getElementById('pref_coup_de_coeur').value = delaiToNum(d.relance_coup_de_coeur_delai);
+          if (d.relance_interesse_delai) document.getElementById('pref_interesse').value = delaiToNum(d.relance_interesse_delai);
+          if (d.relance_pas_convaincu_delai) document.getElementById('pref_pas_convaincu').value = delaiToNum(d.relance_pas_convaincu_delai);
+          document.getElementById('pref_perdu').value = delaiToNum(d.relance_perdu_delai);
+          if (d.cr_suivi_delai) document.getElementById('pref_cr_suivi').value = delaiToNum(d.cr_suivi_delai);
+        })
+        .catch(function() {});
+    }
+
+    function savePrefs() {
+      var btn = document.getElementById('btnSave');
+      btn.disabled = true;
+      btn.textContent = 'Enregistrement...';
+      var body = {
+        relance_coup_de_coeur_delai: numToDelai(document.getElementById('pref_coup_de_coeur').value),
+        relance_interesse_delai: numToDelai(document.getElementById('pref_interesse').value),
+        relance_pas_convaincu_delai: numToDelai(document.getElementById('pref_pas_convaincu').value),
+        relance_perdu_delai: numToDelai(document.getElementById('pref_perdu').value),
+        cr_suivi_delai: numToDelai(document.getElementById('pref_cr_suivi').value)
+      };
+      fetch('/api/mvp2/preferences', { method: 'PUT', headers: getHeaders(), body: JSON.stringify(body) })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          if (d.success) { showToast('Préférences enregistrées'); }
+          else { showToast(d.error || 'Erreur', '#C75050'); }
+        })
+        .catch(function() { showToast('Erreur réseau', '#C75050'); })
+        .finally(function() { btn.disabled = false; btn.textContent = 'Enregistrer'; });
+    }
+
+    loadPrefs();
+  </script>
+</body>
+</html>

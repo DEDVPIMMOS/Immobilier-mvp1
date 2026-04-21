@@ -1,0 +1,2355 @@
+<!DOCTYPE html><html lang="fr"><head>
+
+
+<meta charset="utf-8">
+<title>Vasseur — Paris 16e 17e</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Vasseur · Superhuman Carbon × Haussmannien laiton
+   Dark mode strict : 5 niveaux de gris + laiton unique */
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500&display=swap');
+
+:root {
+  /* Superhuman Carbon : 5 niveaux distincts */
+  --stone-0: #141210;   /* fond page, le plus lointain */
+  --stone-1: #1C1A17;   /* sidebar, topbar */
+  --stone-2: #232017;   /* cards, panneaux */
+  --stone-3: #2C2A24;   /* hover, sélection */
+  --stone-4: #3A3830;   /* bordures visibles */
+  --stone-5: #4A4740;   /* bordures plus fortes, rare */
+
+  /* Laiton — unique accent */
+  --brass:       #B8943F;
+  --brass-deep:  #8B6914;
+  --brass-soft:  #D4B057;
+  --brass-1:     rgba(184, 148, 63, 0.08);
+  --brass-2:     rgba(184, 148, 63, 0.18);
+  --brass-3:     rgba(184, 148, 63, 0.32);
+
+  /* Ivoire — texte */
+  --ivory:       #EBE6DC;
+  --ivory-80:    rgba(235, 230, 220, 0.8);
+  --ivory-60:    rgba(235, 230, 220, 0.6);
+  --ivory-45:    rgba(235, 230, 220, 0.45);
+  --ivory-30:    rgba(235, 230, 220, 0.3);
+
+  /* Signaux sémantiques — 3 uniquement */
+  --sig-hot:     #4A7C59;   /* chaud, positif */
+  --sig-warm:    #8B6914;   /* tiède */
+  --sig-cold:    #4A4A52;   /* inactif */
+
+  --serif: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+  --sans:  'Inter', -apple-system, sans-serif;
+  --mono:  ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  font-family: var(--sans);
+  font-size: 13.5px; font-weight: 400;
+  color: var(--ivory);
+  background: var(--stone-0);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.005em;
+}
+button { font-family: inherit; font-size: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
+input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+::selection { background: var(--brass-2); color: var(--ivory); }
+
+.ico-sm { width: 13px; height: 13px; flex: 0 0 auto; }
+.ico    { width: 15px; height: 15px; flex: 0 0 auto; }
+.ico-md { width: 16px; height: 16px; flex: 0 0 auto; }
+
+/* IA badge */
+.ia-badge {
+  display: inline-flex; align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--brass); color: var(--brass);
+  font-size: 9px; font-weight: 500; letter-spacing: 0.1em;
+  border-radius: 2px;
+  margin-left: 6px; vertical-align: middle;
+}
+
+/* App frame */
+.app {
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  grid-template-columns: 208px 1fr;
+  height: 100vh; overflow: hidden;
+  background: var(--stone-0);
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 18px;
+  padding: 0 16px;
+  background: var(--stone-1);
+  border-bottom: 1px solid var(--stone-4);
+  z-index: 10;
+}
+.brand { display: flex; align-items: baseline; gap: 10px; width: 192px; }
+.brand .mark {
+  font-family: var(--serif); font-size: 20px; font-weight: 500;
+  letter-spacing: -0.02em; color: var(--ivory);
+}
+.brand .mark em { color: var(--brass); font-style: italic; }
+.brand .agency {
+  font-size: 9.5px; color: var(--ivory-45);
+  letter-spacing: 0.14em; text-transform: uppercase; font-weight: 500;
+}
+
+.topsearch {
+  flex: 1; max-width: 480px; margin: 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  height: 30px; padding: 0 12px;
+  background: var(--stone-2);
+  border: 1px solid var(--stone-4);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ivory-45);
+  transition: background 80ms, border-color 80ms;
+}
+.topsearch:hover { background: var(--stone-3); border-color: var(--stone-5); }
+.topsearch .q { flex: 1; font-size: 12.5px; font-family: var(--serif); font-style: italic; color: var(--ivory-60); }
+.topsearch kbd {
+  font-family: var(--sans); font-size: 10px; font-weight: 500;
+  padding: 2px 6px; background: var(--stone-3);
+  border: 1px solid var(--stone-4); border-radius: 3px;
+  color: var(--ivory-60);
+}
+
+.topright { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.icobtn {
+  position: relative; width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 5px; color: var(--ivory-60);
+  transition: background 80ms, color 80ms;
+}
+.icobtn:hover { background: var(--stone-3); color: var(--ivory); }
+.icobtn .badge {
+  position: absolute; top: 4px; right: 4px;
+  min-width: 13px; height: 13px; padding: 0 4px;
+  background: var(--brass); color: var(--stone-0);
+  border-radius: 7px; font-size: 9px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+}
+.mebtn {
+  display: flex; align-items: center; gap: 8px;
+  margin-left: 8px; padding: 3px 10px 3px 3px;
+  border-radius: 16px;
+  transition: background 80ms;
+}
+.mebtn:hover { background: var(--stone-3); }
+.mebtn .av {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--brass); color: var(--stone-0);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--serif); font-size: 13px; font-weight: 500;
+}
+.mebtn .nm { font-size: 12px; font-weight: 500; color: var(--ivory-80); }
+
+/* Sidebar */
+.sidebar {
+  background: var(--stone-1);
+  border-right: 1px solid var(--stone-4);
+  display: flex; flex-direction: column;
+  padding: 12px 8px;
+  overflow-y: auto;
+}
+.side-section { display: flex; flex-direction: column; gap: 1px; margin-bottom: 18px; }
+.side-label {
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-30); font-weight: 500;
+  padding: 6px 10px 8px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 10px; border-radius: 4px;
+  font-size: 12.5px; font-weight: 400;
+  color: var(--ivory-60); cursor: pointer;
+  transition: background 80ms, color 80ms;
+}
+.nav-item:hover { background: var(--stone-3); color: var(--ivory); }
+.nav-item.active { background: var(--stone-3); color: var(--ivory); font-weight: 500; }
+.nav-item.active svg { color: var(--brass); }
+.nav-item .ico { color: var(--ivory-45); transition: color 80ms; }
+.nav-item.active .ico { color: var(--brass); }
+.nav-item .count {
+  margin-left: auto; font-size: 10.5px;
+  color: var(--ivory-45); font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.nav-item .count.new {
+  background: var(--brass); color: var(--stone-0);
+  padding: 1px 6px; border-radius: 8px;
+  font-weight: 600; font-size: 10px;
+}
+
+.saved-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 5px 10px; border-radius: 4px;
+  font-size: 12px; color: var(--ivory-60); cursor: pointer;
+  transition: background 80ms, color 80ms;
+}
+.saved-item:hover { background: var(--stone-3); color: var(--ivory); }
+.saved-item.active { background: var(--brass-1); color: var(--ivory); }
+.saved-item .dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--ivory-45);
+}
+.saved-item .dot.hot { background: var(--sig-hot); }
+.saved-item .dot.warm { background: var(--brass); }
+.saved-item .dot.cold { background: var(--sig-cold); }
+.saved-item .n {
+  margin-left: auto; font-size: 10.5px; color: var(--ivory-30);
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer { flex: 1; }
+.side-foot { border-top: 1px solid var(--stone-4); padding-top: 10px; }
+
+/* Main */
+.main { overflow: hidden; display: flex; }
+.view { flex: 1; display: none; overflow: hidden; }
+.view.active { display: flex; flex-direction: column; }
+
+/* Home */
+.view-inner { flex: 1; overflow-y: auto; }
+.page-head { padding: 30px 40px 16px; max-width: 880px; }
+.page-head .crumb {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ivory-30); font-weight: 500; margin-bottom: 18px;
+}
+.page-head .crumb .sep { margin: 0 6px; color: var(--ivory-30); }
+.page-head .crumb .cur { color: var(--ivory-60); }
+.page-head h1 {
+  font-family: var(--serif); font-weight: 500;
+  font-size: 38px; line-height: 1.1; letter-spacing: -0.02em;
+  color: var(--ivory); margin: 0 0 12px;
+}
+.page-head h1 em { font-style: italic; color: var(--brass); font-weight: 500; }
+.page-head .lead {
+  font-family: var(--serif); font-size: 17px; line-height: 1.55;
+  color: var(--ivory-60); margin: 0 0 12px;
+  font-style: italic; max-width: 640px;
+}
+.page-head .meta {
+  font-size: 11.5px; color: var(--ivory-45);
+  display: flex; gap: 10px; align-items: center;
+}
+.page-head .meta .dot { color: var(--ivory-30); }
+
+.kpi-row {
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  margin: 4px 40px 28px;
+  border-top: 1px solid var(--stone-4);
+  border-bottom: 1px solid var(--stone-4);
+}
+.kpi { padding: 16px 20px; border-right: 1px solid var(--stone-4); }
+.kpi:last-child { border-right: 0; }
+.kpi .k {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500; margin-bottom: 10px;
+}
+.kpi .v {
+  font-family: var(--serif); font-size: 34px; line-height: 1;
+  color: var(--ivory); font-weight: 500; letter-spacing: -0.02em;
+}
+.kpi .v.brass { color: var(--brass); }
+.kpi .v .sm { font-size: 15px; color: var(--ivory-45); margin-left: 2px; }
+.kpi .d {
+  font-size: 11px; color: var(--ivory-45);
+  margin-top: 8px; font-variant-numeric: tabular-nums;
+}
+.kpi .d .up   { color: var(--sig-hot); font-weight: 500; }
+.kpi .d .down { color: var(--ivory-60); font-weight: 500; }
+
+/* Home action list */
+.act-list { padding: 0 40px 20px; }
+.act {
+  display: grid;
+  grid-template-columns: 40px 1fr 240px;
+  gap: 20px; padding: 26px 0;
+  border-top: 1px solid var(--stone-4);
+  cursor: pointer;
+  transition: background 100ms;
+}
+.act:hover { background: var(--stone-2); margin: 0 -40px; padding: 26px 40px; }
+.act:last-child { border-bottom: 1px solid var(--stone-4); }
+.act .num {
+  font-family: var(--serif); font-size: 28px; color: var(--ivory-30);
+  line-height: 1; padding-top: 4px;
+}
+.act .kicker { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.act h3 {
+  font-family: var(--serif); font-weight: 500;
+  font-size: 22px; line-height: 1.2; letter-spacing: -0.015em;
+  color: var(--ivory); margin: 0 0 10px;
+}
+.act .why {
+  font-size: 13px; line-height: 1.55;
+  color: var(--ivory-60); max-width: 580px;
+}
+.act .why strong { color: var(--ivory); font-weight: 500; }
+.act .why em { color: var(--brass); font-style: normal; font-weight: 500; }
+
+/* WhatsApp preview bubble */
+.wa-preview {
+  margin-top: 14px;
+  max-width: 520px;
+  padding: 11px 14px;
+  background: var(--brass-1);
+  border-left: 2px solid var(--brass);
+  border-radius: 3px 12px 12px 12px;
+  font-family: var(--serif); font-style: italic;
+  font-size: 13px; line-height: 1.5;
+  color: var(--ivory-80);
+}
+.wa-preview .hdr {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--sans); font-style: normal;
+  font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--brass); font-weight: 500; margin-bottom: 5px;
+}
+
+.tag {
+  display: inline-flex; align-items: center;
+  padding: 3px 8px; font-size: 9.5px; letter-spacing: 0.12em;
+  text-transform: uppercase; font-weight: 500;
+  border-radius: 3px;
+  background: var(--stone-3); color: var(--ivory-60);
+  border: 1px solid var(--stone-4);
+}
+.tag.brass  { background: var(--brass-2); color: var(--brass-soft); border-color: var(--brass-3); }
+.tag.urgent { background: var(--ivory); color: var(--stone-0); border-color: var(--ivory); }
+
+.act .btns { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.when {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500;
+}
+.when.overdue { color: var(--brass); font-weight: 600; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 12px; border-radius: 5px;
+  font-size: 12.5px; font-weight: 500; color: var(--ivory);
+  background: var(--stone-3); border: 1px solid var(--stone-4);
+  transition: background 80ms, border-color 80ms, transform 60ms;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--stone-4); border-color: var(--stone-5); }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: var(--ivory); color: var(--stone-0); border-color: var(--ivory); }
+.btn.primary:hover { background: var(--ivory-80); }
+.btn.brass,
+.btn.wa { background: var(--brass); color: var(--stone-0); border-color: var(--brass); font-weight: 600; }
+.btn.brass:hover,
+.btn.wa:hover { background: var(--brass-soft); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ivory-60); }
+.btn.ghost:hover { background: var(--stone-3); color: var(--ivory); }
+.btn.sm { padding: 5px 9px; font-size: 11.5px; }
+
+/* Pipeline — split */
+.split {
+  flex: 1; display: grid;
+  grid-template-columns: 1fr 420px;
+  overflow: hidden;
+}
+.master { overflow-y: auto; background: var(--stone-0); }
+.detail {
+  overflow-y: auto;
+  background: var(--stone-1);
+  border-left: 1px solid var(--stone-4);
+}
+
+.master-head {
+  padding: 22px 24px 14px;
+  border-bottom: 1px solid var(--stone-4);
+  position: sticky; top: 0; background: var(--stone-0); z-index: 5;
+}
+.master-head h2 {
+  font-family: var(--serif); font-weight: 500;
+  font-size: 26px; letter-spacing: -0.015em; line-height: 1;
+  color: var(--ivory); margin: 0 0 4px;
+}
+.master-head h2 em { font-style: italic; color: var(--brass); }
+.master-head .sub {
+  font-size: 11.5px; color: var(--ivory-45);
+  margin-bottom: 14px;
+}
+
+.chiprow {
+  display: flex; gap: 5px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; font-size: 11.5px; font-weight: 400;
+  color: var(--ivory-60); background: transparent;
+  border: 1px solid var(--stone-4); border-radius: 13px;
+  transition: background 80ms, border-color 80ms, color 80ms;
+}
+.chip:hover { background: var(--stone-3); border-color: var(--stone-5); color: var(--ivory); }
+.chip.active {
+  background: var(--ivory); color: var(--stone-0);
+  border-color: var(--ivory); font-weight: 500;
+}
+.chip .n {
+  font-size: 10px; color: var(--ivory-30);
+  font-variant-numeric: tabular-nums;
+}
+.chip.active .n { color: rgba(20,18,16,0.45); }
+.chiprow .sep {
+  width: 1px; height: 16px; background: var(--stone-4); margin: 0 5px;
+}
+
+/* Row with thumbnail */
+.rows { padding: 6px 0 20px; }
+.row {
+  display: grid;
+  grid-template-columns: 52px 1fr 120px 90px 60px 76px;
+  gap: 14px;
+  padding: 12px 24px;
+  align-items: center;
+  cursor: pointer;
+  border-bottom: 1px solid var(--stone-3);
+  transition: background 80ms, box-shadow 180ms ease-out;
+}
+.row:hover { background: var(--stone-2); }
+.row.selected {
+  background: var(--stone-3);
+  box-shadow: inset 3px 0 0 var(--brass);
+}
+.row .thumb {
+  width: 44px; height: 44px;
+  border-radius: 4px;
+  background: var(--stone-3);
+  background-size: cover; background-position: center;
+  border: 1px solid var(--stone-4);
+  flex: 0 0 auto;
+}
+.row .nm {
+  font-family: var(--serif); font-size: 17px; font-weight: 500;
+  color: var(--ivory); line-height: 1.2; letter-spacing: -0.01em;
+  margin-bottom: 3px;
+}
+.row .sb { font-size: 11px; color: var(--ivory-45); }
+.row .budget {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500; color: var(--ivory-80); font-size: 12.5px;
+  text-align: right;
+}
+.row .zones { font-size: 11px; color: var(--ivory-45); text-align: right; }
+.row .fit {
+  text-align: right; font-variant-numeric: tabular-nums;
+  font-size: 12.5px; font-weight: 500;
+}
+.row .fit.hi { color: var(--brass); }
+.row .fit.md { color: var(--ivory-60); }
+.row .fit.lo { color: var(--ivory-30); }
+
+/* Score indicator with arrow */
+.score-mini {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.score-mini .n {
+  font-family: var(--serif); font-size: 22px; font-weight: 500;
+  line-height: 1; color: var(--ivory); letter-spacing: -0.02em;
+}
+.score-mini .lbl {
+  font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500;
+}
+.score-mini.hot  .n { color: var(--brass); }
+.score-mini.hot  .lbl { color: var(--brass); }
+.score-mini.warm .n { color: var(--ivory); }
+.score-mini.cold .n { color: var(--ivory-45); }
+.score-mini.cold .lbl { color: var(--ivory-30); }
+.score-mini .trend {
+  font-size: 11px; font-weight: 600; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; gap: 1px;
+  margin-top: 2px;
+}
+.score-mini .trend.up   { color: var(--sig-hot); }
+.score-mini .trend.down { color: var(--brass); }
+.score-mini .trend.flat { color: var(--ivory-30); }
+
+.spark { vertical-align: middle; }
+
+/* Inspector */
+.insp-empty {
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  height: 100%; padding: 40px;
+  color: var(--ivory-30); text-align: center;
+}
+.insp-empty .big {
+  font-family: var(--serif); font-size: 19px; font-style: italic;
+  color: var(--ivory-45); margin-bottom: 6px; line-height: 1.35;
+}
+.insp-empty .sm { font-size: 11.5px; color: var(--ivory-30); }
+
+/* Photo header in inspector */
+.insp-hero {
+  position: relative;
+  height: 180px;
+  background: var(--stone-2);
+  background-size: cover; background-position: center;
+  overflow: hidden;
+}
+.insp-hero::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(20,18,16,0.15) 0%, rgba(20,18,16,0.85) 100%);
+}
+.insp-hero .addr {
+  position: absolute; left: 20px; right: 20px; bottom: 16px; z-index: 1;
+  font-family: var(--serif); font-size: 20px; font-weight: 500;
+  color: var(--ivory); letter-spacing: -0.01em; line-height: 1.2;
+}
+.insp-hero .addr .meta {
+  display: block;
+  font-family: var(--sans); font-style: normal; font-size: 11px;
+  font-weight: 400; color: var(--ivory-60); margin-top: 3px;
+  letter-spacing: 0;
+}
+.insp-hero .ext {
+  position: absolute; top: 12px; right: 12px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 9px; font-size: 10.5px; font-weight: 500;
+  background: rgba(20,18,16,0.7); color: var(--ivory);
+  border: 1px solid rgba(235,230,220,0.2);
+  border-radius: 4px;
+  backdrop-filter: blur(8px);
+}
+.insp-hero .ext:hover { background: rgba(20,18,16,0.9); }
+
+.insp { padding: 22px 24px 36px; }
+.insp .kicker {
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500; margin-bottom: 8px;
+}
+.insp h3 {
+  font-family: var(--serif); font-weight: 500;
+  font-size: 26px; line-height: 1.15; letter-spacing: -0.015em;
+  color: var(--ivory); margin: 0 0 6px;
+}
+.insp .tagline {
+  font-size: 11.5px; color: var(--ivory-45); margin-bottom: 18px;
+}
+
+.insp-score {
+  display: flex; align-items: center; gap: 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--stone-4);
+  border-bottom: 1px solid var(--stone-4);
+  margin-bottom: 18px;
+}
+.insp-score .big {
+  font-family: var(--serif); font-size: 40px; font-weight: 500;
+  line-height: 1; color: var(--brass); letter-spacing: -0.02em;
+}
+.insp-score .big .sm { font-size: 16px; color: var(--ivory-45); }
+.insp-score .lb {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500; margin-bottom: 3px;
+}
+.insp-score .delta {
+  font-size: 11px; font-weight: 500;
+  display: flex; align-items: center; gap: 4px;
+}
+.insp-score .delta.up { color: var(--sig-hot); }
+.insp-score .delta.down { color: var(--brass); }
+.insp-score .delta.flat { color: var(--ivory-45); }
+
+.insp-section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--stone-4);
+}
+.insp-section:last-child { border-bottom: 0; }
+.insp-section .h {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 11px;
+}
+.insp-section .h .t {
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500;
+}
+.insp-section .h .more {
+  font-size: 10.5px; color: var(--brass); font-weight: 500; cursor: pointer;
+}
+
+/* Why-AI */
+.why-box {
+  padding: 13px 14px;
+  background: var(--stone-2);
+  border: 1px solid var(--stone-4);
+  border-left: 2px solid var(--brass);
+  border-radius: 3px;
+}
+.why-box .ai-lbl {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--brass); font-weight: 500; margin-bottom: 7px;
+}
+.why-box .txt {
+  font-family: var(--serif); font-size: 13.5px; line-height: 1.5;
+  color: var(--ivory-80); font-style: italic;
+}
+.why-box .txt strong { color: var(--ivory); font-style: normal; font-weight: 500; }
+
+.kv {
+  display: grid; grid-template-columns: 100px 1fr; gap: 6px 14px;
+  margin: 0; font-size: 12px;
+}
+.kv dt { color: var(--ivory-45); font-weight: 400; }
+.kv dd { margin: 0; color: var(--ivory-80); font-weight: 400; }
+.kv dd.mono { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--ivory); }
+.kv dd.dim { color: var(--ivory-45); }
+
+/* Match cards */
+.match-card {
+  padding: 12px 13px;
+  background: var(--stone-2);
+  border: 1px solid var(--stone-4);
+  border-radius: 4px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 100ms, background 100ms;
+  position: relative;
+}
+.match-card:hover { border-color: var(--stone-5); background: var(--stone-3); }
+.match-card.new::before {
+  content: 'Nouveau';
+  position: absolute; top: 10px; right: 12px;
+  font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--brass); font-weight: 500;
+}
+.match-card .ma {
+  font-family: var(--serif); font-size: 15px; font-weight: 500;
+  color: var(--ivory); margin-bottom: 2px; letter-spacing: -0.01em;
+}
+.match-card .mm {
+  font-size: 10.5px; color: var(--ivory-45); margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.match-card .mm strong { color: var(--ivory-80); font-weight: 500; }
+.match-card .mwhy {
+  font-family: var(--serif); font-size: 12.5px; font-style: italic;
+  color: var(--ivory-60); line-height: 1.45;
+  padding-top: 7px; border-top: 1px solid var(--stone-4);
+}
+.match-card .mfit {
+  display: inline-block;
+  font-family: var(--serif); font-size: 19px; font-weight: 500;
+  color: var(--brass);
+}
+.match-card .mfit .pc { font-size: 10.5px; color: var(--ivory-45); margin-left: 1px; }
+
+.insp-actions {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--stone-4);
+  margin-top: 8px;
+}
+.insp-actions .btn { justify-content: flex-start; width: 100%; padding: 9px 13px; }
+
+/* Timeline */
+.timeline { position: relative; padding: 4px 0 4px 0; }
+.timeline-line {
+  position: absolute; left: 7px; top: 0; bottom: 0;
+  width: 1px; background: var(--stone-4);
+}
+.tl-item {
+  position: relative;
+  padding: 7px 0 9px 26px;
+  min-height: 28px;
+}
+.timeline-dot {
+  position: absolute; left: 0; top: 10px;
+  width: 14px; height: 14px; border-radius: 50%;
+  margin-top: 2px;
+  box-sizing: border-box;
+}
+.timeline-dot.brass { background: var(--brass); border: 1.5px solid var(--brass); }
+.timeline-dot.open  { background: transparent; border: 1.5px solid var(--ivory-30); }
+.timeline-dot.gold  { background: var(--sig-hot); border: 1.5px solid var(--sig-hot); }
+.tl-when {
+  font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500;
+}
+.tl-what {
+  font-size: 12px; color: var(--ivory-80); margin: 3px 0 2px; font-weight: 400;
+}
+.tl-what strong { color: var(--ivory); font-weight: 500; }
+.tl-quote {
+  font-family: var(--serif); font-style: italic;
+  font-size: 12px; color: var(--ivory-60); line-height: 1.4;
+}
+
+/* Push bien panel (Inspector) */
+.push-panel { background: var(--brass-1); border-radius: 4px; padding: 12px 14px; margin-top: 4px; }
+.push-item {
+  display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--stone-4);
+}
+.push-item:last-child { border-bottom: 0; }
+.push-thumb {
+  width: 48px; height: 48px; border-radius: 3px;
+  background: var(--stone-3); background-size: cover; background-position: center;
+  border: 1px solid var(--stone-4); flex: 0 0 auto;
+}
+.push-addr {
+  font-family: var(--serif); font-size: 14px; font-weight: 500;
+  color: var(--ivory); letter-spacing: -0.005em;
+}
+.push-meta { font-size: 11px; color: var(--ivory-60); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.push-meta strong { color: var(--ivory); font-weight: 500; }
+
+/* Biens view */
+.biens-grid { padding: 8px 24px 32px; display: flex; flex-direction: column; gap: 14px; }
+.bien-card {
+  display: grid; grid-template-columns: 220px 1fr;
+  background: var(--stone-2); border: 1px solid var(--stone-4); border-radius: 6px;
+  overflow: hidden; transition: border-color 100ms;
+}
+.bien-card:hover { border-color: var(--stone-5); }
+.bien-photo {
+  background: var(--stone-3); background-size: cover; background-position: center;
+  min-height: 168px; border-right: 1px solid var(--stone-4);
+}
+.bien-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.bien-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.bien-addr { font-family: var(--serif); font-size: 19px; font-weight: 500; color: var(--ivory); letter-spacing: -0.01em; }
+.bien-cp { font-size: 11px; color: var(--ivory-45); }
+.bien-prix { font-family: var(--serif); font-size: 22px; font-weight: 500; color: var(--brass); white-space: nowrap; }
+.bien-meta { font-size: 12px; color: var(--ivory-60); font-variant-numeric: tabular-nums; }
+.bien-pitch { font-family: var(--serif); font-size: 13px; color: var(--ivory-80); font-style: italic; line-height: 1.5; padding: 8px 12px; background: var(--brass-1); border-left: 2px solid var(--brass); border-radius: 3px; }
+.bien-matches { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--stone-4); }
+.bien-match {
+  flex: 1 1 180px;
+  display: flex; gap: 9px; align-items: center;
+  padding: 7px 10px; background: var(--stone-3); border-radius: 4px;
+  cursor: pointer; transition: background 80ms;
+}
+.bien-match:hover { background: var(--stone-4); }
+.bien-match .pct { font-family: var(--serif); font-size: 17px; font-weight: 500; color: var(--brass); min-width: 38px; }
+.bien-match .who-nm { font-size: 12px; font-weight: 500; color: var(--ivory); }
+.bien-match .who-bg { font-size: 10.5px; color: var(--ivory-45); font-variant-numeric: tabular-nums; }
+.bien-actions { display: flex; gap: 8px; padding-top: 6px; }
+
+@media (max-width: 768px) {
+  .bien-card { grid-template-columns: 1fr; }
+  .bien-photo { min-height: 140px; border-right: 0; border-bottom: 1px solid var(--stone-4); }
+  .biens-grid { padding: 8px 16px 32px; }
+}
+
+/* Leads view */
+.leads-list { padding: 8px 0; }
+.lead {
+  display: grid;
+  grid-template-columns: 100px 1fr 140px 100px auto;
+  gap: 18px;
+  padding: 16px 24px;
+  align-items: center;
+  border-bottom: 1px solid var(--stone-3);
+  cursor: pointer;
+  transition: background 80ms;
+}
+.lead:hover { background: var(--stone-2); }
+.lead .source {
+  display: inline-block;
+  padding: 4px 9px;
+  font-size: 10px; letter-spacing: 0.12em;
+  text-transform: uppercase; font-weight: 600;
+  border-radius: 3px; text-align: center;
+}
+.lead .source.seloger { background: #3e5a78; color: #cde0f0; }
+.lead .source.lbc     { background: var(--brass); color: var(--stone-0); }
+.lead .source.bienici { background: var(--stone-4); color: var(--ivory); }
+.lead .nm {
+  font-family: var(--serif); font-size: 17px; font-weight: 500;
+  color: var(--ivory); margin-bottom: 3px;
+}
+.lead .meta { font-size: 11px; color: var(--ivory-45); }
+.lead .when {
+  font-size: 11px; color: var(--ivory-60);
+  font-variant-numeric: tabular-nums;
+}
+.lead .status {
+  display: inline-flex; align-items: center;
+  padding: 3px 9px; font-size: 10px; letter-spacing: 0.1em;
+  text-transform: uppercase; font-weight: 500;
+  border-radius: 12px;
+}
+.lead .status.new { background: var(--brass-2); color: var(--brass); }
+.lead .status.contacted { background: var(--stone-3); color: var(--ivory-60); }
+.lead .status.converted { background: rgba(74,124,89,0.2); color: var(--sig-hot); }
+
+/* Lead extra (historique + bien intéressé) */
+.lead-extra {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  padding: 12px 0 0;
+  border-top: 1px dashed var(--stone-4);
+  margin-top: 10px;
+  font-size: 12px;
+}
+.lead-extra .lex-block .lex-lbl {
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500; margin-bottom: 4px;
+}
+.lead-extra .lex-block .lex-txt { color: var(--ivory-80); line-height: 1.5; font-family: var(--serif); font-style: italic; }
+.lead-extra .lex-block .lex-txt strong { color: var(--ivory); font-style: normal; font-weight: 500; }
+
+@media (max-width: 768px) {
+  .lead-extra { grid-template-columns: 1fr; gap: 8px; }
+}
+
+/* CR interne (Inspector) */
+.cr-interne-box {
+  padding: 12px 14px;
+  background: var(--stone-2);
+  border: 1px solid var(--stone-4);
+  border-left: 2px solid var(--brass-soft);
+  border-radius: 3px;
+  font-family: var(--serif); font-size: 13px; line-height: 1.55;
+  color: var(--ivory-80); font-style: italic;
+}
+.cr-interne-box .cri-lbl {
+  display: flex; align-items: center; gap: 5px;
+  font-family: var(--sans); font-style: normal;
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--brass-soft); font-weight: 500; margin-bottom: 7px;
+}
+
+/* Command palette */
+.cmdpal {
+  position: fixed; inset: 0;
+  background: rgba(20,18,16,0.5);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding-top: 12vh;
+  z-index: 100;
+  animation: fade 150ms ease-out;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.cmdpal .panel {
+  width: 640px; max-height: 68vh;
+  background: var(--stone-1);
+  border: 1px solid var(--stone-5);
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.cmdpal .inp {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--stone-4);
+}
+.cmdpal .inp input {
+  flex: 1; border: 0; outline: 0; background: transparent;
+  font-family: var(--serif); font-size: 18px;
+  color: var(--ivory);
+}
+.cmdpal .inp input::placeholder { color: var(--ivory-30); font-style: italic; }
+.cmdpal .results { flex: 1; overflow-y: auto; padding: 6px 0; }
+.cmdpal .grp { padding: 6px 0; }
+.cmdpal .glabel {
+  padding: 8px 18px 4px;
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-30); font-weight: 500;
+}
+.cmdpal .res {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 18px; cursor: pointer;
+  font-size: 13px; color: var(--ivory-80);
+  transition: background 60ms;
+}
+.cmdpal .res svg { color: var(--ivory-45); }
+.cmdpal .res .k {
+  margin-left: auto; font-family: var(--mono); font-size: 10px;
+  color: var(--ivory-30); font-weight: 500;
+}
+.cmdpal .res.hl { background: var(--brass-2); color: var(--ivory); }
+.cmdpal .res.hl svg { color: var(--brass); }
+
+/* WhatsApp command reference in palette */
+.cmdpal .wa-cmd {
+  padding: 8px 18px;
+  font-size: 12px;
+  color: var(--ivory-60);
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 14px;
+  align-items: baseline;
+}
+.cmdpal .wa-cmd .cmd {
+  font-family: var(--mono); font-size: 11.5px;
+  color: var(--brass); font-weight: 500;
+}
+.cmdpal .wa-cmd .desc { color: var(--ivory-60); }
+
+.cmdpal .foot {
+  display: flex; gap: 14px; padding: 9px 18px;
+  border-top: 1px solid var(--stone-4);
+  font-size: 10.5px; color: var(--ivory-45); font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+/* section utilities */
+section { margin-bottom: 26px; }
+.section-h {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ivory-45); font-weight: 500;
+  padding-bottom: 10px; border-bottom: 1px solid var(--stone-4);
+  margin-bottom: 12px;
+}
+.section-h .more { color: var(--brass); cursor: pointer; }
+
+/* Scrollbars — laiton discret */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+*:hover > ::-webkit-scrollbar-thumb,
+*:hover::-webkit-scrollbar-thumb { background: rgba(184,148,63,0.3); }
+::-webkit-scrollbar-thumb:hover { background: rgba(184,148,63,0.5); }
+
+/* Mobile bottom nav */
+.mobile-nav { display: none; }
+
+@media (max-width: 768px) {
+  .app {
+    grid-template-rows: 48px 1fr 64px;
+    grid-template-columns: 1fr;
+  }
+  .sidebar { display: none; }
+  .topbar .brand { width: auto; }
+  .topbar .topsearch { display: none; }
+  .topbar .mebtn .nm { display: none; }
+  .main {
+    grid-row: 2 / 3;
+  }
+  .split { grid-template-columns: 1fr; }
+  .split .detail {
+    position: fixed; inset: 48px 0 64px;
+    z-index: 20;
+    transform: translateX(100%);
+    transition: transform 200ms ease-out;
+  }
+  .split.show-detail .detail { transform: translateX(0); }
+  .split.show-detail .master { display: none; }
+  .page-head { padding: 20px 20px 12px; }
+  .page-head h1 { font-size: 30px; }
+  .kpi-row { grid-template-columns: repeat(2, 1fr); margin: 4px 20px 20px; }
+  .kpi { border-bottom: 1px solid var(--stone-4); }
+  .act-list { padding: 0 20px 20px; }
+  .act { grid-template-columns: 1fr; gap: 12px; }
+  .act .btns { flex-direction: row; align-items: center; justify-content: space-between; }
+  .row { grid-template-columns: 44px 1fr auto; gap: 12px; padding: 12px 16px; }
+  .row .budget, .row .fit, .row > div:last-child { display: none; }
+  .row .score-mini .lbl { display: none; }
+  .insp-hero { height: 150px; }
+  .insp { padding: 16px 18px; padding-bottom: 90px; }
+
+  .mobile-nav {
+    display: flex;
+    grid-row: 3;
+    grid-column: 1;
+    background: var(--stone-1);
+    border-top: 1px solid var(--stone-4);
+    z-index: 15;
+  }
+  .mobile-nav .mn-item {
+    flex: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px;
+    color: var(--ivory-45); cursor: pointer;
+    transition: color 80ms;
+    position: relative;
+  }
+  .mobile-nav .mn-item.active { color: var(--brass); }
+  .mobile-nav .mn-item .lbl { font-size: 9.5px; font-weight: 500; letter-spacing: 0.02em; }
+  .mobile-nav .mn-item .dot {
+    position: absolute; top: 10px; right: 28%;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--brass);
+  }
+
+  /* Sticky WA bottom CTA on mobile detail */
+  .mobile-sticky-wa {
+    position: fixed; bottom: 64px; left: 0; right: 0;
+    padding: 10px 16px;
+    background: linear-gradient(180deg, rgba(28,26,23,0) 0%, var(--stone-1) 40%);
+    z-index: 25;
+  }
+  .mobile-sticky-wa .btn { width: 100%; justify-content: center; padding: 12px; font-size: 14px; }
+}
+
+.mobile-back {
+  display: none;
+  position: sticky; top: 0;
+  padding: 10px 16px;
+  background: var(--stone-1);
+  border-bottom: 1px solid var(--stone-4);
+  z-index: 5;
+  align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 500;
+  color: var(--ivory);
+}
+@media (max-width: 768px) {
+  .mobile-back { display: flex; }
+}
+
+</style>
+<body data-cc-id="cc-1" style="cursor: crosshair; font-family: Inter;">
+<div id="root"><div class="app"><div class="topbar"><div class="brand"><span class="mark">Vass<em>eur</em></span><span class="agency">Paris · 16e 17e</span></div><div class="topsearch"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-md"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span class="q">Chercher un acquéreur, un bien, ou poser une question…</span><kbd>⌘K</kbd></div><div class="topright"><button class="icobtn" title="WhatsApp"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-md"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg><span class="badge">4</span></button><button class="icobtn" title="Notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-md"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9ZM10 21a2 2 0 0 0 4 0"></path></svg></button><button class="icobtn" title="Paramètres"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-md"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg></button><div class="mebtn"><div class="av">É</div><div class="nm">Éric Vasseur</div></div></div></div><aside class="sidebar"><div class="side-section"><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle></svg><span>Aujourd'hui</span><span class="count">5</span></div><div class="nav-item active"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path><circle cx="9" cy="7" r="4"></circle></svg><span>Acquéreurs</span><span class="count">12</span></div><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6M9 10h.01M15 10h.01M9 14h.01M15 14h.01"></path></svg><span>Biens</span><span class="count">34</span></div><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg><span>Leads entrants</span><span class="count new">2</span></div><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg><span>Conversations</span><span class="count">4</span></div><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg><span>Agenda</span><span class="count">3</span></div></div><div class="side-section"><div class="side-label">Vues</div><div class="saved-item"><span class="dot hot"></span><span>Chauds</span><span class="n">3</span></div><div class="saved-item"><span class="dot warm"></span><span>Tièdes</span><span class="n">7</span></div><div class="saved-item"><span class="dot cold"></span><span>Froids</span><span class="n">2</span></div><div class="saved-item"><span class="dot warm"></span><span>Décrochent</span><span class="n">3</span></div><div class="saved-item"><span class="dot warm"></span><span>Budget &gt; 2 M€</span><span class="n">5</span></div></div><div class="spacer"></div><div class="side-foot"><div class="nav-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico" style="color: var(--brass);"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg><span>Nouveau vocal</span><span style="margin-left: auto; font-size: 10.5px; color: var(--ivory-30);">⌘N</span></div></div></aside><div class="main"><div class="view active"><div class="split"><div class="master"><div class="master-head"><h2><em>Douze</em> acquéreurs</h2><div class="sub">Clique un nom pour voir son dossier à droite · ⌘K pour chercher</div><div class="chiprow"><button class="chip active">Tous <span class="n">12</span></button><button class="chip">Chauds <span class="n">2</span></button><button class="chip">Tièdes <span class="n">6</span></button><button class="chip">Froids <span class="n">4</span></button><div class="sep"></div><button class="chip">Décrochent <span class="n">6</span></button><button class="chip">&gt; 2 M€ <span class="n">5</span></button></div></div><div class="rows"><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1529408686214-4f8a0a4d4853?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Jean-Marc Hoffman</div><div class="sb">couple · 58 ans · patrimonial</div></div><div class="score-mini hot"><span class="n">8</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">chaud</span><span class="trend up">↑ +1</span></div></div><div class="budget">2,4 M€</div><div class="fit hi">92%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 11.5 L17.1 6.5 L25.7 6.5 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 1.5" stroke="var(--brass)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="1.5" r="2" fill="var(--brass)"></circle></svg></div></div><div class="row selected"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Philippe Martinet</div><div class="sb">couple · 42 ans · 2 enfants</div></div><div class="score-mini hot"><span class="n">7</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">chaud</span><span class="trend down">↓ -1</span></div></div><div class="budget">1,9 M€</div><div class="fit hi">94%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 16.5 L17.1 11.5 L25.7 11.5 L34.3 6.5 L42.9 1.5 L51.4 1.5 L60.0 6.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="6.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Elena Sorokin</div><div class="sb">entrepreneure · cash disponible</div></div><div class="score-mini warm"><span class="n">6</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend up">↑ +1</span></div></div><div class="budget">2,8 M€</div><div class="fit hi">94%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 16.5 L17.1 9.0 L25.7 9.0 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 1.5" stroke="var(--ivory-30)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="1.5" r="2" fill="var(--ivory-30)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1484154218962-a197022b5858?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Sophie &amp; Marc Delaunay</div><div class="sb">couple · 3 enfants · Janson</div></div><div class="score-mini warm"><span class="n">6</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend flat">— stable</span></div></div><div class="budget">2,0 M€</div><div class="fit md">81%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 16.5 L17.1 1.5 L25.7 1.5 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 1.5" stroke="var(--ivory-30)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="1.5" r="2" fill="var(--ivory-30)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1502005229762-cf1b2da7c5d6?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Alexandre Benali</div><div class="sb">médecin · recherche patrimoniale</div></div><div class="score-mini warm"><span class="n">6</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend flat">— stable</span></div></div><div class="budget">3,1 M€</div><div class="fit md">74%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 9.0 L17.1 9.0 L25.7 1.5 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 1.5" stroke="var(--ivory-30)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="1.5" r="2" fill="var(--ivory-30)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">M. et Mme Meunier</div><div class="sb">famille · 2 enfants · Janson</div></div><div class="score-mini warm"><span class="n">6</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend down">↓ -1</span></div></div><div class="budget">2,2 M€</div><div class="fit md">81%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 16.5 L8.6 16.5 L17.1 1.5 L25.7 1.5 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 1.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="1.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1502005229762-cf1b2da7c5d6?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Bernard Sur</div><div class="sb">retraité · 68 ans · revend Montparnasse</div></div><div class="score-mini warm"><span class="n">5</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend down">↓ -1</span></div></div><div class="budget">1,5 M€</div><div class="fit lo">68%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 1.5 L17.1 1.5 L25.7 1.5 L34.3 1.5 L42.9 1.5 L51.4 1.5 L60.0 16.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1484154218962-a197022b5858?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Nadia Ferraz</div><div class="sb">cadre sup · 38 ans · primo</div></div><div class="score-mini warm"><span class="n">5</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">tiède</span><span class="trend down">↓ -1</span></div></div><div class="budget">1,3 M€</div><div class="fit lo">62%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 1.5 L17.1 1.5 L25.7 16.5 L34.3 16.5 L42.9 16.5 L51.4 16.5 L60.0 16.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb"></div><div><div class="nm">Olivier Castagné</div><div class="sb">contact froid · 0 visite</div></div><div class="score-mini cold"><span class="n">4</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">froid</span><span class="trend down">↓ -2</span></div></div><div class="budget">1,1 M€</div><div class="fit lo">48%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 1.5 L17.1 9.0 L25.7 9.0 L34.3 16.5 L42.9 16.5 L51.4 16.5 L60.0 16.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb" style="background-image: url(&quot;https://images.unsplash.com/photo-1484154218962-a197022b5858?w=600&amp;auto=format&amp;fit=crop&quot;);"></div><div><div class="nm">Léonie Arvey</div><div class="sb">créative · 34 ans · charme</div></div><div class="score-mini cold"><span class="n">4</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">froid</span><span class="trend flat">— stable</span></div></div><div class="budget">900 k€</div><div class="fit lo">55%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 1.5 L17.1 16.5 L25.7 16.5 L34.3 16.5 L42.9 16.5 L51.4 16.5 L60.0 16.5" stroke="var(--ivory-30)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--ivory-30)"></circle></svg></div></div><div class="row"><div class="thumb"></div><div><div class="nm">Théo Morandi</div><div class="sb">couple · primo-accédants</div></div><div class="score-mini cold"><span class="n">3</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">froid</span><span class="trend down">↓ -1</span></div></div><div class="budget">780 k€</div><div class="fit lo">38%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 9.0 L17.1 9.0 L25.7 9.0 L34.3 16.5 L42.9 16.5 L51.4 16.5 L60.0 16.5" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="row"><div class="thumb"></div><div><div class="nm">Claire Estève</div><div class="sb">divorce en cours · priorité basse</div></div><div class="score-mini cold"><span class="n">3</span><div style="display: flex; flex-direction: column; gap: 1px;"><span class="lbl">froid</span><span class="trend flat">— stable</span></div></div><div class="budget">1,2 M€</div><div class="fit lo">44%</div><div style="text-align: right;"><svg width="60" height="18" class="spark"><path d="M0.0 1.5 L8.6 1.5 L17.1 16.5 L25.7 16.5 L34.3 16.5 L42.9 16.5 L51.4 16.5 L60.0 16.5" stroke="var(--ivory-30)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="60" cy="16.5" r="2" fill="var(--ivory-30)"></circle></svg></div></div></div></div><div class="detail"><div class="insp-hero" style="background-image: url(&quot;https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&amp;auto=format&amp;fit=crop&quot;);"><a class="ext" href="https://www.seloger.com/" target="_blank" rel="noopener">Voir l'annonce <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><path d="M15 3h6v6M10 14 21 3"></path></svg></a><div class="addr">34 rue de Tocqueville<span class="meta">124 m² · 4P · étage 4 · 1,89 M€</span></div></div><div class="insp"><div class="kicker">Dossier acquéreur</div><h3>Philippe Martinet</h3><div class="tagline">couple · 42 ans · 2 enfants · budget 1,9 M€</div><div class="insp-score"><div><div class="lb">Score IA</div><div class="big">7<span class="sm">/10</span></div><div class="delta down">↓ était 8, maintenant 7</div></div><div style="margin-left: auto;"><div class="lb" style="margin-bottom: 6px;">Tendance 30 j</div><svg width="100" height="32" class="spark"><path d="M0.0 30.5 L14.3 30.5 L28.6 20.8 L42.9 20.8 L57.1 11.2 L71.4 1.5 L85.7 1.5 L100.0 11.2" stroke="var(--brass-deep)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="100" cy="11.166666666666668" r="2" fill="var(--brass-deep)"></circle></svg></div></div><div class="insp-section"><div class="why-box"><div class="ai-lbl"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"></path></svg> Résumé acquéreur <span class="ia-badge">IA</span></div><div class="txt">« Cherche un 4P familial cœur Monceau-Courcelles. Madame décide sur l'émotionnel, Monsieur sur le rationnel. Cuisine ouverte indispensable. »</div></div></div><div class="insp-section"><div class="h"><span class="t">Critères</span><span class="more">éditer ✎</span></div><dl class="kv"><dt>Budget</dt><dd class="mono">1,9 M€ ferme</dd><dt>Zones</dt><dd class="">Monceau · 17e</dd><dt>Visites</dt><dd class="mono">2 visites</dd><dt>Silence</dt><dd class="mono">6 j</dd><dt>Bien suivi</dt><dd class="">34 rue de Tocqueville</dd></dl></div><div class="insp-section"><div class="h"><span class="t">Matches · 3</span><span class="more">2 nouveaux</span></div><div class="match-card new"><div style="display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px;"><div style="width: 52px; height: 52px; border-radius: 3px; background-image: url(&quot;https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&amp;auto=format&amp;fit=crop&quot;); background-size: cover; background-position: center center; flex: 0 0 auto; border: 1px solid var(--stone-4);"></div><div style="flex: 1 1 0%; padding-right: 60px;"><div class="ma">12 rue de Courcelles</div><div class="mm">124 m² · 4P · étage 4 · DPE C · <strong>1,89 M€</strong></div></div><div class="mfit">94<span class="pc">%</span></div></div><div class="mwhy">« Cuisine ouverte, budget exact, cœur Monceau — trois signaux alignés. »</div></div><div class="match-card new"><div style="display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px;"><div style="width: 52px; height: 52px; border-radius: 3px; background-image: url(&quot;https://images.unsplash.com/photo-1502005229762-cf1b2da7c5d6?w=600&amp;auto=format&amp;fit=crop&quot;); background-size: cover; background-position: center center; flex: 0 0 auto; border: 1px solid var(--stone-4);"></div><div style="flex: 1 1 0%; padding-right: 60px;"><div class="ma">7 rue Daru</div><div class="mm">131 m² · 4P · étage 3 · DPE C · <strong>1,85 M€</strong></div></div><div class="mfit">89<span class="pc">%</span></div></div><div class="mwhy">« Adresse cœur Monceau, volumes généreux, copropriété saine. »</div></div><div class="match-card"><div style="display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px;"><div style="width: 52px; height: 52px; border-radius: 3px; background-image: url(&quot;https://images.unsplash.com/photo-1484154218962-a197022b5858?w=600&amp;auto=format&amp;fit=crop&quot;); background-size: cover; background-position: center center; flex: 0 0 auto; border: 1px solid var(--stone-4);"></div><div style="flex: 1 1 0%; padding-right: 60px;"><div class="ma">22 rue Legendre</div><div class="mm">126 m² · 4P · étage 3 · DPE D · <strong>1,95 M€</strong></div></div><div class="mfit">82<span class="pc">%</span></div></div><div class="mwhy">« Calme, vue dégagée, cuisine récente — réserve DPE. »</div></div></div><div class="insp-section"><div class="h"><span class="t">Prochain move <span class="ia-badge">IA</span></span></div><div class="wa-preview"><div class="hdr"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg> Message WhatsApp <span class="ia-badge">IA</span></div>« Bonjour Philippe, je repense à votre visite de mardi — madame avait eu un coup de cœur. Êtes-vous toujours dans la course ? »</div></div><div class="insp-section"><div class="h"><span class="t">Timeline</span></div><div class="timeline"><div class="tl-ev hot"><div class="tl-when">Aujourd'hui</div><div class="tl-what">Score recalculé · <strong>7/10</strong></div><div class="tl-quote">Silence de 6 jours.</div></div><div class="tl-ev warm"><div class="tl-when">il y a 6 j</div><div class="tl-what">Dernière visite · <strong>34 rue de Tocqueville</strong></div></div><div class="tl-ev brass"><div class="tl-when">il y a 14 j</div><div class="tl-what">Dossier AB créé</div></div></div></div><div class="insp-actions"><a class="btn wa" href="https://wa.me/336XXXXXXXX?text=Bonjour%20Philippe%2C%20je%20repense%20%C3%A0%20votre%20visite%20de%20mardi%20%E2%80%94%20madame%20avait%20eu%20un%20coup%20de%20c%C5%93ur.%20%C3%8Ates-vous%20toujours%20dans%20la%20course%20%3F" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-sm"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg> Relancer sur WhatsApp</a><button class="btn brass"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-sm"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"></path></svg> Pousser un bien</button><button class="btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-sm"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg> Proposer une visite</button><button class="btn ghost"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="ico-sm"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"></path></svg> Enregistrer un vocal</button></div></div></div></div></div></div><nav class="mobile-nav"><div class="mn-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle></svg><span class="lbl">Auj.</span></div><div class="mn-item active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path><circle cx="9" cy="7" r="4"></circle></svg><span class="lbl">Acq.</span></div><div class="mn-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6M9 10h.01M15 10h.01M9 14h.01M15 14h.01"></path></svg><span class="lbl">Biens</span></div><div class="mn-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg><span class="lbl">Leads</span><span class="dot"></span></div><div class="mn-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"></path></svg><span class="lbl">⌘K</span></div></nav></div></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel" data-presets="react" data-plugins="transform-react-jsx-source" data-filename="inline-0">
+// === AUTH + API ===
+const API_BASE = '';
+(function() {
+  const _f = window.fetch;
+  window.fetch = function() {
+    return _f.apply(this, arguments).then(function(r) {
+      if (r.status === 401 && window.location.pathname !== '/login.html') {
+        setTimeout(function() { window.location.href = '/login.html?expired=1'; }, 1500);
+      }
+      return r;
+    });
+  };
+})();
+function fetchApi(path, opts) {
+  opts = opts || {};
+  const url = opts.params ? API_BASE + path + '?' + new URLSearchParams(opts.params) : API_BASE + path;
+  const token = localStorage.getItem('auth_token');
+  const cfg = { headers: { 'Content-Type': 'application/json' } };
+  if (token) cfg.headers['Authorization'] = 'Bearer ' + token;
+  if (opts.method) cfg.method = opts.method;
+  if (opts.body)   cfg.body   = JSON.stringify(opts.body);
+  if (opts.signal) cfg.signal = opts.signal;
+  return fetch(url, cfg).then(function(r) {
+    if (!r.ok) return r.json().catch(function() { return {}; }).then(function(d) { throw new Error(d.error || 'Erreur ' + r.status); });
+    return r.json();
+  });
+}
+
+// === DATA MAPPERS ===
+const LiveCtx = React.createContext({});
+function initials(name) {
+  if (!name) return '?';
+  const parts = name.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return (parts[0] || '?').slice(0, 2).toUpperCase();
+}
+function prixFmt(v) {
+  if (!v) return '—';
+  if (v >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + ' M€';
+  if (v >= 1000) return Math.round(v / 1000) + ' k€';
+  return v + ' €';
+}
+function mapAcq(a) {
+  const score = a.intention_score != null ? Number(a.intention_score) : 0;
+  const budget = a.budget_max != null ? a.budget_max : (a.prix_ideal != null ? a.prix_ideal : (a.budget_ideal != null ? a.budget_ideal : 0));
+  const temp = a.statut_calcule || (score >= 8 ? 'hot' : score >= 5 ? 'warm' : 'cold');
+  return {
+    id: a.id,
+    name: a.nom || a.email || '—',
+    sub: a.email || '',
+    score: Math.round(score), prevScore: Math.round(score),
+    temp, delta: '0',
+    budget: Math.round(budget / 1000), budgetS: prixFmt(budget),
+    zones: a.bien_adresse || '—',
+    bienCur: a.bien_adresse || '—',
+    bienPhoto: null, bienMeta: '',
+    fit: Math.min(99, Math.round(score * 10)),
+    trend: Array(8).fill(Math.round(score)),
+    visited: a.nombre_visites != null ? a.nombre_visites : 0,
+    silence: 0, matchCount: 0,
+    phone: (a.telephone || '').replace(/[^0-9]/g, ''),
+    summary: a.note_agent || '',
+    waMessage: '',
+    timeline: [],
+  };
+}
+function mapBien(b) {
+  return {
+    id: b.id, addr: b.adresse || '—',
+    cp: ((b.adresse || '').match(/\b75\d{3}\b/) || [])[0] || '',
+    surface: b.surface != null ? b.surface : 0,
+    pieces: b.nb_pieces != null ? b.nb_pieces : 0,
+    etage: b.etage != null ? b.etage : 0,
+    prix: b.prix != null ? b.prix : 0,
+    prixS: prixFmt(b.prix),
+    dpe: b.dpe || '—',
+    photo: null,
+    pitch: b.description || '',
+    nb_matchs: b.nb_matchs != null ? b.nb_matchs : 0,
+    top_acquereur: b.top_acquereur || null,
+    top_acquereur_id: b.top_acquereur_id || null,
+    top_acquereur_score: b.top_acquereur_score || null,
+  };
+}
+
+// === ICONS ===
+const Ico = ({ size = 15, sw = 1.5, children, ...rest }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth={sw}
+    strokeLinecap="round" strokeLinejoin="round" {...rest}>{children}</svg>
+);
+const Icons = {
+  Search:    (p) => <Ico {...p}><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></Ico>,
+  Bell:      (p) => <Ico {...p}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9ZM10 21a2 2 0 0 0 4 0"/></Ico>,
+  Settings:  (p) => <Ico {...p}><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></Ico>,
+  Target:    (p) => <Ico {...p}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></Ico>,
+  Users:     (p) => <Ico {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></Ico>,
+  Building:  (p) => <Ico {...p}><path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6M9 10h.01M15 10h.01M9 14h.01M15 14h.01"/></Ico>,
+  MessageCircle: (p) => <Ico {...p}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></Ico>,
+  Calendar:  (p) => <Ico {...p}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></Ico>,
+  Plus:      (p) => <Ico {...p}><path d="M12 5v14M5 12h14"/></Ico>,
+  Check:     (p) => <Ico {...p}><path d="m5 12 5 5L20 7"/></Ico>,
+  X:         (p) => <Ico {...p}><path d="M18 6 6 18M6 6l12 12"/></Ico>,
+  ChevronR:  (p) => <Ico {...p}><path d="m9 6 6 6-6 6"/></Ico>,
+  ChevronL:  (p) => <Ico {...p}><path d="m15 6-6 6 6 6"/></Ico>,
+  ArrowR:    (p) => <Ico {...p}><path d="M5 12h14M13 5l7 7-7 7"/></Ico>,
+  Mic:       (p) => <Ico {...p}><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></Ico>,
+  Play:      (p) => <Ico {...p}><path d="m6 3 14 9-14 9V3z" fill="currentColor"/></Ico>,
+  Send:      (p) => <Ico {...p}><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></Ico>,
+  Mail:      (p) => <Ico {...p}><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></Ico>,
+  Sparkles:  (p) => <Ico {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></Ico>,
+  Clock:     (p) => <Ico {...p}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></Ico>,
+  Eye:       (p) => <Ico {...p}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></Ico>,
+  External:  (p) => <Ico {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14 21 3"/></Ico>,
+  Inbox:     (p) => <Ico {...p}><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></Ico>,
+  Back:      (p) => <Ico {...p}><path d="M19 12H5M12 19l-7-7 7-7"/></Ico>,
+  Terminal:  (p) => <Ico {...p}><path d="m4 17 6-6-6-6M12 19h8"/></Ico>,
+};
+
+// === PHOTOS (Unsplash placeholders) ===
+const PHOTOS = {
+  haussmann: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&auto=format&fit=crop',
+  facade:    'https://images.unsplash.com/photo-1502005229762-cf1b2da7c5d6?w=600&auto=format&fit=crop',
+  lumineux:  'https://images.unsplash.com/photo-1484154218962-a197022b5858?w=600&auto=format&fit=crop',
+  terrasse:  'https://images.unsplash.com/photo-1529408686214-4f8a0a4d4853?w=600&auto=format&fit=crop',
+  cuisine:   'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&auto=format&fit=crop',
+};
+
+// === DATA ===
+const ACQ = [
+  { id:'hoffman',  name:'Jean-Marc Hoffman',   sub:'couple · 58 ans · patrimonial',           score:8, prevScore:7, temp:'hot',  delta:'+1', budget:2400, budgetS:'2,4 M€', zones:'Passy · 16e',           bienCur:'41 bd Exelmans',       bienPhoto:PHOTOS.terrasse,  bienMeta:'156 m² · 5P · terrasse · 2,38 M€', fit:92, trend:[5,6,7,7,8,8,8,8], visited:1, silence:7, matchCount:4, phone:'33607112233',
+    summary: 'Investisseur pur, cash confirmé notaire. Décide sur le rendement locatif, pas sur l\'émotionnel. Veut une contre-visite seul demain matin.',
+    waMessage:'Bonjour Jean-Marc, j\'ai deux nouveaux biens avec vue Seine sur Passy qui correspondent à votre recherche. Voulez-vous que je vous les envoie ?',
+    timeline:[
+      { date:'HIER',          label:'Visite · 85 rue de la Pompe',  note:'Très intéressé. Veut revoir le bien seul.',     dot:'brass' },
+      { date:'IL Y A 3 J',    label:'Score recalculé · 8/10',       note:'Signal fort détecté.',                          dot:'open'  },
+      { date:'IL Y A 10 J',   label:'Dossier AB créé',              note:'Recommandation confrère notaire.',              dot:'gold'  },
+    ],
+    cr_interne: 'Investisseur pur, cash disponible confirmé notaire. Visite rapide 20min, questions uniquement sur le rendement locatif et les charges. Pas d\'émotionnel. A demandé simulation 3,5% net. Veut contre-visite seul demain matin. Signal d\'achat très fort.' },
+  { id:'philippe', name:'Philippe & Nathalie Martinet', sub:'couple · 42 ans · 2 enfants',     score:7, prevScore:8, temp:'hot',  delta:'-1', budget:1900, budgetS:'1,9 M€', zones:'Monceau · 17e',         bienCur:'34 rue de Tocqueville', bienPhoto:PHOTOS.haussmann, bienMeta:'124 m² · 4P · étage 4 · 1,89 M€',  fit:94, trend:[5,5,6,6,7,8,8,7], visited:2, silence:6, matchCount:3, phone:'33698223344',
+    summary: 'Couple décisionnaire. Nathalie décide sur l\'émotionnel — a flashé sur le salon traversant. Philippe valide sur le rationnel — a mesuré les pièces. Ont raté une offre en janvier, ne veulent pas rater à nouveau. Cuisine ouverte = critère éliminatoire. Financement BNP validé 1,9 M.',
+    waMessage:'Bonjour Philippe, je repense à votre visite de mardi — Nathalie avait flashé sur le salon traversant. Êtes-vous toujours dans la course ? J\'ai un retour vendeur ce soir.',
+    timeline:[
+      { date:'AUJOURD\'HUI',  label:'Score recalculé · 7/10',                       note:'Silence de 6 jours.',                          dot:'brass' },
+      { date:'IL Y A 6 J',    label:'Visite · 34 rue de Tocqueville',               note:'Nathalie a flashé sur le salon traversant.',   dot:'open'  },
+      { date:'IL Y A 14 J',   label:'Dossier AB créé',                              note:'Lead entrant SeLoger.',                        dot:'gold'  },
+    ],
+    dossiers_ab:[{
+      bien:'34 rue de Tocqueville, 75017',
+      date:'il y a 6 jours',
+      score_match:87,
+      statut:'Relance J+7 en attente',
+      cr_interne:'Visite 45min. Philippe méthodique, a mesuré les pièces. Nathalie a flashé sur le salon traversant et la hauteur sous plafond 3,20m. Frein principal : cuisine fermée sur salon — "on ne peut pas la modifier facilement". Copropriété ancienne sans travaux récents, syndic à vérifier. Budget confirmé 1,9M ferme, financement validé BNP. Signal d\'achat fort : ont raté une offre sur le 12e en janvier.',
+      cr_vendeur:'Visite sérieuse d\'un couple avec projet établi. Très intéressés par le bien, quelques réserves sur la configuration de la cuisine. Demandent les PV d\'AG des 3 dernières années et le carnet d\'entretien. Retour attendu sous 8 jours.',
+      freins:['Cuisine fermée','Copropriété ancienne'],
+      points_forts:['Salon traversant','Hauteur sous plafond 3,20m','Luminosité','Étage élevé']
+    }] },
+  { id:'elena',    name:'Elena Sorokin',       sub:'entrepreneure · cash disponible',          score:6, prevScore:5, temp:'warm', delta:'+1', budget:2800, budgetS:'2,8 M€', zones:'Étoile · 16e',           bienCur:'11 rue de Presbourg', bienPhoto:PHOTOS.haussmann, bienMeta:'168 m² · 5P · hsp 3,40m · 2,75 M€', fit:94, trend:[4,4,5,5,6,6,6,6], visited:1, silence:5, matchCount:3, phone:'33677334455',
+    summary: '8ème bien visité en 3 mois. Exigeante sur la lumière et les volumes. Décide uniquement sur coup de cœur. Cash disponible 2,8 M, pas de délai contraignant. Cherche un bien dont personne ne veut voir le prix.',
+    waMessage:'Bonjour Elena, trois nouveaux biens Étoile correspondent à votre recherche, dont un 168 m² avec plafonds 3,40 m. Je vous envoie les annonces ce soir ?',
+    timeline:[
+      { date:'IL Y A 2 J',    label:'Visite · 7 rue Daru',                          note:'Coup de cœur partiel — volumes oui, adresse non.', dot:'open'  },
+      { date:'IL Y A 8 J',    label:'Visite · 12 rue de Courcelles',                note:'Trop sombre selon elle.',                          dot:'open'  },
+      { date:'IL Y A 21 J',   label:'Premier contact',                              note:'Recommandation Sotheby\'s.',                       dot:'gold'  },
+    ],
+    cr_interne: '8ème bien visité en 3 mois. Exigeante sur la lumière et les volumes. Décide uniquement sur coup de cœur. Cash disponible, pas de délai contraignant. Cherche quelque chose de rare — "un bien dont personne ne veut voir le prix".' },
+  { id:'delaunay', name:'Sophie & Marc Delaunay', sub:'couple · 3 enfants · Janson',           score:6, prevScore:6, temp:'warm', delta:'0',  budget:2000, budgetS:'2,0 M€', zones:'Passy famille',         bienCur:'52 rue Boissière',     bienPhoto:PHOTOS.lumineux, bienMeta:'142 m² · 5P · 2 sdb · 2,05 M€',    fit:81, trend:[5,5,6,6,6,6,6,6], visited:2, silence:7, matchCount:2, phone:'33606445566',
+    summary: 'Cherchent un 4P familial calme. Deux salles de bain impératives. Décision partagée, longue à mûrir.',
+    waMessage:'Bonjour Sophie, petit point sur votre recherche : deux biens Passy avec 2 sdb viennent de sortir. On en parle cette semaine ?' },
+  { id:'benali',   name:'Alexandre Benali',    sub:'médecin · recherche patrimoniale',         score:6, prevScore:6, temp:'warm', delta:'0',  budget:3100, budgetS:'3,1 M€', zones:'Passy · Auteuil',       bienCur:'39 rue de Passy',      bienPhoto:PHOTOS.facade,   bienMeta:'128 m² · 4P · standing · 3,05 M€', fit:74, trend:[4,5,5,6,6,6,6,6], visited:1, silence:11, matchCount:3, phone:'33607556677',
+    summary: 'Patrimonial, pas pressé. Très sensible au standing de la copropriété et à la qualité des parties communes.',
+    waMessage:'Bonjour Alexandre, trois nouveaux biens Passy-Auteuil correspondent à votre profil patrimonial. Je vous propose un point cette semaine ?' },
+  { id:'meunier',  name:'M. et Mme Meunier',   sub:'famille · 2 enfants · Janson',             score:6, prevScore:7, temp:'warm', delta:'-1', budget:2200, budgetS:'2,2 M€', zones:'16e famille',           bienCur:'85 rue de la Pompe',   bienPhoto:PHOTOS.cuisine,  bienMeta:'136 m² · 4P · cuisine · 2,18 M€',  fit:81, trend:[5,5,6,6,6,6,6,6], visited:2, silence:5, matchCount:2, phone:'33698667788',
+    summary: 'Famille avec 2 enfants, scolarisation Janson-de-Sailly impérative. Dossier en retard de notre côté.',
+    waMessage:'Bonjour, le dossier AB vous parvient ce soir avec mes excuses pour le délai. Le 85 rue de la Pompe est toujours disponible.' },
+  { id:'sur',      name:'Bernard Surroca',     sub:'retraité · 68 ans · revend Montparnasse',  score:5, prevScore:6, temp:'warm', delta:'-1', budget:1500, budgetS:'1,5 M€', zones:'15e',                   bienCur:'rue de la Convention', bienPhoto:PHOTOS.facade,   bienMeta:'68 m² · 3P · étage 3 · 580 k€',    fit:68, trend:[6,6,6,6,6,6,6,5], visited:1, silence:4, matchCount:1, phone:'33607778899',
+    summary: 'Revend un bien à Montparnasse, cherche plus petit mais mieux placé. Pragmatique, peu émotionnel.',
+    waMessage:'Bonjour Bernard, un bien rue de la Convention correspond à votre cahier des charges. Disponible pour une visite cette semaine ?' },
+  { id:'ferraz',   name:'Nadia Ferraz',        sub:'cadre sup · 38 ans · primo',               score:5, prevScore:6, temp:'warm', delta:'-1', budget:1300, budgetS:'1,3 M€', zones:'17e',                   bienCur:'8 rue Lebouteux',      bienPhoto:PHOTOS.lumineux, bienMeta:'62 m² · 3P · balcon · 780 k€',     fit:62, trend:[6,6,6,5,5,5,5,5], visited:1, silence:9, matchCount:2, phone:'33677889900',
+    summary: 'Primo-accédante. Cherche un 3P lumineux avec extérieur si possible. Budget serré.',
+    waMessage:'Bonjour Nadia, un 3P lumineux avec balcon vient de sortir au 17e dans votre budget. Je vous envoie l\'annonce ?' },
+  { id:'castagne', name:'Olivier Castagné',    sub:'contact froid · 0 visite',                 score:4, prevScore:6, temp:'cold', delta:'-2', budget:1100, budgetS:'1,1 M€', zones:'15e · 14e',             bienCur:'—',                    bienPhoto:null,            bienMeta:'',                                  fit:48, trend:[6,6,5,5,4,4,4,4], visited:0, silence:11, matchCount:0, phone:'33606990011',
+    summary: 'A annulé deux visites. À relancer une dernière fois avant de sortir du pipeline.',
+    waMessage:'Bonjour Olivier, je voulais prendre de vos nouvelles — toujours en recherche ou le projet est décalé ?' },
+  { id:'arvey',    name:'Léonie Arvey',        sub:'créative · 34 ans · charme',               score:4, prevScore:4, temp:'cold', delta:'0',  budget:900,  budgetS:'900 k€', zones:'Batignolles',           bienCur:'22 rue des Dames',     bienPhoto:PHOTOS.lumineux, bienMeta:'48 m² · 2P · charme · 540 k€',     fit:55, trend:[5,5,4,4,4,4,4,4], visited:1, silence:12, matchCount:1, phone:'33607001122',
+    summary: 'Budget limité, critères romantiques : charme, parquet, cheminée. Compliqué à matcher.',
+    waMessage:'Bonjour Léonie, un 2P avec cheminée et parquet d\'époque vient de sortir aux Batignolles. Envie de le voir ?' },
+  { id:'morandi',  name:'Théo Morandi',        sub:'couple · primo-accédants',                 score:3, prevScore:4, temp:'cold', delta:'-1', budget:780,  budgetS:'780 k€', zones:'11e · 20e',             bienCur:'—',                    bienPhoto:null,            bienMeta:'',                                  fit:38, trend:[5,4,4,4,3,3,3,3], visited:0, silence:15, matchCount:0, phone:'33698112233',
+    summary: 'Budget serré, exigences élevées. À éduquer sur la réalité du marché.',
+    waMessage:'Bonjour Théo, petit point marché : qu\'est-ce qui est le plus important pour vous — le quartier ou la surface ?' },
+  { id:'esteve',   name:'Claire Estève',       sub:'divorce en cours · priorité basse',        score:3, prevScore:3, temp:'cold', delta:'0',  budget:1200, budgetS:'1,2 M€', zones:'9e',                    bienCur:'rue des Martyrs',      bienPhoto:null,            bienMeta:'',                                  fit:44, trend:[4,4,3,3,3,3,3,3], visited:1, silence:18, matchCount:0, phone:'33677223344',
+    summary: 'Attend la fin de la procédure pour avancer. Ré-engager dans 2 mois.',
+    waMessage:'Bonjour Claire, je vous recontacte comme convenu dans deux mois — tenez-moi au courant quand vous serez prête.' },
+];
+
+// Matches per acquéreur (+ photos)
+const MATCHES = {
+  philippe: [
+    { addr:'12 rue de Courcelles', m:'124 m² · 4P · étage 4 · DPE C', price:'1,89 M€', fit:94, why:'Cuisine ouverte, budget exact, cœur Monceau — trois signaux alignés.', fresh:true,  photo:PHOTOS.haussmann },
+    { addr:'7 rue Daru',           m:'131 m² · 4P · étage 3 · DPE C', price:'1,85 M€', fit:89, why:'Adresse cœur Monceau, volumes généreux, copropriété saine.',         fresh:true,  photo:PHOTOS.facade },
+    { addr:'22 rue Legendre',      m:'126 m² · 4P · étage 3 · DPE D', price:'1,95 M€', fit:82, why:'Calme, vue dégagée, cuisine récente — réserve DPE.',                fresh:false, photo:PHOTOS.lumineux },
+  ],
+  hoffman: [
+    { addr:'41 bd Exelmans',       m:'156 m² · 5P · étage 6 · terrasse', price:'2,38 M€', fit:92, why:'Terrasse plein sud, vue Seine, prestige Passy confirmé.',            fresh:false, photo:PHOTOS.terrasse },
+    { addr:'3 rue des Vignes',     m:'142 m² · 4P · étage 5 · DPE B',     price:'2,42 M€', fit:88, why:'Volumes exceptionnels, DPE B, copro d\'exception.',                fresh:true,  photo:PHOTOS.haussmann },
+    { addr:'18 av. Paul-Doumer',   m:'135 m² · 4P · étage 7 · vue',       price:'2,35 M€', fit:86, why:'Dernier étage, vue Tour Eiffel, adresse de premier plan.',         fresh:true,  photo:PHOTOS.facade },
+  ],
+  elena: [
+    { addr:'11 rue de Presbourg',  m:'168 m² · 5P · étage 2 · hsp 3,40m', price:'2,75 M€', fit:96, why:'Adresse Étoile, plafonds haussmanniens, cash convient au vendeur.', fresh:true,  photo:PHOTOS.haussmann },
+    { addr:'8 rue Lauriston',      m:'152 m² · 4P · étage 4 · DPE C',     price:'2,68 M€', fit:91, why:'Volumes généreux, parfait état, livraison rapide.',                fresh:true,  photo:PHOTOS.lumineux },
+    { addr:'24 rue Copernic',      m:'144 m² · 4P · étage 5 · DPE D',     price:'2,60 M€', fit:85, why:'Adresse premium, belle hauteur sous plafond.',                    fresh:false, photo:PHOTOS.facade },
+  ],
+  delaunay: [
+    { addr:'52 rue Boissière',     m:'142 m² · 5P · étage 3 · 2 sdb',     price:'2,05 M€', fit:84, why:'Deux salles de bain, proche écoles, calme sur cour.',              fresh:false, photo:PHOTOS.lumineux },
+    { addr:'9 rue Spontini',       m:'138 m² · 5P · étage 2 · DPE C',     price:'1,98 M€', fit:79, why:'Configuration familiale idéale, quartier résidentiel.',            fresh:true,  photo:PHOTOS.haussmann },
+  ],
+  benali: [
+    { addr:'39 rue de Passy',      m:'128 m² · 4P · étage 4 · standing',  price:'3,05 M€', fit:81, why:'Immeuble de grand standing, parties communes haussmanniennes.',    fresh:false, photo:PHOTOS.facade },
+    { addr:'14 rue Raynouard',     m:'134 m² · 4P · étage 5 · vue',       price:'3,12 M€', fit:77, why:'Vue dégagée, copropriété d\'exception, gardien.',                 fresh:true,  photo:PHOTOS.terrasse },
+  ],
+  meunier: [
+    { addr:'85 rue de la Pompe',   m:'136 m² · 4P · étage 3 · cuisine',   price:'2,18 M€', fit:85, why:'Périmètre Janson, 4P confortable, cuisine ouverte récente.',       fresh:false, photo:PHOTOS.cuisine },
+    { addr:'22 rue Decamps',       m:'129 m² · 4P · étage 4 · DPE C',     price:'2,22 M€', fit:78, why:'Proche écoles, calme, copropriété saine.',                        fresh:true,  photo:PHOTOS.lumineux },
+  ],
+  sur:     [{ addr:'rue de la Convention', m:'68 m² · 3P · étage 3', price:'580 k€',  fit:72, why:'Bien placé, calme, peu de travaux.',                    fresh:false, photo:PHOTOS.facade }],
+  ferraz:  [{ addr:'8 rue Lebouteux',      m:'62 m² · 3P · balcon',  price:'780 k€',  fit:64, why:'3P lumineux avec balcon, proche métro.',                 fresh:false, photo:PHOTOS.lumineux }],
+  arvey:   [{ addr:'22 rue des Dames',     m:'48 m² · 2P · charme',  price:'540 k€',  fit:55, why:'Parquet d\'époque, cheminée, volumes compacts.',         fresh:false, photo:PHOTOS.lumineux }],
+};
+
+// === BIENS (mandats agence Vasseur) ===
+const BIENS = [
+  { id:'b1', addr:'12 rue de Courcelles', cp:'75008', surface:124, pieces:4, etage:4, prix:1890000, prixS:'1,89 M€', dpe:'C', photo:PHOTOS.haussmann,
+    pitch:'4P haussmannien plein cœur Monceau, salon traversant, cuisine ouverte récente. Idéal famille avec enfants.' },
+  { id:'b2', addr:'7 rue Daru', cp:'75008', surface:131, pieces:4, etage:3, prix:1850000, prixS:'1,85 M€', dpe:'C', photo:PHOTOS.facade,
+    pitch:'Volumes généreux, copropriété saine, adresse confidentielle entre Étoile et Monceau.' },
+  { id:'b3', addr:'11 rue de Presbourg', cp:'75116', surface:168, pieces:5, etage:2, prix:2750000, prixS:'2,75 M€', dpe:'B', photo:PHOTOS.lumineux,
+    pitch:'5P haussmannien Étoile, plafonds 3,40m, mandat exclusif. Vendeur prêt à étudier toutes propositions cash.' },
+  { id:'b4', addr:'85 rue de la Pompe', cp:'75116', surface:136, pieces:4, etage:3, prix:2180000, prixS:'2,18 M€', dpe:'C', photo:PHOTOS.cuisine,
+    pitch:'4P périmètre Janson, cuisine équipée récente, dépose-minute école. Calme sur cour.' },
+  { id:'b5', addr:'41 bd Exelmans', cp:'75116', surface:156, pieces:5, etage:6, prix:2380000, prixS:'2,38 M€', dpe:'B', photo:PHOTOS.terrasse,
+    pitch:'Dernier étage avec terrasse plein sud 22m², vue dégagée Auteuil. Standing exceptionnel.' },
+];
+
+// Score de match bien↔acquéreur (proximité budget + bonus zone)
+function matchScore(bien, acq) {
+  const budgetK = bien.prix / 1000;
+  const acqK = acq.budget;
+  const ecart = Math.abs(budgetK - acqK) / acqK;
+  let score = Math.max(0, 100 - ecart * 200);
+  // Bonus zone
+  const z = (acq.zones || '').toLowerCase();
+  if (bien.cp === '75008' && (z.includes('monceau') || z.includes('étoile'))) score += 6;
+  if (bien.cp === '75116' && (z.includes('passy') || z.includes('16e') || z.includes('auteuil'))) score += 6;
+  if (bien.cp === '75017' && (z.includes('17e') || z.includes('monceau'))) score += 6;
+  return Math.min(99, Math.round(score));
+}
+function topMatchesForBien(bien, n = 3) {
+  return ACQ
+    .map(a => ({ acq: a, score: matchScore(bien, a) }))
+    .sort((x, y) => y.score - x.score)
+    .slice(0, n);
+}
+
+// === LEADS (entrants) ===
+const LEADS = [
+  { id:'chen_d',    name:'David Chen',        source:'seloger', budget:'~1,2 M€', zone:'75016', when:'il y a 2h',    whenFull:'reçu 19/04 09h15', status:'new',       phone:'33607334455',
+    criteria:'4P · 110-130 m² · Passy · Trocadéro',
+    msg:'Bonjour, je cherche un 4P dans le 16e, secteur Passy ou Trocadéro, budget 1,2 M€. Disponible pour une visite cette semaine.',
+    historique:'Demande SeLoger reçue il y a 2h. Email automatique envoyé. Opt-in WhatsApp pas encore fait.',
+    bien_interesse:'85 rue de la Pompe (4P, budget compatible)' },
+  { id:'moreau_i',  name:'Isabelle Moreau',   source:'lbc',     budget:'~750 k€', zone:'75017', when:'il y a 1j',    whenFull:'reçu 18/04 14h40', status:'contacted', phone:'33698445566',
+    criteria:'3P lumineux · balcon · Batignolles · calme',
+    msg:'Bonjour, je cherche un 3P lumineux aux Batignolles ou Épinettes, balcon si possible, budget 750k max.',
+    historique:'Contactée hier par opt-in WhatsApp. A répondu "oui je suis intéressée". En attente qualification téléphonique.',
+    bien_interesse:'8 rue Lebouteux (3P balcon, 780 k€)' },
+  { id:'nguyen_f',  name:'Famille Nguyen',    source:'bienici', budget:'~1,8 M€', zone:'75016', when:'il y a 2j',    whenFull:'reçu 17/04 10h22', status:'contacted', phone:'33677556677',
+    criteria:'5P famille · Passy · 2 sdb · école privée',
+    msg:'Bonjour, famille de 4 en recherche d\'un 5P à Passy ou Auteuil, 2 salles de bain, proche Janson ou lycée privé, budget 1,8 M€.',
+    historique:'Nouveau lead Bienici. Budget 1,6 M Monceau, 3 enfants, recherche urgente rentrée scolaire septembre 2026.',
+    bien_interesse:'52 rue Boissière (5P · 2 sdb · 2,05 M€)' },
+];
+
+const SOURCE_LABEL = { seloger:'SeLoger', lbc:'LeBonCoin', bienici:'Bienici' };
+const STATUS_LABEL = { new:'Nouveau', contacted:'Contacté', converted:'Converti' };
+
+// === WA helpers ===
+function waLink(phone, msg) {
+  return 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
+}
+
+// === PRIMITIVES ===
+function Sparkline({ data = [4,5,5,6,5,6,7,7], w = 60, h = 18, color = 'var(--ivory-30)' }) {
+  const max = Math.max(...data), min = Math.min(...data);
+  const range = Math.max(1, max - min);
+  const dx = w / (data.length - 1);
+  const pts = data.map((v, i) => [i * dx, h - ((v - min) / range) * (h - 3) - 1.5]);
+  const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const last = pts[pts.length - 1];
+  return (
+    <svg width={w} height={h} className="spark">
+      <path d={d} stroke={color} strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+      <circle cx={last[0]} cy={last[1]} r={2} fill={color}/>
+    </svg>
+  );
+}
+
+function TrendArrow({ delta }) {
+  if (!delta || delta === '0') return <span className="trend flat">— stable</span>;
+  if (delta.startsWith('-')) return <span className="trend down">↓ {delta}</span>;
+  return <span className="trend up">↑ {delta}</span>;
+}
+
+function ScoreMini({ value, temp, delta }) {
+  return (
+    <div className={'score-mini ' + temp}>
+      <span className="n">{value}</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <span className="lbl">{temp === 'hot' ? 'chaud' : temp === 'warm' ? 'tiède' : 'froid'}</span>
+        <TrendArrow delta={delta}/>
+      </div>
+    </div>
+  );
+}
+
+function KV({ rows }) {
+  return (
+    <dl className="kv">
+      {rows.map(([k, v, cls], i) => (
+        <React.Fragment key={i}>
+          <dt>{k}</dt>
+          <dd className={cls || ''}>{v}</dd>
+        </React.Fragment>
+      ))}
+    </dl>
+  );
+}
+
+function IABadge() { return <span className="ia-badge">IA</span>; }
+
+// === WhatsApp preview bubble ===
+function WAPreview({ message }) {
+  return (
+    <div className="wa-preview">
+      <div className="hdr"><Icons.MessageCircle size={11}/> Message WhatsApp <IABadge/></div>
+      « {message} »
+    </div>
+  );
+}
+
+// === SHELL ===
+function Topbar({ onOpenPalette, onMobileMenu }) {
+  return (
+    <div className="topbar">
+      <div className="brand">
+        <span className="mark">Vass<em>eur</em></span>
+        <span className="agency">Paris · 16e 17e</span>
+      </div>
+      <div className="topsearch" onClick={onOpenPalette}>
+        <Icons.Search className="ico-md" />
+        <span className="q">Chercher un acquéreur, un bien, ou poser une question…</span>
+        <kbd>⌘K</kbd>
+      </div>
+      <div className="topright">
+        <button className="icobtn" title="WhatsApp"><Icons.MessageCircle className="ico-md"/><span className="badge">4</span></button>
+        <button className="icobtn" title="Notifications"><Icons.Bell className="ico-md"/></button>
+        <button className="icobtn" title="Paramètres"><Icons.Settings className="ico-md"/></button>
+        <div className="mebtn"><div className="av">É</div><div className="nm">Éric Vasseur</div></div>
+      </div>
+    </div>
+  );
+}
+
+function Sidebar({ route, onRoute, filter, onFilter }) {
+  const items = [
+    { key: 'home',       icon: 'Target',        label: 'Aujourd\'hui',  count: 5, urgent: true },
+    { key: 'pipeline',   icon: 'Users',         label: 'Acquéreurs',    count: 12 },
+    { key: 'biens',      icon: 'Building',      label: 'Biens',         count: 34 },
+    { key: 'leads',      icon: 'Inbox',         label: 'Leads entrants', count: 2, leadsNew: true },
+    { key: 'convos',     icon: 'MessageCircle', label: 'Conversations', count: 4 },
+    { key: 'calendar',   icon: 'Calendar',      label: 'Agenda',        count: 3 },
+  ];
+  const views = [
+    { key: 'hot',  label: 'Chauds',        temp: 'hot',  n: 3 },
+    { key: 'warm', label: 'Tièdes',        temp: 'warm', n: 7 },
+    { key: 'cold', label: 'Froids',        temp: 'cold', n: 2 },
+    { key: 'drop', label: 'Décrochent',    temp: 'warm', n: 3 },
+    { key: 'lux',  label: 'Budget > 2 M€', temp: 'warm', n: 5 },
+  ];
+  return (
+    <aside className="sidebar">
+      <div className="side-section">
+        {items.map(it => (
+          <div key={it.key}
+            className={'nav-item' + (route === it.key ? ' active' : '')}
+            onClick={() => onRoute(it.key)}>
+            {React.createElement(Icons[it.icon], { className: 'ico' })}
+            <span>{it.label}</span>
+            {it.count != null && <span className={'count' + (it.leadsNew ? ' new' : '')}>{it.count}</span>}
+          </div>
+        ))}
+      </div>
+      <div className="side-section">
+        <div className="side-label">Vues</div>
+        {views.map(v => (
+          <div key={v.key} className={'saved-item' + (route === 'pipeline' && filter === v.key ? ' active' : '')}
+            onClick={() => { onRoute('pipeline'); onFilter(v.key); }}>
+            <span className={'dot ' + v.temp}/>
+            <span>{v.label}</span>
+            <span className="n">{v.n}</span>
+          </div>
+        ))}
+      </div>
+      <div className="spacer"/>
+      <div className="side-foot">
+        <div className="nav-item">
+          <Icons.Mic className="ico" style={{ color: 'var(--brass)' }}/>
+          <span>Nouveau vocal</span>
+          <span style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--ivory-30)' }}>⌘N</span>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// === MOBILE BOTTOM NAV ===
+function MobileNav({ route, onRoute, onOpenPalette }) {
+  const items = [
+    { key:'home',     icon:'Target',        label:'Auj.' },
+    { key:'pipeline', icon:'Users',         label:'Acq.' },
+    { key:'biens',    icon:'Building',      label:'Biens' },
+    { key:'leads',    icon:'Inbox',         label:'Leads', dot:true },
+    { key:'cmd',      icon:'Terminal',      label:'⌘K', action: onOpenPalette },
+  ];
+  return (
+    <nav className="mobile-nav">
+      {items.map(it => (
+        <div key={it.key}
+          className={'mn-item' + (route === it.key ? ' active' : '')}
+          onClick={() => it.action ? it.action() : onRoute(it.key)}>
+          {React.createElement(Icons[it.icon], { size: 20 })}
+          <span className="lbl">{it.label}</span>
+          {it.dot && <span className="dot"/>}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+// === COMMAND PALETTE ===
+const WA_COMMANDS = [
+  { cmd: 'visite [adresse]',          desc: 'Ouvre un nouveau dossier de visite' },
+  { cmd: 'CR [nom]',                  desc: 'Génère le CR vendeur depuis le vocal' },
+  { cmd: 'offre [nom] [montant]',     desc: 'Enregistre une offre reçue' },
+  { cmd: 'perdu [nom]',               desc: 'Clôture le dossier · raison demandée' },
+  { cmd: 'relance [nom] dans [X] j',  desc: 'Programme une relance automatique' },
+  { cmd: 'où en est [nom]',           desc: 'Résumé IA du dossier en 3 lignes' },
+];
+
+function CommandPalette({ open, onClose, onRoute, onSelectAcq }) {
+  const { acqList, biensList } = React.useContext(LiveCtx);
+  const [q, setQ] = React.useState('');
+  const [hl, setHl] = React.useState(0);
+  const inputRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (open) { setQ(''); setHl(0); setTimeout(() => inputRef.current?.focus(), 40); }
+  }, [open]);
+
+  const results = React.useMemo(() => {
+    const nav = [
+      { icon: 'Target',   label: 'Aujourd\'hui',          k: 'G H', act: () => onRoute('home') },
+      { icon: 'Users',    label: 'Pipeline acquéreurs',   k: 'G A', act: () => onRoute('pipeline') },
+      { icon: 'Inbox',    label: 'Leads entrants',        k: 'G L', act: () => onRoute('leads') },
+      { icon: 'Building', label: 'Biens',                 k: 'G B', act: () => onRoute('biens') },
+    ];
+    const liveAcqs = acqList || ACQ;
+    const liveBiens = biensList || BIENS;
+    const acqs = liveAcqs.flatMap(a => {
+      const base = a.name + ' — ' + (a.temp === 'hot' ? 'Chaud' : a.temp === 'warm' ? 'Tiède' : 'Froid') + ' ' + a.score + '/10';
+      return [
+        { icon: 'Users',         label: base + ' · Ouvrir dossier',     act: () => { onRoute('pipeline'); onSelectAcq(a.id); } },
+        { icon: 'MessageCircle', label: base + ' · Relancer WhatsApp',  act: () => window.open(waLink(a.phone, a.waMessage), '_blank', 'noopener') },
+      ];
+    });
+    const biens = liveBiens.map(b => ({
+      icon: 'Building',
+      label: b.addr + ' · ' + b.surface + ' m² · ' + b.prixS,
+      act: () => onRoute('biens'),
+    }));
+    const acts = [
+      { icon: 'Mic',      label: 'Démarrer un vocal de visite', k: '⌘N' },
+      { icon: 'Send',     label: 'Relancer Philippe Martinet', act: () => { onRoute('pipeline'); onSelectAcq('philippe'); } },
+      { icon: 'Sparkles', label: 'Demander : "qui décroche cette semaine ?"' },
+    ];
+    const all = [
+      { label: 'Navigation', items: nav },
+      { label: 'Acquéreurs', items: acqs },
+      { label: 'Biens',      items: biens },
+      { label: 'Actions',    items: acts },
+    ];
+    if (!q) return all;
+    return all.map(g => ({ ...g, items: g.items.filter(i => i.label.toLowerCase().includes(q.toLowerCase())) })).filter(g => g.items.length);
+  }, [q, onRoute, onSelectAcq]);
+
+  const flat = results.flatMap(g => g.items);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const h = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setHl(x => Math.min(flat.length - 1, x + 1)); }
+      else if (e.key === 'ArrowUp')   { e.preventDefault(); setHl(x => Math.max(0, x - 1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); const it = flat[hl]; if (it?.act) it.act(); onClose(); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open, hl, flat, onClose]);
+
+  if (!open) return null;
+  let idx = -1;
+  const showWaCmds = !q || 'commandes whatsapp agent'.includes(q.toLowerCase());
+  return (
+    <div className="cmdpal" onClick={onClose}>
+      <div className="panel" onClick={e => e.stopPropagation()}>
+        <div className="inp">
+          <Icons.Search className="ico-md" style={{ color: 'var(--ivory-30)' }}/>
+          <input ref={inputRef} value={q} onChange={e => { setQ(e.target.value); setHl(0); }}
+            placeholder="Cherche un acquéreur, une action, ou pose une question…"/>
+          <kbd style={{ fontSize: 10.5, color: 'var(--ivory-30)' }}>ESC</kbd>
+        </div>
+        <div className="results">
+          {results.map(g => (
+            <div key={g.label} className="grp">
+              <div className="glabel">{g.label}</div>
+              {g.items.map(it => {
+                idx++;
+                const active = idx === hl;
+                return (
+                  <div key={it.label + idx} className={'res' + (active ? ' hl' : '')}
+                    onClick={() => { if (it.act) it.act(); onClose(); }}
+                    onMouseEnter={(i => () => setHl(i))(idx)}>
+                    {React.createElement(Icons[it.icon], { className: 'ico' })}
+                    <span>{it.label}</span>
+                    {it.k && <span className="k">{it.k}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {!results.length && !showWaCmds && (
+            <div style={{ padding: '30px 20px', color: 'var(--ivory-30)', fontSize: 13 }}>
+              Aucun résultat.
+            </div>
+          )}
+          {showWaCmds && (
+            <div className="grp" style={{ borderTop: '1px solid var(--stone-4)', marginTop: 6, paddingTop: 6 }}>
+              <div className="glabel">Commandes agent · envoyées par WhatsApp depuis ton téléphone</div>
+              {WA_COMMANDS.map((c, i) => (
+                <div key={i} className="wa-cmd">
+                  <span className="cmd">{c.cmd}</span>
+                  <span className="desc">{c.desc}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="foot">
+          <span>↑↓ naviguer</span><span>↵ ouvrir</span>
+          <span style={{ marginLeft: 'auto', color: 'var(--brass)' }}>✦ IA active</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TYPE_LABELS = {
+  relance: 'Relance', appel: 'Appel', email: 'Email', visite: 'Visite',
+  offre: 'Offre', negociation: 'Négociation', suivi: 'Suivi',
+};
+
+// === HOME ===
+function HomeView({ onOpen }) {
+  const { stats, actionsToday } = React.useContext(LiveCtx);
+  const kpi = {
+    actifs:    stats ? stats.acquereurs.total         : '—',
+    chauds:    stats ? stats.acquereurs.chauds        : '—',
+    retards:   stats ? stats.nb_acquereurs_retard     : '—',
+    nego:      stats ? stats.en_negociation           : '—',
+    scoreMoy:  stats ? (stats.score_moyen != null ? Number(stats.score_moyen).toFixed(1) : '—') : '—',
+    visitesMois: stats ? stats.visites_ce_mois        : '—',
+  };
+  // Build live action list from actionsToday, fallback to hardcoded
+  const liveActions = React.useMemo(function() {
+    if (!actionsToday || actionsToday.length === 0) return null;
+    return actionsToday.slice(0, 8).map(function(a, i) {
+      const nom = (a.acquereur && (a.acquereur.nom || a.acquereur.email)) || '—';
+      const addr = (a.bien && a.bien.adresse) || '';
+      const phone = a.acquereur ? (a.acquereur.telephone || '').replace(/[^0-9]/g, '') : '';
+      const typeLabel = TYPE_LABELS[a.type_action] || a.type_action || 'Action';
+      const isOverdue = a.date_prevue && new Date(a.date_prevue) < new Date();
+      const score = a.score_ajuste != null ? Number(a.score_ajuste).toFixed(1) : null;
+      return {
+        id: a.id || i,
+        tag: isOverdue ? 'Retard' : typeLabel,
+        tagCls: isOverdue ? 'urgent' : (score && score >= 7 ? 'brass' : ''),
+        title: typeLabel + ' · ' + nom + (addr ? ' — ' + addr : ''),
+        acq: a.acquereur ? a.acquereur.id : null,
+        primary: phone ? 'wa' : 'primary',
+        when: isOverdue ? 'En retard' : (a.date_prevue ? new Date(a.date_prevue).toLocaleDateString('fr-FR', { day:'numeric', month:'short' }) : 'Aujourd\'hui'),
+        overdue: isOverdue,
+        phone: phone,
+        waMessage: 'Bonjour ' + nom.split(' ')[0] + ', je vous contacte concernant votre recherche immobilière.',
+        why: <>{typeLabel} planifié{isOverdue ? ' (en retard)' : ''} pour <strong>{nom}</strong>{addr ? ' · ' + addr : ''}{score ? <> · score <em>{score}/10</em></> : ''}</>,
+      };
+    });
+  }, [actionsToday]);
+
+  const hardcodedActions = [
+    { id:1, tag:'Il décroche', tagCls:'urgent', title:'Relancer Philippe Martinet — silence de 6 jours', acq:'philippe',
+      primary:'wa', when:'Aujourd\'hui', waMessage:'Bonjour Philippe, je repense à votre visite de mardi — êtes-vous toujours dans la course ?', phone:'33698223344',
+      why: <>Le score vient de <strong>passer de 8 à 7</strong>. Un vocal court <em>aujourd'hui</em> remonte son score à ~8 dans 78 % des cas similaires.</> },
+    { id:2, tag:'Retard', tagCls:'urgent', title:'Envoyer le dossier AB aux Meunier',
+      primary:'send', when:'Retard', overdue:true,
+      why: <>Promis mercredi. Le 85 rue de la Pompe leur correspond à 81 %.</> },
+  ];
+
+  const actionsDisplay = liveActions || hardcodedActions;
+  const primaryBtn = function(a) {
+    if (a.primary === 'wa' && a.phone) return <a className="btn wa" href={waLink(a.phone, a.waMessage)} target="_blank" rel="noopener" onClick={function(e){e.stopPropagation();}}><Icons.MessageCircle className="ico-sm"/> WhatsApp</a>;
+    if (a.primary === 'send')    return <button className="btn brass" onClick={function(e){e.stopPropagation();}}><Icons.Send className="ico-sm"/> Envoyer</button>;
+    return <button className="btn primary" onClick={function(e){e.stopPropagation();}}><Icons.Check className="ico-sm"/> Traiter</button>;
+  };
+
+  const dateAujourdHui = new Date().toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  const nbActions = actionsToday ? actionsToday.length : null;
+  const nbChauds = stats ? stats.acquereurs.chauds : null;
+
+  return (
+    <div className="view active">
+      <div className="view-inner">
+        <header className="page-head">
+          <div className="crumb"><span>accueil</span><span className="sep">/</span><span className="cur">aujourd'hui</span></div>
+          <h1>Bonjour. <em>{nbActions != null ? nbActions + ' action' + (nbActions > 1 ? 's' : '') : 'Votre jour'}</em> à traiter.</h1>
+          <p className="lead">
+            {nbChauds != null && nbChauds > 0 ? nbChauds + ' acquéreur' + (nbChauds > 1 ? 's chauds' : ' chaud') + ' ce matin. ' : ''}
+            {nbActions != null && nbActions > 0 ? nbActions + ' action' + (nbActions > 1 ? 's planifiées' : ' planifiée') + ' au programme.' : 'Pipeline à jour.'}
+          </p>
+          <div className="meta"><span>{dateAujourdHui}</span><span className="dot">·</span><span>{stats ? stats.acquereurs.total + ' acquéreurs actifs' : 'chargement…'}</span><span className="dot">·</span><span>données en temps réel</span></div>
+        </header>
+        <div className="kpi-row">
+          <div className="kpi"><div className="k">Actifs</div><div className="v">{kpi.actifs}</div><div className="d">{stats ? <><span className="up">↑ {kpi.chauds}</span> chauds</> : 'chargement…'}</div></div>
+          <div className="kpi"><div className="k">Chauds</div><div className="v brass">{kpi.chauds}</div><div className="d">{stats ? <><span>{kpi.nego}</span> en négociation</> : '—'}</div></div>
+          <div className="kpi"><div className="k">Retards</div><div className="v">{kpi.retards}</div><div className="d"><span className="down">à rattraper sous 48h</span></div></div>
+          <div className="kpi"><div className="k">Visites / mois</div><div className="v">{kpi.visitesMois}</div><div className="d">mois en cours</div></div>
+          <div className="kpi"><div className="k">Chaleur moy.</div><div className="v">{kpi.scoreMoy}<span className="sm">/10</span></div><div className="d">score intention moyen</div></div>
+        </div>
+        <div className="act-list">
+          {actionsDisplay.map(a => (
+            <div key={a.id} className="act" onClick={() => a.acq ? onOpen(a.acq) : null}>
+              <div className="num">{String(a.id).padStart(2, '0')}</div>
+              <div className="body">
+                <div className="kicker"><span className={'tag ' + a.tagCls}>{a.tag}</span><IABadge/></div>
+                <h3>{a.title}</h3>
+                <div className="why">{a.why}</div>
+                {a.waMessage && <WAPreview message={a.waMessage}/>}
+              </div>
+              <div className="btns">
+                <div className={'when' + (a.overdue ? ' overdue' : '')}>{a.when}</div>
+                {primaryBtn(a)}
+                {a.acq && <button className="btn ghost sm" onClick={e=>{e.stopPropagation(); onOpen(a.acq);}}>Ouvrir →</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--ivory-30)', fontSize: 12.5, fontStyle: 'italic', fontFamily: 'var(--serif)' }}>
+          — fin de la liste prioritaire —
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// === PIPELINE ===
+function AcqAvatar({ acq }) {
+  if (acq.bienPhoto) return <div className="thumb" style={{ backgroundImage: 'url(' + acq.bienPhoto + ')' }}/>;
+  return (
+    <div className="thumb" style={{ display:'flex', alignItems:'center', justifyContent:'center', background:'#8B6914', color:'#EBE6DC', fontFamily:'var(--serif)', fontSize:15, fontWeight:500, letterSpacing:-.01 }}>
+      {initials(acq.name)}
+    </div>
+  );
+}
+
+function PipelineView({ filter, onFilter, selectedId, onSelect, showDetail, onBack, isMobile }) {
+  const { acqList } = React.useContext(LiveCtx);
+  const acqs = acqList || ACQ;
+
+  const filtered = React.useMemo(() => {
+    let r = acqs;
+    if (filter === 'hot')  r = r.filter(a => a.temp === 'hot');
+    if (filter === 'warm') r = r.filter(a => a.temp === 'warm');
+    if (filter === 'cold') r = r.filter(a => a.temp === 'cold');
+    if (filter === 'drop') r = r.filter(a => a.delta && a.delta.toString().startsWith('-'));
+    if (filter === 'lux')  r = r.filter(a => a.budget >= 2000);
+    return r;
+  }, [filter, acqs]);
+
+  const counts = React.useMemo(() => ({
+    all:  acqs.length,
+    hot:  acqs.filter(a => a.temp === 'hot').length,
+    warm: acqs.filter(a => a.temp === 'warm').length,
+    cold: acqs.filter(a => a.temp === 'cold').length,
+    drop: acqs.filter(a => a.delta && a.delta.toString().startsWith('-')).length,
+    lux:  acqs.filter(a => a.budget >= 2000).length,
+  }), [acqs]);
+
+  const selected = acqs.find(a => a.id === selectedId);
+
+  return (
+    <div className="view active">
+      <div className={'split' + (showDetail ? ' show-detail' : '')}>
+        <div className="master">
+          <div className="master-head">
+            <h2><em>{counts.all}</em> acquéreur{counts.all > 1 ? 's' : ''}</h2>
+            <div className="sub">Clique un nom pour voir son dossier à droite · ⌘K pour chercher</div>
+            <div className="chiprow">
+              <button className={'chip' + (filter === 'all' ? ' active' : '')} onClick={() => onFilter('all')}>Tous <span className="n">{counts.all}</span></button>
+              <button className={'chip' + (filter === 'hot' ? ' active' : '')} onClick={() => onFilter('hot')}>Chauds <span className="n">{counts.hot}</span></button>
+              <button className={'chip' + (filter === 'warm' ? ' active' : '')} onClick={() => onFilter('warm')}>Tièdes <span className="n">{counts.warm}</span></button>
+              <button className={'chip' + (filter === 'cold' ? ' active' : '')} onClick={() => onFilter('cold')}>Froids <span className="n">{counts.cold}</span></button>
+              <div className="sep"/>
+              <button className={'chip' + (filter === 'drop' ? ' active' : '')} onClick={() => onFilter('drop')}>Décrochent <span className="n">{counts.drop}</span></button>
+              <button className={'chip' + (filter === 'lux' ? ' active' : '')} onClick={() => onFilter('lux')}>&gt; 2 M€ <span className="n">{counts.lux}</span></button>
+            </div>
+          </div>
+          <div className="rows">
+            {filtered.map(a => (
+              <div key={a.id}
+                className={'row' + (selectedId === a.id ? ' selected' : '')}
+                onClick={() => onSelect(a.id)}>
+                <AcqAvatar acq={a}/>
+                <div>
+                  <div className="nm">{a.name}</div>
+                  <div className="sb">{a.sub || (a.visited + ' visite' + (a.visited > 1 ? 's' : ''))}</div>
+                </div>
+                <ScoreMini value={a.score} temp={a.temp} delta={a.delta || '0'}/>
+                <div className="budget">{a.budgetS}</div>
+                <div className={'fit ' + (a.fit >= 90 ? 'hi' : a.fit >= 70 ? 'md' : 'lo')}>{a.fit}%</div>
+                <div style={{ textAlign: 'right' }}>
+                  <Sparkline data={a.trend}
+                    color={a.delta && a.delta.toString().startsWith('-') ? 'var(--brass-deep)' : a.temp === 'hot' ? 'var(--brass)' : 'var(--ivory-30)'}/>
+                </div>
+              </div>
+            ))}
+            {!filtered.length && (
+              <div style={{ padding: '60px 40px', textAlign: 'center', color: 'var(--ivory-30)', fontStyle: 'italic', fontFamily: 'var(--serif)', fontSize: 16 }}>
+                Aucun acquéreur ne correspond.
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="detail">
+          {isMobile && showDetail && (
+            <div className="mobile-back" onClick={onBack}><Icons.Back size={16}/> Retour à la liste</div>
+          )}
+          {selected ? <Inspector acq={selected} isMobile={isMobile}/> : (
+            <div className="insp-empty">
+              <div className="big">Rien à traiter aujourd'hui —<br/>votre pipeline est à jour</div>
+              <div className="sm">Sélectionne un acquéreur pour voir son dossier · ⌘K pour chercher</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Inspector({ acq, isMobile }) {
+  const { biensList } = React.useContext(LiveCtx);
+  const liveBiens = biensList || BIENS;
+  const [detail, setDetail] = React.useState(null);
+  const [prochain, setProchain] = React.useState(null);
+  const [loadingDetail, setLoadingDetail] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!acq.id) return;
+    setDetail(null); setProchain(null);
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acq.id);
+    if (!isUUID) return;
+    setLoadingDetail(true);
+    fetchApi('/api/mvp2/acquereur/' + acq.id)
+      .then(function(d) { setDetail(d); setLoadingDetail(false); })
+      .catch(function() { setLoadingDetail(false); });
+    fetchApi('/api/mvp2/acquereur/' + acq.id + '/prochain-move')
+      .then(function(d) { setProchain(d); })
+      .catch(function() {});
+  }, [acq.id]);
+
+  // Merge hardcoded acq with live detail
+  const acqData = React.useMemo(() => {
+    if (!detail) return acq;
+    const a = detail.acquereur || {};
+    const score = a.intention_score != null ? Number(a.intention_score) : acq.score;
+    const budget = a.budget_max != null ? a.budget_max : (a.prix_ideal != null ? a.prix_ideal : 0);
+    // build timeline from historique_visites
+    const hist = (detail.historique_visites || []).slice(0, 5).map(function(j) {
+      const date = j.created_at ? new Date(j.created_at).toLocaleDateString('fr-FR', { day:'numeric', month:'short' }).toUpperCase() : '—';
+      return { date, label: 'Visite · ' + (j.bien_adresse || 'bien'), note: j.action_suggeree ? j.action_suggeree.slice(0,80) : '', dot: 'open' };
+    });
+    if (hist.length === 0 && acq.timeline && acq.timeline.length > 0) hist.push(...acq.timeline);
+    const dossiersAb = (detail.dossiers_ab || []).map(function(d) {
+      return {
+        bien: d.bien_adresse || d.bien_id || '—',
+        date: d.derniere_visite_at ? new Date(d.derniere_visite_at).toLocaleDateString('fr-FR') : '—',
+        score_match: d.intention_score != null ? Math.min(99, Math.round(Number(d.intention_score) * 10)) : null,
+        statut: d.statut || '—',
+        points_forts: Array.isArray(d.points_forts) ? d.points_forts : [],
+        freins: Array.isArray(d.points_faibles) ? d.points_faibles : (Array.isArray(d.objections) ? d.objections : []),
+      };
+    });
+    return Object.assign({}, acq, {
+      score: Math.round(score),
+      budgetS: budget ? prixFmt(budget) : acq.budgetS,
+      visited: a.nombre_visites != null ? a.nombre_visites : acq.visited,
+      summary: a.note_agent || acq.summary || '',
+      bienCur: acq.bienCur || '—',
+      timeline: hist,
+      dossiers_ab: dossiersAb.length > 0 ? dossiersAb : (acq.dossiers_ab || []),
+      waMessage: (prochain && prochain.move) ? prochain.move : acq.waMessage,
+    });
+  }, [acq, detail, prochain]);
+
+  const matches = MATCHES[acq.id] || [];
+  const waHref = waLink(acqData.phone, acqData.waMessage);
+  const [pushOpen, setPushOpen] = React.useState(false);
+  React.useEffect(() => { setPushOpen(false); }, [acq.id]);
+  const firstName = acqData.name.split(' ')[0].replace('&','').trim();
+  const onProposeVisite = () => {
+    const url = 'https://calendar.google.com/calendar/r/eventnew'
+      + '?text=' + encodeURIComponent('Visite ' + firstName + ' · ' + (acqData.bienCur !== '—' ? acqData.bienCur : 'à définir'))
+      + '&details=' + encodeURIComponent('Budget ' + acqData.budgetS + ' · Zone ' + (acqData.zones || '') + ' · Tel +' + acqData.phone);
+    window.open(url, '_blank', 'noopener');
+  };
+  return (
+    <>
+      {/* Photo hero ou avatar */}
+      {acqData.bienPhoto && acqData.bienCur !== '—' ? (
+        <div className="insp-hero" style={{ backgroundImage:`url(${acqData.bienPhoto})` }}>
+          <a className="ext" href="https://www.seloger.com/" target="_blank" rel="noopener" onClick={e=>e.stopPropagation()}>
+            Voir l'annonce <Icons.External size={11}/>
+          </a>
+          <div className="addr">
+            {acqData.bienCur}
+            <span className="meta">{acqData.bienMeta}</span>
+          </div>
+        </div>
+      ) : (
+        <div style={{ padding:'22px 24px 0', display:'flex', alignItems:'center', gap:14 }}>
+          <div style={{ width:52, height:52, borderRadius:6, background:'#8B6914', color:'#EBE6DC', display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'var(--serif)', fontSize:22, fontWeight:500, flexShrink:0 }}>
+            {initials(acqData.name)}
+          </div>
+          {acqData.bienCur && acqData.bienCur !== '—' && (
+            <div style={{ fontSize:12, color:'var(--ivory-45)' }}>Bien suivi : <span style={{ color:'var(--ivory-80)' }}>{acqData.bienCur}</span></div>
+          )}
+        </div>
+      )}
+
+      <div className="insp">
+        <div className="kicker">Dossier acquéreur</div>
+        <h3>{acqData.name}</h3>
+        <div className="tagline">{acqData.sub || ''}{acqData.sub ? ' · ' : ''}budget {acqData.budgetS}</div>
+
+        <div className="insp-score">
+          <div>
+            <div className="lb">Score IA</div>
+            <div className="big">{acqData.score}<span className="sm">/10</span></div>
+            <div className={'delta ' + (!acqData.delta || acqData.delta === '0' ? 'flat' : acqData.delta.toString().startsWith('-') ? 'down' : 'up')}>
+              {!acqData.delta || acqData.delta === '0'
+                ? '— stable'
+                : <>{acqData.delta.toString().startsWith('-') ? '↓' : '↑'} était {acqData.prevScore}, maintenant {acqData.score}</>}
+            </div>
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <div className="lb" style={{ marginBottom: 6 }}>Tendance 30 j</div>
+            <Sparkline data={acqData.trend} w={100} h={32}
+              color={acqData.delta && acqData.delta.toString().startsWith('-') ? 'var(--brass-deep)' : 'var(--brass)'}/>
+          </div>
+        </div>
+
+        {loadingDetail && !detail && (
+          <div style={{ padding:'10px 0', color:'var(--ivory-45)', fontSize:11, fontStyle:'italic' }}>Chargement du dossier…</div>
+        )}
+
+        <div className="insp-section">
+          <div className="why-box">
+            <div className="ai-lbl"><Icons.Sparkles size={11}/> Résumé acquéreur <IABadge/></div>
+            <div className="txt">« {acqData.summary || 'Aucun résumé disponible.'} »</div>
+          </div>
+        </div>
+
+        <div className="insp-section">
+          <div className="h"><span className="t">Critères</span><span className="more">éditer ✎</span></div>
+          <KV rows={[
+            ['Budget',    acqData.budgetS + ' ferme', 'mono'],
+            ['Zones',     acqData.zones || '—'],
+            ['Visites',   (acqData.visited != null ? acqData.visited : '—') + (acqData.visited > 1 ? ' visites' : ' visite'), 'mono'],
+            ['Bien suivi', acqData.bienCur || '—'],
+          ]}/>
+        </div>
+
+        {acqData.cr_interne && (
+          <div className="insp-section">
+            <div className="h"><span className="t">CR interne · dernière visite</span><IABadge/></div>
+            <div className="cr-interne-box">
+              <div className="cri-lbl"><Icons.Mic size={11}/> Vocal transcrit · agent</div>
+              {acqData.cr_interne}
+            </div>
+          </div>
+        )}
+
+        {acqData.dossiers_ab && acqData.dossiers_ab.length > 0 && (
+          <div className="insp-section">
+            <div className="h"><span className="t">Dossiers AB · {acqData.dossiers_ab.length}</span></div>
+            {acqData.dossiers_ab.map((d, i) => (
+              <div key={i} style={{ padding:'10px 12px', background:'var(--stone-2)', border:'1px solid var(--stone-4)', borderRadius:4, marginBottom:8 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:6 }}>
+                  <div style={{ fontFamily:'var(--serif)', fontSize:14, fontWeight:500, color:'var(--ivory)' }}>{d.bien}</div>
+                  <div style={{ fontFamily:'var(--serif)', fontSize:18, fontWeight:500, color:'var(--brass)' }}>{d.score_match}<span style={{ fontSize:10, color:'var(--ivory-45)' }}>%</span></div>
+                </div>
+                <div style={{ fontSize:11, color:'var(--ivory-45)', marginBottom:8 }}>{d.date} · {d.statut}</div>
+                {d.points_forts && (
+                  <div style={{ display:'flex', gap:5, flexWrap:'wrap', marginBottom:6 }}>
+                    {d.points_forts.map((p,j) => (
+                      <span key={j} style={{ fontSize:10, padding:'2px 7px', background:'rgba(74,124,89,0.15)', color:'var(--sig-hot)', borderRadius:3, letterSpacing:'.04em' }}>+ {p}</span>
+                    ))}
+                  </div>
+                )}
+                {d.freins && (
+                  <div style={{ display:'flex', gap:5, flexWrap:'wrap' }}>
+                    {d.freins.map((f,j) => (
+                      <span key={j} style={{ fontSize:10, padding:'2px 7px', background:'var(--brass-1)', color:'var(--brass-soft)', borderRadius:3, letterSpacing:'.04em' }}>− {f}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {matches.length > 0 && (
+          <div className="insp-section">
+            <div className="h">
+              <span className="t">Matches · {matches.length}</span>
+              {matches.some(m => m.fresh) && <span className="more">{matches.filter(m => m.fresh).length} nouveaux</span>}
+            </div>
+            {matches.slice(0, 3).map((m, i) => (
+              <div key={i} className={'match-card' + (m.fresh ? ' new' : '')}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 6 }}>
+                  {m.photo && <div style={{ width:52, height:52, borderRadius:3, backgroundImage:`url(${m.photo})`, backgroundSize:'cover', backgroundPosition:'center', flex:'0 0 auto', border:'1px solid var(--stone-4)' }}/>}
+                  <div style={{ flex: 1, paddingRight: 60 }}>
+                    <div className="ma">{m.addr}</div>
+                    <div className="mm">{m.m} · <strong>{m.price}</strong></div>
+                  </div>
+                  <div className="mfit">{m.fit}<span className="pc">%</span></div>
+                </div>
+                <div className="mwhy">« {m.why} »</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="insp-section">
+          <div className="h"><span className="t">Prochain move <IABadge/></span></div>
+          {acqData.waMessage
+            ? <WAPreview message={acqData.waMessage}/>
+            : <div style={{ color:'var(--ivory-30)', fontSize:12, fontStyle:'italic' }}>
+                {prochain === null && detail ? 'Génération en cours…' : '—'}
+              </div>
+          }
+        </div>
+
+        <div className="insp-section">
+          <div className="h"><span className="t">Timeline</span></div>
+          <div className="timeline">
+            <div className="timeline-line"/>
+            {(acqData.timeline && acqData.timeline.length > 0 ? acqData.timeline : [
+              { date:'AUJOURD\'HUI',  label:'Score recalculé · ' + acqData.score + '/10', note:'Dossier actif.', dot:'brass' },
+              { date:'—', label: acqData.bienCur !== '—' ? ('Bien suivi · ' + acqData.bienCur) : 'Aucune visite enregistrée', note:'', dot:'open' },
+            ]).map((ev, i) => (
+              <div key={i} className="tl-item">
+                <span className={'timeline-dot ' + (ev.dot || 'open')}/>
+                <div className="tl-when">{ev.date}</div>
+                <div className="tl-what">{ev.label}</div>
+                {ev.note && <div className="tl-quote">{ev.note}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {pushOpen && (
+          <div className="insp-section push-panel">
+            <div className="h">
+              <span className="t">Pousser un bien · {liveBiens.length} mandats</span>
+              <span className="more" onClick={() => setPushOpen(false)}>fermer ✕</span>
+            </div>
+            {liveBiens.map(b => {
+              const msg = 'Bonjour ' + firstName + ', j\'ai un bien qui correspond à votre recherche : '
+                + b.addr + ', ' + b.surface + ' m², ' + b.prixS + '. Je vous envoie les photos ?';
+              return (
+                <div key={b.id} className="push-item">
+                  <div className="push-thumb" style={{ backgroundImage:`url(${b.photo})` }}/>
+                  <div className="push-body">
+                    <div className="push-addr">{b.addr}</div>
+                    <div className="push-meta">{b.surface} m² · {b.pieces}P · DPE {b.dpe} · <strong>{b.prixS}</strong></div>
+                  </div>
+                  <a className="btn wa sm" href={waLink(acq.phone, msg)} target="_blank" rel="noopener">
+                    <Icons.Send className="ico-sm"/> Envoyer
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!isMobile && (
+          <div className="insp-actions">
+            <a className="btn wa" href={waHref} target="_blank" rel="noopener"><Icons.MessageCircle className="ico-sm"/> Relancer sur WhatsApp</a>
+            <button className={'btn brass' + (pushOpen ? ' active' : '')} onClick={() => setPushOpen(p => !p)}><Icons.Send className="ico-sm"/> {pushOpen ? 'Fermer le panel biens' : 'Pousser un bien'}</button>
+            <button className="btn" onClick={onProposeVisite}><Icons.Calendar className="ico-sm"/> Proposer une visite</button>
+            <button className="btn ghost" onClick={() => alert('Ouvrez l\'application mobile pour enregistrer un vocal lié à ce dossier.')}><Icons.Mic className="ico-sm"/> Enregistrer un vocal</button>
+          </div>
+
+        )}
+      </div>
+
+      {isMobile && acqData.waMessage && (
+        <div className="mobile-sticky-wa">
+          <a className="btn wa" href={waHref} target="_blank" rel="noopener">
+            <Icons.MessageCircle className="ico-sm"/> Relancer sur WhatsApp
+          </a>
+        </div>
+      )}
+    </>
+  );
+}
+
+// === LEADS VIEW ===
+function LeadsView() {
+  const [filter, setFilter] = React.useState('all');
+  const filtered = filter === 'all' ? LEADS : LEADS.filter(l => l.status === filter);
+  const counts = {
+    all: LEADS.length,
+    new: LEADS.filter(l => l.status === 'new').length,
+    contacted: LEADS.filter(l => l.status === 'contacted').length,
+    converted: LEADS.filter(l => l.status === 'converted').length,
+  };
+  return (
+    <div className="view active">
+      <div className="view-inner">
+        <header className="page-head">
+          <div className="crumb"><span>entrants</span><span className="sep">/</span><span className="cur">leads</span></div>
+          <h1><em>Deux</em> nouveaux leads portails ce matin.</h1>
+          <p className="lead">Reçus via SeLoger, LeBonCoin et Bienici. Un opt-in WhatsApp envoyé en un clic ouvre une vraie conversation avec le prospect.</p>
+          <div className="meta"><span>{counts.new} nouveaux</span><span className="dot">·</span><span>{counts.contacted} contactés</span><span className="dot">·</span><span>{counts.converted} convertis ce mois</span></div>
+        </header>
+
+        <div style={{ padding: '0 40px 6px' }}>
+          <div className="chiprow" style={{ marginTop: 0 }}>
+            <button className={'chip' + (filter === 'all' ? ' active' : '')} onClick={() => setFilter('all')}>Tous <span className="n">{counts.all}</span></button>
+            <button className={'chip' + (filter === 'new' ? ' active' : '')} onClick={() => setFilter('new')}>Nouveaux <span className="n">{counts.new}</span></button>
+            <button className={'chip' + (filter === 'contacted' ? ' active' : '')} onClick={() => setFilter('contacted')}>Contactés <span className="n">{counts.contacted}</span></button>
+            <button className={'chip' + (filter === 'converted' ? ' active' : '')} onClick={() => setFilter('converted')}>Convertis <span className="n">{counts.converted}</span></button>
+          </div>
+        </div>
+
+        <div className="leads-list" style={{ padding: '12px 0 40px', borderTop:'1px solid var(--stone-4)', margin: '14px 40px 0' }}>
+          {filtered.map(l => {
+            const msg = `Bonjour ${l.name.split(' ')[0]}, j'ai bien reçu votre demande via ${SOURCE_LABEL[l.source]} concernant un bien ${l.zone}. Je vous propose d'échanger ici sur WhatsApp pour affiner votre recherche. Éric Vasseur · Vasseur Immobilier.`;
+            return (
+              <div key={l.id} className="lead">
+                <span className={'source ' + l.source}>{SOURCE_LABEL[l.source]}</span>
+                <div>
+                  <div className="nm">{l.name}</div>
+                  <div className="meta">{l.budget} · {l.zone} · {l.criteria}</div>
+                </div>
+                <div className="when">{l.when}<br/><span style={{ color:'var(--ivory-30)', fontSize:10 }}>{l.whenFull}</span></div>
+                <span className={'status ' + l.status}>{STATUS_LABEL[l.status]}</span>
+                <div style={{ display:'flex', gap:6, alignItems:'center' }}>
+                  {l.status !== 'converted' && (
+                    <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noopener">
+                      <Icons.MessageCircle className="ico-sm"/> Opt-in WhatsApp
+                    </a>
+                  )}
+                </div>
+                {(l.historique || l.bien_interesse) && (
+                  <div className="lead-extra">
+                    {l.historique && (
+                      <div className="lex-block">
+                        <div className="lex-lbl">Historique</div>
+                        <div className="lex-txt">« {l.historique} »</div>
+                      </div>
+                    )}
+                    {l.bien_interesse && (
+                      <div className="lex-block">
+                        <div className="lex-lbl">Bien suggéré IA</div>
+                        <div className="lex-txt"><strong>{l.bien_interesse}</strong></div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!filtered.length && (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--ivory-30)', fontStyle: 'italic', fontFamily: 'var(--serif)', fontSize: 15 }}>
+              Rien à traiter ici — revenez plus tard.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// === BIENS VIEW ===
+function BiensView({ onSelectAcq, onRoute }) {
+  const { biensList, acqList } = React.useContext(LiveCtx);
+  const biens = biensList || BIENS;
+  const acqs  = acqList  || ACQ;
+
+  const book = biens.reduce(function(s, b) { return s + (b.prix || 0); }, 0);
+
+  // Compute top matches: use live acqs via matchScore (budget proximity)
+  function topMatchesLive(b, n) {
+    return acqs
+      .map(function(a) {
+        const budgetK = (b.prix || 0) / 1000;
+        const acqK = a.budget || 1;
+        const ecart = Math.abs(budgetK - acqK) / acqK;
+        const score = Math.min(99, Math.max(0, Math.round(100 - ecart * 200)));
+        return { acq: a, score };
+      })
+      .sort(function(x, y) { return y.score - x.score; })
+      .slice(0, n);
+  }
+
+  const nLabel = biens.length === 0 ? '—' : biens.length === 1 ? 'Un' : biens.length <= 9 ? ['Zéro','Un','Deux','Trois','Quatre','Cinq','Six','Sept','Huit','Neuf'][biens.length] : biens.length;
+
+  return (
+    <div className="view active">
+      <div className="view-inner">
+        <header className="page-head">
+          <div className="crumb"><span>catalogue</span><span className="sep">/</span><span className="cur">biens</span></div>
+          <h1><em>{nLabel}</em> mandat{biens.length > 1 ? 's' : ''} actif{biens.length > 1 ? 's' : ''}.</h1>
+          <p className="lead">Pour chaque bien, le top 3 de tes acquéreurs qui correspondent. Notifie le meilleur match en un clic.</p>
+          <div className="meta">
+            <span>{biens.length} biens</span><span className="dot">·</span>
+            <span>book {book > 0 ? (book/1e6).toFixed(1) + ' M€' : '—'}</span>
+          </div>
+        </header>
+        <div className="biens-grid">
+          {biens.length === 0 && !biensList && (
+            <div style={{ padding:'60px 40px', textAlign:'center', color:'var(--ivory-30)', fontStyle:'italic', fontFamily:'var(--serif)', fontSize:15 }}>
+              Chargement des biens…
+            </div>
+          )}
+          {biens.map(b => {
+            const tops = topMatchesLive(b, 3);
+            const best = tops[0];
+            const notifMsg = best
+              ? 'Bonjour ' + best.acq.name.split(' ')[0].replace('&','').trim() + ', j\'ai un bien qui correspond exactement à votre recherche : ' + b.addr + ', ' + b.surface + ' m², ' + b.prixS + '. Je vous envoie les photos ?'
+              : '';
+            return (
+              <div key={b.id} className="bien-card">
+                {b.photo
+                  ? <div className="bien-photo" style={{ backgroundImage:'url('+b.photo+')' }}/>
+                  : <div className="bien-photo" style={{ display:'flex', alignItems:'center', justifyContent:'center', background:'var(--stone-3)', color:'var(--ivory-30)', fontSize:28, fontFamily:'var(--serif)' }}>⌂</div>
+                }
+                <div className="bien-body">
+                  <div className="bien-head">
+                    <div>
+                      <div className="bien-addr">{b.addr}</div>
+                      <div className="bien-cp">{b.cp}</div>
+                    </div>
+                    <div className="bien-prix">{b.prixS}</div>
+                  </div>
+                  <div className="bien-meta">
+                    {b.surface > 0 ? b.surface + ' m² · ' : ''}{b.pieces > 0 ? b.pieces + 'P · ' : ''}{b.etage > 0 ? 'étage ' + b.etage + ' · ' : ''}DPE {b.dpe}
+                    {b.nb_matchs > 0 && <span style={{ marginLeft:8, color:'var(--brass)', fontWeight:500 }}>· {b.nb_matchs} match{b.nb_matchs > 1 ? 's' : ''}</span>}
+                  </div>
+                  {b.pitch && <div className="bien-pitch">« {b.pitch} »</div>}
+                  {tops.length > 0 && (
+                    <>
+                      <div style={{ fontSize:10, letterSpacing:'.14em', textTransform:'uppercase', color:'var(--ivory-45)', fontWeight:500, marginTop:4 }}>
+                        Top 3 acquéreurs
+                      </div>
+                      <div className="bien-matches">
+                        {tops.map(t => (
+                          <div key={t.acq.id} className="bien-match"
+                            onClick={() => { onRoute('pipeline'); onSelectAcq(t.acq.id); }}>
+                            <span className="pct">{t.score}%</span>
+                            <div>
+                              <div className="who-nm">{t.acq.name}</div>
+                              <div className="who-bg">{t.acq.budgetS} · {t.acq.zones || '—'}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {best && (
+                    <div className="bien-actions">
+                      <a className="btn wa" href={waLink(best.acq.phone, notifMsg)} target="_blank" rel="noopener">
+                        <Icons.MessageCircle className="ico-sm"/> Notifier {best.acq.name.split(' ')[0]} ({best.score}%)
+                      </a>
+                      <button className="btn ghost" onClick={() => { onRoute('pipeline'); onSelectAcq(best.acq.id); }}>
+                        Voir les matches →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// === EMPTY PLACEHOLDER VIEW ===
+function PlaceholderView({ title, lead }) {
+  return (
+    <div className="view active">
+      <div className="view-inner">
+        <header className="page-head">
+          <h1>{title}</h1>
+          <p className="lead">{lead}</p>
+        </header>
+        <div style={{ padding: '60px 40px', textAlign:'center', color:'var(--ivory-30)', fontStyle:'italic', fontFamily:'var(--serif)', fontSize:15 }}>
+          Rien à afficher pour l'instant — revenez bientôt.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// === APP ===
+function App() {
+  const [route, setRoute] = React.useState(() => localStorage.getItem('vasseur_route') || 'home');
+  const [filter, setFilter] = React.useState(() => localStorage.getItem('vasseur_filter') || 'all');
+  const [selectedId, setSelectedIdRaw] = React.useState(() => localStorage.getItem('vasseur_sel') || null);
+  const [palette, setPalette] = React.useState(false);
+  const [isMobile, setIsMobile] = React.useState(() => window.innerWidth < 768);
+  const [showDetail, setShowDetail] = React.useState(false);
+  const [liveData, setLiveData] = React.useState({ acqList: null, biensList: null, stats: null, actionsToday: null });
+
+  React.useEffect(() => {
+    fetchApi('/api/mvp2/stats').then(function(s) {
+      setLiveData(function(prev) { return Object.assign({}, prev, { stats: s }); });
+    }).catch(function() {});
+    fetchApi('/api/mvp2/acquereurs').then(function(data) {
+      const list = Array.isArray(data) ? data : (data.data || []);
+      setLiveData(function(prev) { return Object.assign({}, prev, { acqList: list.map(mapAcq) }); });
+    }).catch(function() {});
+    fetchApi('/api/mvp2/biens').then(function(data) {
+      const list = Array.isArray(data) ? data : [];
+      setLiveData(function(prev) { return Object.assign({}, prev, { biensList: list.map(mapBien) }); });
+    }).catch(function() {});
+    const today = new Date().toISOString().split('T')[0];
+    fetchApi('/api/mvp2/actions', { params: { date: today } }).then(function(data) {
+      const list = Array.isArray(data) ? data : (data.actions || []);
+      setLiveData(function(prev) { return Object.assign({}, prev, { actionsToday: list }); });
+    }).catch(function() {});
+  }, []);
+
+  React.useEffect(() => { localStorage.setItem('vasseur_route', route); }, [route]);
+  React.useEffect(() => { localStorage.setItem('vasseur_filter', filter); }, [filter]);
+  React.useEffect(() => { if (selectedId) localStorage.setItem('vasseur_sel', selectedId); }, [selectedId]);
+
+  React.useEffect(() => {
+    const onR = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', onR);
+    return () => window.removeEventListener('resize', onR);
+  }, []);
+
+  React.useEffect(() => {
+    const h = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette(p => !p);
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  const setSelectedId = (id) => {
+    setSelectedIdRaw(id);
+    if (isMobile) setShowDetail(true);
+  };
+
+  const handleOpen = (acqId) => {
+    setRoute('pipeline');
+    setSelectedId(acqId);
+  };
+
+  return (
+    <LiveCtx.Provider value={liveData}>
+    <div className="app">
+      <Topbar onOpenPalette={() => setPalette(true)}/>
+      <Sidebar route={route} onRoute={(r) => { setRoute(r); if (r === 'pipeline') setFilter('all'); setShowDetail(false); }}
+        filter={filter} onFilter={setFilter}/>
+      <div className="main">
+        {route === 'home'     ? <HomeView onOpen={handleOpen}/> :
+         route === 'pipeline' ? <PipelineView filter={filter} onFilter={setFilter}
+                                  selectedId={selectedId} onSelect={setSelectedId}
+                                  showDetail={showDetail} onBack={() => setShowDetail(false)}
+                                  isMobile={isMobile}/> :
+         route === 'leads'    ? <LeadsView/> :
+         route === 'biens'    ? <BiensView onSelectAcq={setSelectedId} onRoute={setRoute}/> :
+         route === 'convos'   ? <PlaceholderView title="Conversations" lead="Conversations WhatsApp actives avec vos acquéreurs."/> :
+         route === 'calendar' ? <PlaceholderView title="Agenda" lead="Visites planifiées, relances à venir, rendez-vous vendeurs."/> :
+         <HomeView onOpen={handleOpen}/>}
+      </div>
+      <MobileNav route={route} onRoute={(r) => { setRoute(r); setShowDetail(false); }}
+        onOpenPalette={() => setPalette(true)}/>
+      <CommandPalette open={palette} onClose={() => setPalette(false)}
+        onRoute={setRoute} onSelectAcq={setSelectedId}/>
+    </div>
+    </LiveCtx.Provider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+
+</script>
+
+</body></html>

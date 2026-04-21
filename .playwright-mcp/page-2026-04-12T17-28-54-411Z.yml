@@ -1,0 +1,187 @@
+- generic [active] [ref=e1]:
+  - navigation [ref=e2]:
+    - link "IO ImmOS" [ref=e3] [cursor=pointer]:
+      - /url: "#"
+      - generic [ref=e4]: IO
+      - generic [ref=e5]: ImmOS
+    - link "Demander une démo" [ref=e6] [cursor=pointer]:
+      - /url: mailto:contact@immos.tech
+  - generic [ref=e8]:
+    - generic [ref=e9]: Pilote en cours · Paris
+    - heading "L'agent dicte. ImmOS fait le reste." [level=1] [ref=e11]:
+      - text: L'agent dicte.
+      - emphasis [ref=e12]: ImmOS fait le reste.
+    - paragraph [ref=e13]: Compte rendu automatique, CRM alimenté en temps réel, relances personnalisées. Tout depuis WhatsApp.
+    - generic [ref=e14]:
+      - link "Demander une démo" [ref=e15] [cursor=pointer]:
+        - /url: mailto:contact@immos.tech
+      - link "Voir comment ça marche" [ref=e16] [cursor=pointer]:
+        - /url: "#vocal"
+    - generic [ref=e17]:
+      - generic [ref=e22]: app.immos.tech/dashboard
+      - generic [ref=e23]:
+        - generic [ref=e24]: Portefeuille acquéreurs — Lundi 6 avril 2026
+        - generic [ref=e25]:
+          - generic [ref=e26]:
+            - generic [ref=e27]: "12"
+            - generic [ref=e28]: acquéreurs actifs
+          - generic [ref=e29]:
+            - generic [ref=e30]: "3"
+            - generic [ref=e31]: visites cette semaine
+          - generic [ref=e32]:
+            - generic [ref=e33]: "2"
+            - generic [ref=e34]: relances en attente
+          - generic [ref=e35]:
+            - generic [ref=e36]: "1"
+            - generic [ref=e37]: offre en cours
+        - table [ref=e38]:
+          - rowgroup [ref=e39]:
+            - row "Acquéreur Bien Score Action" [ref=e40]:
+              - columnheader "Acquéreur" [ref=e41]
+              - columnheader "Bien" [ref=e42]
+              - columnheader "Score" [ref=e43]
+              - columnheader "Action" [ref=e44]
+          - rowgroup [ref=e45]:
+            - row "Famille Bernard 15 av. Montaigne 75016 T5 · 142 m² 9/10 Coup de cœur Relance J+2 prête · envoyer proposition contre-visite" [ref=e46]:
+              - cell "Famille Bernard 15 av. Montaigne 75016" [ref=e47]:
+                - generic [ref=e48]: Famille Bernard
+                - generic [ref=e49]: 15 av. Montaigne 75016
+              - cell "T5 · 142 m²" [ref=e50]:
+                - generic [ref=e51]: T5 · 142 m²
+              - cell "9/10 Coup de cœur" [ref=e52]:
+                - generic [ref=e53]: 9/10 Coup de cœur
+              - cell "Relance J+2 prête · envoyer proposition contre-visite" [ref=e54]
+            - 'row "M. Rousseau 8 rue de Passy 75016 T4 · 98 m² 6/10 Intéressé Frein : prix · relance enrichie données marché" [ref=e55]':
+              - cell "M. Rousseau 8 rue de Passy 75016" [ref=e56]:
+                - generic [ref=e57]: M. Rousseau
+                - generic [ref=e58]: 8 rue de Passy 75016
+              - cell "T4 · 98 m²" [ref=e59]:
+                - generic [ref=e60]: T4 · 98 m²
+              - cell "6/10 Intéressé" [ref=e61]:
+                - generic [ref=e62]: 6/10 Intéressé
+              - 'cell "Frein : prix · relance enrichie données marché" [ref=e63]'
+            - row "Mme Chen 22 bd Malesherbes 75008 T3 · 76 m² 3/10 Hésitant CR vendeur rédigé · informer propriétaire" [ref=e64]:
+              - cell "Mme Chen 22 bd Malesherbes 75008" [ref=e65]:
+                - generic [ref=e66]: Mme Chen
+                - generic [ref=e67]: 22 bd Malesherbes 75008
+              - cell "T3 · 76 m²" [ref=e68]:
+                - generic [ref=e69]: T3 · 76 m²
+              - cell "3/10 Hésitant" [ref=e70]:
+                - generic [ref=e71]: 3/10 Hésitant
+              - cell "CR vendeur rédigé · informer propriétaire" [ref=e72]
+            - row "Famille Martin 4 rue Spontini 75016 T6 · 185 m² Négociation Offre 1 150 000 € · réponse vendeur avant 18h" [ref=e73]:
+              - cell "Famille Martin 4 rue Spontini 75016" [ref=e74]:
+                - generic [ref=e75]: Famille Martin
+                - generic [ref=e76]: 4 rue Spontini 75016
+              - cell "T6 · 185 m²" [ref=e77]:
+                - generic [ref=e78]: T6 · 185 m²
+              - cell "Négociation" [ref=e79]:
+                - generic [ref=e80]: Négociation
+              - cell "Offre 1 150 000 € · réponse vendeur avant 18h" [ref=e81]
+  - generic [ref=e83]:
+    - heading "Un vocal. Tout le reste est automatique." [level=2] [ref=e84]
+    - generic [ref=e85]:
+      - generic [ref=e86]:
+        - heading "30 secondes de dictée." [level=2] [ref=e87]:
+          - text: 30 secondes
+          - emphasis [ref=e88]: de dictée.
+        - paragraph [ref=e89]: Deux comptes rendus générés. Le propriétaire informé. Le dossier CRM mis à jour. Rien à taper.
+      - generic [ref=e91]:
+        - generic [ref=e92]:
+          - generic [ref=e93]: IO
+          - generic [ref=e94]:
+            - generic [ref=e95]: ImmOS
+            - generic [ref=e96]: en ligne
+        - generic [ref=e97]:
+          - generic [ref=e98]:
+            - generic [ref=e99]:
+              - img [ref=e101]
+              - generic [ref=e116]: 0:28
+            - generic [ref=e117]: 14:32
+          - generic [ref=e118]:
+            - text: Génération du compte rendu en cours...
+            - generic [ref=e119]: 14:32
+          - generic [ref=e120]:
+            - generic [ref=e121]: "CR Propriétaire :"
+            - text: Bonjour M. Bernard, la famille Rousseau a visité votre bien ce matin. Très intéressée par la luminosité et la surface du séjour. Elle étudie actuellement les conditions de financement. Nous restons en contact étroit et reviendrons vers vous sous 48h.
+            - generic [ref=e122]: 14:33
+          - generic [ref=e123]:
+            - generic [ref=e124]: ↩ Envoyer au proprio
+            - generic [ref=e125]: ↩ Régénérer
+            - generic [ref=e126]: ↩ Voir notes internes
+  - generic [ref=e128]:
+    - heading "De la visite à la relance. En moins de 2 minutes." [level=2] [ref=e129]
+    - generic [ref=e130]:
+      - generic [ref=e131]:
+        - generic [ref=e132]: 14:32
+        - generic [ref=e133]: Jean-Pierre sort d'une visite rue de Passy. Il dicte un vocal de 28 secondes sur WhatsApp.
+      - generic [ref=e134]:
+        - generic [ref=e135]: 14:32
+        - generic [ref=e136]: "ImmOS transcrit, détecte le bien, l'acquéreur, son niveau d'intérêt et son frein principal : le prix."
+      - generic [ref=e137]:
+        - generic [ref=e138]: 14:33
+        - generic [ref=e139]: "Le dossier Rousseau est mis à jour. CR propriétaire rédigé. Action recommandée : relance J+2 sur le prix."
+      - generic [ref=e140]:
+        - generic [ref=e141]: J+2, 10:15
+        - generic [ref=e142]: ImmOS envoie la relance. Personnalisée. Avec les vrais prix de transaction du quartier.
+  - generic [ref=e144]:
+    - heading "3 modules. Un circuit fermé." [level=2] [ref=e145]
+    - generic [ref=e146]:
+      - generic [ref=e147]:
+        - generic [ref=e148]: 🎤
+        - heading "Compte rendu vocal" [level=3] [ref=e149]
+        - paragraph [ref=e150]: "L'agent dicte après la visite. ImmOS produit deux comptes rendus en 15 secondes : un pour le propriétaire, un pour le manager."
+        - generic [ref=e151]: Interface WhatsApp
+      - generic [ref=e152]:
+        - generic [ref=e153]: 📊
+        - heading "CRM intelligent" [level=3] [ref=e154]
+        - paragraph [ref=e155]: Chaque dossier acquéreur s'alimente automatiquement. Score d'intention, freins psychologiques, historique des échanges. Le CRM se remplit seul.
+        - generic [ref=e156]: Zéro saisie
+      - generic [ref=e157]:
+        - generic [ref=e158]: 🎯
+        - heading "Matchmaker IA" [level=3] [ref=e159]
+        - paragraph [ref=e160]: ImmOS scanne le marché en temps réel et identifie les biens correspondant aux critères de chaque acquéreur. Actif même quand l'agent dort.
+        - generic [ref=e161]: Bientôt disponible
+  - generic [ref=e163]:
+    - heading "Pour qui ?" [level=2] [ref=e164]
+    - generic [ref=e165]:
+      - generic [ref=e166]:
+        - heading "Aujourd'hui" [level=3] [ref=e167]
+        - list [ref=e168]:
+          - listitem [ref=e169]: — Vous visitez 3 à 8 biens par semaine
+          - listitem [ref=e170]: — Vous perdez 2h par jour en administratif post-visite
+          - listitem [ref=e171]: — Vos relances sont manuelles et souvent tardives
+          - listitem [ref=e172]: — Votre CRM n'est jamais à jour
+      - generic [ref=e173]:
+        - heading "Avec ImmOS" [level=3] [ref=e174]
+        - list [ref=e175]:
+          - listitem [ref=e176]: — CR rédigé avant que vous ayez quitté le parking
+          - listitem [ref=e177]: — Dossier mis à jour en temps réel
+          - listitem [ref=e178]: — Relance envoyée au bon moment, adaptée au frein détecté
+          - listitem [ref=e179]: — CRM alimenté automatiquement à chaque visite
+  - generic [ref=e182]:
+    - generic [ref=e183]:
+      - generic [ref=e184]: Fondé à Paris
+      - generic [ref=e185]: "2026"
+    - generic [ref=e186]:
+      - generic [ref=e187]: Pilote en cours
+      - generic [ref=e188]: Agences haut de gamme
+    - generic [ref=e189]:
+      - generic [ref=e190]: Sur invitation
+      - generic [ref=e191]: Places limitées
+  - generic [ref=e194]:
+    - paragraph [ref=e195]: ImmOS est actuellement en pilote avec une agence immobilière haut de gamme parisienne. Les premières places sont limitées.
+    - generic [ref=e196]: Accès limité · Paris 2026
+    - link "Demander une démo privée" [ref=e197] [cursor=pointer]:
+      - /url: mailto:contact@immos.tech
+    - generic [ref=e198]: Réponse sous 24h · Agences parisiennes uniquement
+  - contentinfo [ref=e199]:
+    - generic [ref=e200]:
+      - generic [ref=e201]:
+        - generic [ref=e202]: IO
+        - generic [ref=e203]: ImmOS — Intelligence immobilière
+      - generic [ref=e204]:
+        - link "contact@immos.tech" [ref=e205] [cursor=pointer]:
+          - /url: mailto:contact@immos.tech
+        - text: · Paris, France
+      - generic [ref=e206]: © 2026 Jolenoss · Tous droits réservés

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Connexion — ImmOS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/design-system.css">
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: linear-gradient(135deg, #0B0D10 0%, #0B0D10 50%, #0d1520 100%);
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.03;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Orbs décoratifs */
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px;
+      height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(201,184,140,0.07) 0%, transparent 70%);
+      top: -200px;
+      right: -200px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page-wrap {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    /* Logo */
+    .logo {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    .logo-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: #C9B88C;
+      letter-spacing: 4px;
+      line-height: 1;
+    }
+    .logo-sub {
+      font-size: 13px;
+      color: rgba(255,255,255,0.45);
+      letter-spacing: 3px;
+      margin-top: 6px;
+      text-transform: uppercase;
+    }
+
+    /* Bannière expirée */
+    .banner-expired {
+      display: none;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      background: rgba(217,119,6,0.15);
+      border: 1px solid rgba(217,119,6,0.35);
+      color: #fcd34d;
+    }
+    .banner-expired.visible { display: block; }
+
+    /* Carte glassmorphism */
+    .card {
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 48px 40px;
+    }
+
+    /* Champs */
+    .field { margin-bottom: 20px; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 8px;
+    }
+    .field input {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: #fff;
+      font-size: 15px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field input::placeholder { color: rgba(255,255,255,0.3); }
+    .field input:focus { border-color: rgba(201,184,140,0.6); }
+
+    /* Erreur inline champ */
+    .field-error {
+      display: none;
+      font-size: 12px;
+      color: #fca5a5;
+      margin-top: 6px;
+    }
+    .field-error.visible { display: block; }
+
+    /* Erreur globale */
+    .error-msg {
+      display: none;
+      background: rgba(199,80,80,0.1);
+      border: 1px solid rgba(199,80,80,0.2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #fca5a5;
+      margin-bottom: 20px;
+    }
+    .error-msg.visible { display: block; }
+    .error-msg.success {
+      background: rgba(91,168,122,0.1);
+      border-color: rgba(91,168,122,0.2);
+      color: #6ee7b7;
+    }
+
+    /* Bouton principal */
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, #C9B88C, #c9a227);
+      border: none;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      color: #0B0D10;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: filter 0.2s, opacity 0.2s;
+      margin-top: 8px;
+    }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+    /* Lien bas */
+    .footer-link {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.45);
+    }
+    .footer-link a {
+      color: rgba(201,184,140,0.85);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
+    .footer-link a:hover { color: #C9B88C; }
+
+    /* Modal première connexion */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 100;
+    }
+    .modal-overlay.visible { display: flex; }
+    .modal-card {
+      background: rgba(255,255,255,0.08);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px;
+      padding: 40px 36px;
+      max-width: 400px;
+      width: 100%;
+    }
+    .modal-card h3 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 22px;
+      color: #C9B88C;
+      margin-bottom: 10px;
+    }
+    .modal-card p {
+      font-size: 13px;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 24px;
+      line-height: 1.6;
+    }
+  
+    /* Page transition */
+    body { opacity: 0; transition: opacity 0.25s ease; }
+    body.loaded { opacity: 1; }
+    </style>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <link rel="apple-touch-icon" href="/img/logo-toit.png">
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+</head>
+<body>
+  <div class="page-wrap">
+    <div class="logo">
+      <div class="logo-title">ImmOS</div>
+      <div class="logo-sub">Votre assistant immobilier</div>
+    </div>
+
+    <div id="expiredBanner" class="banner-expired">
+      Votre session a expiré. Reconnectez-vous.
+    </div>
+
+    <div class="card" id="mainCard">
+      <div id="errorMsg" class="error-msg"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="agent@agence.fr" autocomplete="email">
+          <div id="emailError" class="field-error"></div>
+        </div>
+        <div class="field">
+          <label for="password">Mot de passe</label>
+          <input type="password" id="password" required minlength="6" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn-primary">Se connecter →</button>
+        <button type="button" id="btnMagicLink" style="width:100%;padding:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:12px;color:rgba(232,229,222,0.6);font-size:14px;cursor:pointer;margin-top:8px;transition:background 0.2s;">✉ Recevoir un lien de connexion</button>
+      </form>
+      <p class="footer-link">
+        Pas de compte ? <a href="/register.html">Créer un compte</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- Modal première connexion -->
+  <div id="modalPassword" class="modal-overlay">
+    <div class="modal-card">
+      <h3>Choisissez votre mot de passe</h3>
+      <p>Première connexion — définissez un mot de passe pour vos prochaines connexions.</p>
+      <form id="passwordForm">
+        <div class="field">
+          <label for="newPassword">Nouveau mot de passe</label>
+          <input type="password" id="newPassword" required minlength="6" placeholder="••••••••" autocomplete="new-password">
+        </div>
+        <div id="passwordError" class="error-msg"></div>
+        <button type="submit" class="btn-primary">Enregistrer</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+
+    function showError(id, msg, isSuccess) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'error-msg visible' + (isSuccess ? ' success' : '');
+    }
+    function hideError(id) {
+      const el = document.getElementById(id);
+      el.className = 'error-msg';
+    }
+    function showFieldError(id, msg) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'field-error visible';
+    }
+    function hideFieldError(id) {
+      document.getElementById(id).className = 'field-error';
+    }
+
+    // Session expirée
+    (function checkExpired() {
+      if (new URLSearchParams(window.location.search).get('expired') === '1') {
+        document.getElementById('expiredBanner').classList.add('visible');
+        window.history.replaceState({}, '', '/login.html');
+      }
+    })();
+
+    // Message de succès après inscription
+    (function checkRegistered() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('registered') === '1') {
+        showError('errorMsg', 'Compte créé ! Connectez-vous.', true);
+        window.history.replaceState({}, '', '/login.html');
+      }
+    })();
+
+    // Détection lien magique (?token=xxx)
+    (async function checkMagicLink() {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('token');
+      if (!token) return;
+      try {
+        const res = await fetch(API + '/api/auth/magic-login?token=' + encodeURIComponent(token));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError('errorMsg', data.error || 'Lien expiré');
+          window.history.replaceState({}, '', '/login.html');
+          return;
+        }
+        localStorage.setItem('auth_token', data.token);
+        if (data.needs_password) {
+          document.getElementById('mainCard').style.display = 'none';
+          document.getElementById('modalPassword').classList.add('visible');
+          window.history.replaceState({}, '', '/login.html');
+        } else {
+          window.location.href = '/crm.html';
+        }
+      } catch (e) {
+        showError('errorMsg', 'Erreur réseau');
+      }
+    })();
+
+    document.getElementById('passwordForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pwd = document.getElementById('newPassword').value;
+      hideError('passwordError');
+      try {
+        const res = await fetch(API + '/api/auth/set-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('auth_token') },
+          body: JSON.stringify({ password: pwd }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showError('passwordError', data.error || 'Erreur'); return; }
+        document.getElementById('modalPassword').classList.remove('visible');
+        window.location.href = '/crm.html';
+      } catch (e) { showError('passwordError', 'Erreur réseau'); }
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      const emailVal = document.getElementById('email').value.trim();
+      const passwordVal = document.getElementById('password').value;
+      hideFieldError('emailError');
+      hideError('errorMsg');
+      if (!emailVal || !passwordVal) {
+        showError('errorMsg', 'Email et mot de passe requis');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        showFieldError('emailError', 'Adresse email invalide.');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Connexion…';
+      let success = false;
+      try {
+        const res = await fetch(API + '/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailVal, password: document.getElementById('password').value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showError('errorMsg', data.error || 'Erreur'); return; }
+        if (data.token) { localStorage.setItem('auth_token', data.token); success = true; window.location.href = '/crm.html'; }
+        else { showError('errorMsg', 'Réponse invalide'); }
+      } catch (e) { showError('errorMsg', 'Erreur réseau'); }
+      finally { if (!success) { btn.disabled = false; btn.textContent = 'Se connecter'; } }
+    });
+  
+    // Magic link button
+    document.getElementById('btnMagicLink').addEventListener('click', async function() {
+      var emailVal = document.getElementById('email').value.trim();
+      if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        showFieldError('emailError', 'Saisissez votre email pour recevoir le lien.');
+        return;
+      }
+      hideFieldError('emailError');
+      hideError('errorMsg');
+      var btn = this;
+      btn.disabled = true;
+      btn.textContent = 'Envoi en cours…';
+      try {
+        var res = await fetch(API + '/api/auth/magic-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailVal }),
+        });
+        var data = await res.json().catch(function() { return {}; });
+        if (!res.ok) { showError('errorMsg', data.error || 'Erreur'); }
+        else { showError('errorMsg', 'Lien envoyé ! Vérifiez votre email.', true); }
+      } catch (e) { showError('errorMsg', 'Erreur réseau'); }
+      finally { btn.disabled = false; btn.textContent = '✉ Recevoir un lien de connexion'; }
+    });
+
+    // Sauvegarder l'email si l'utilisateur clique "Créer un compte"
+    document.querySelector('a[href*="register"]')?.addEventListener('click', function() {
+      var emailInput = document.getElementById('email') || document.querySelector('input[type="email"]');
+      if (emailInput?.value) localStorage.setItem('last_email', emailInput.value.trim());
+    });
+
+    // Page fade-in
+    document.addEventListener('DOMContentLoaded', function() {
+      requestAnimationFrame(function() { document.body.classList.add('loaded'); });
+    });
+  </script>
+  <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(r => r.unregister());
+    });
+  }
+  </script>
+</body>
+</html>

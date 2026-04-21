@@ -1,0 +1,212 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - text: Vass
+        - emphasis [ref=e7]: eur
+      - generic [ref=e8]: Paris · 16e 17e
+    - generic [ref=e9] [cursor=pointer]:
+      - img [ref=e10]
+      - generic [ref=e13]: Chercher un acquéreur, un bien, ou poser une question…
+      - generic [ref=e14]: ⌘K
+    - generic [ref=e15]:
+      - button "4" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+        - generic [ref=e19]: "4"
+      - button "Notifications" [ref=e20] [cursor=pointer]:
+        - img [ref=e21]
+      - button "Paramètres" [ref=e23] [cursor=pointer]:
+        - img [ref=e24]
+      - generic [ref=e27]:
+        - generic [ref=e28]: É
+        - generic [ref=e29]: Éric Vasseur
+  - complementary [ref=e30]:
+    - generic [ref=e31]:
+      - generic [ref=e32] [cursor=pointer]:
+        - img [ref=e33]
+        - generic [ref=e37]: Aujourd'hui
+        - generic [ref=e38]: "5"
+      - generic [ref=e39] [cursor=pointer]:
+        - img [ref=e40]
+        - generic [ref=e43]: Acquéreurs
+        - generic [ref=e44]: "12"
+      - generic [ref=e45] [cursor=pointer]:
+        - img [ref=e46]
+        - generic [ref=e48]: Biens
+        - generic [ref=e49]: "34"
+      - generic [ref=e50] [cursor=pointer]:
+        - img [ref=e51]
+        - generic [ref=e54]: Leads entrants
+        - generic [ref=e55]: "2"
+      - generic [ref=e56] [cursor=pointer]:
+        - img [ref=e57]
+        - generic [ref=e59]: Conversations
+        - generic [ref=e60]: "4"
+      - generic [ref=e61] [cursor=pointer]:
+        - img [ref=e62]
+        - generic [ref=e65]: Agenda
+        - generic [ref=e66]: "3"
+    - generic [ref=e67]:
+      - generic [ref=e68]: Vues
+      - generic [ref=e69] [cursor=pointer]:
+        - generic [ref=e71]: Chauds
+        - generic [ref=e72]: "3"
+      - generic [ref=e73] [cursor=pointer]:
+        - generic [ref=e75]: Tièdes
+        - generic [ref=e76]: "7"
+      - generic [ref=e77] [cursor=pointer]:
+        - generic [ref=e79]: Froids
+        - generic [ref=e80]: "2"
+      - generic [ref=e81] [cursor=pointer]:
+        - generic [ref=e83]: Décrochent
+        - generic [ref=e84]: "3"
+      - generic [ref=e85] [cursor=pointer]:
+        - generic [ref=e87]: Budget > 2 M€
+        - generic [ref=e88]: "5"
+    - generic [ref=e91] [cursor=pointer]:
+      - img [ref=e92]
+      - generic [ref=e95]: Nouveau vocal
+      - generic [ref=e96]: ⌘N
+  - generic [ref=e99]:
+    - banner [ref=e100]:
+      - generic [ref=e101]: accueil/aujourd'hui
+      - heading "Bonjour Éric. Cinq choses à voir ce matin." [level=1] [ref=e102]:
+        - text: Bonjour Éric.
+        - emphasis [ref=e103]: Cinq choses
+        - text: à voir ce matin.
+      - paragraph [ref=e104] [cursor=pointer]: Philippe décroche, trois biens collent à Elena, et les Meunier attendent toujours leur dossier. Rien d'urgent sur le reste — tu peux respirer.
+      - generic [ref=e105]:
+        - generic [ref=e106]: samedi 18 avril 2026
+        - generic [ref=e107]: ·
+        - generic [ref=e108]: 12 acquéreurs actifs · 3 chauds
+        - generic [ref=e109]: ·
+        - generic [ref=e110]: synchronisé il y a 2 min
+    - generic [ref=e111]:
+      - generic [ref=e112]:
+        - generic [ref=e113]: Actifs
+        - generic [ref=e114]: "12"
+        - generic [ref=e115]: ↑ 2 sur 14 j
+      - generic [ref=e116]:
+        - generic [ref=e117]: Chauds
+        - generic [ref=e118]: "3"
+        - generic [ref=e119]: ↑ 1 cette sem.
+      - generic [ref=e120]:
+        - generic [ref=e121]: Retards
+        - generic [ref=e122]: "2"
+        - generic [ref=e123]: à rattraper sous 48h
+      - generic [ref=e124]:
+        - generic [ref=e125]: Book
+        - generic [ref=e126]: 21,4M€
+        - generic [ref=e127]: 24 biens en suivi
+      - generic [ref=e128]:
+        - generic [ref=e129]: Chaleur moy.
+        - generic [ref=e130]: 5,2/10
+        - generic [ref=e131]: ↑ 0,4 tendance
+    - generic [ref=e132]:
+      - generic [ref=e133] [cursor=pointer]:
+        - generic [ref=e134]: "01"
+        - generic [ref=e135]:
+          - generic [ref=e136]:
+            - generic [ref=e137]: Il décroche
+            - generic [ref=e138]: IA
+          - heading "Relancer Philippe Martinet — silence de 6 jours" [level=3] [ref=e139]
+          - generic [ref=e140]:
+            - text: Le score de Philippe vient de
+            - strong [ref=e141]: passer de 8 à 7
+            - text: . Sa visite de mardi s'était pourtant bien passée — madame avait flashé sur l'adresse. Un vocal court
+            - emphasis [ref=e142]: aujourd'hui avant 18h
+            - text: remonte son score à ~8 dans 78 % des cas similaires.
+          - generic [ref=e143]:
+            - generic [ref=e144]:
+              - img [ref=e145]
+              - text: Message WhatsApp
+              - generic [ref=e147]: IA
+            - text: « Bonjour Philippe, je repense à votre visite de mardi — madame avait eu un coup de cœur. Êtes-vous toujours dans la course ? »
+        - generic [ref=e148]:
+          - generic [ref=e149]: Aujourd'hui
+          - link "WhatsApp" [ref=e150]:
+            - /url: https://wa.me/33698223344?text=Bonjour%20Philippe%2C%20je%20repense%20%C3%A0%20votre%20visite%20de%20mardi%20%E2%80%94%20madame%20avait%20eu%20un%20coup%20de%20c%C5%93ur.%20%C3%8Ates-vous%20toujours%20dans%20la%20course%20%3F
+            - img [ref=e151]
+            - text: WhatsApp
+          - button "Ouvrir →" [ref=e153]
+      - generic [ref=e154] [cursor=pointer]:
+        - generic [ref=e155]: "02"
+        - generic [ref=e156]:
+          - generic [ref=e157]:
+            - generic [ref=e158]: 94 % fit
+            - generic [ref=e159]: IA
+          - heading "3 nouveaux biens correspondent à Elena Sorokin" [level=3] [ref=e160]
+          - generic [ref=e161]:
+            - text: Le
+            - strong [ref=e162]: 11 rue de Presbourg
+            - text: est sorti hier — cash confirmé, plafonds haussmanniens, adresse Étoile.
+            - emphasis [ref=e163]: À lui envoyer ce soir
+            - text: avant qu'il passe sur les portails grand public.
+        - generic [ref=e164]:
+          - generic [ref=e165]: Ce soir
+          - button "Envoyer" [ref=e166]:
+            - img [ref=e167]
+            - text: Envoyer
+          - button "Ouvrir →" [ref=e169]
+      - generic [ref=e170] [cursor=pointer]:
+        - generic [ref=e171]: "03"
+        - generic [ref=e172]:
+          - generic [ref=e173]:
+            - generic [ref=e174]: À valider
+            - generic [ref=e175]: IA
+          - heading "Valider le CR de la visite Hoffman — 41 bd Exelmans" [level=3] [ref=e176]
+          - generic [ref=e177]:
+            - text: Le CR a été transcrit à partir de ton vocal d'hier.
+            - strong [ref=e178]: Jean-Marc est chaud (8/10)
+            - text: ", il pousse pour une offre à 2,30 M€. À valider pour que l'IA mette le dossier à jour."
+        - generic [ref=e179]:
+          - generic [ref=e180]: Hier
+          - button "Valider" [ref=e181]:
+            - img [ref=e182]
+            - text: Valider
+          - button "Ouvrir →" [ref=e184]
+      - generic [ref=e185] [cursor=pointer]:
+        - generic [ref=e186]: "04"
+        - generic [ref=e187]:
+          - generic [ref=e188]:
+            - generic [ref=e189]: Retard +2 j
+            - generic [ref=e190]: IA
+          - heading "Envoyer le dossier AB aux Meunier" [level=3] [ref=e191]
+          - generic [ref=e192]:
+            - text: "Tu leur avais promis mercredi. Leur dernier message :"
+            - emphasis [ref=e193]: « on pensait que ce serait plus rapide »
+            - text: . Le 85 rue de la Pompe leur correspond à 81 %.
+          - generic [ref=e194]:
+            - generic [ref=e195]:
+              - img [ref=e196]
+              - text: Message WhatsApp
+              - generic [ref=e198]: IA
+            - text: « Bonjour, le dossier AB vous parvient ce soir avec mes excuses pour le délai. Le 85 rue de la Pompe est toujours disponible. »
+        - generic [ref=e199]:
+          - generic [ref=e200]: Retard
+          - button "Envoyer" [ref=e201]:
+            - img [ref=e202]
+            - text: Envoyer
+          - button "Ouvrir →" [ref=e204]
+      - generic [ref=e205] [cursor=pointer]:
+        - generic [ref=e206]: "05"
+        - generic [ref=e207]:
+          - generic [ref=e208]:
+            - generic [ref=e209]: Relance
+            - generic [ref=e210]: IA
+          - heading "Alexandre Benali — relance bienveillante" [level=3] [ref=e211]
+          - generic [ref=e212]: Pas de visite depuis 11 jours. Trois biens pertinents viennent de sortir sur Passy-Auteuil. Un message léger relance la conversation sans pression.
+          - generic [ref=e213]:
+            - generic [ref=e214]:
+              - img [ref=e215]
+              - text: Message WhatsApp
+              - generic [ref=e217]: IA
+            - text: « Bonjour Alexandre, trois nouveaux biens Passy-Auteuil correspondent à votre profil patrimonial. Je vous propose un point cette semaine ? »
+        - generic [ref=e218]:
+          - generic [ref=e219]: Cette semaine
+          - link "WhatsApp" [ref=e220]:
+            - /url: https://wa.me/33607556677?text=Bonjour%20Alexandre%2C%20trois%20nouveaux%20biens%20Passy-Auteuil%20correspondent%20%C3%A0%20votre%20profil%20patrimonial.%20Je%20vous%20propose%20un%20point%20cette%20semaine%20%3F
+            - img [ref=e221]
+            - text: WhatsApp
+          - button "Ouvrir →" [ref=e223]
+    - generic [ref=e224]: — fin de la liste prioritaire —

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ImmOS — Seed Demo</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0f1923; color: #EBE6DC; font-family: Inter, system-ui, sans-serif; padding: 40px; }
+    h1 { font-size: 24px; margin-bottom: 8px; }
+    .sub { color: rgba(235,230,220,0.5); font-size: 14px; margin-bottom: 32px; }
+    button { padding: 12px 24px; border-radius: 12px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; margin-right: 12px; margin-bottom: 12px; }
+    .btn-seed { background: #C9B88C; color: #0f1923; }
+    .btn-seed:hover { background: #d4c8a0; }
+    .btn-delete { background: #C75050; color: white; }
+    .btn-delete:hover { background: #d66060; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #log { margin-top: 24px; background: rgba(235,230,220,0.04); border: 1px solid rgba(235,230,220,0.1); border-radius: 12px; padding: 20px; font-family: monospace; font-size: 13px; line-height: 1.8; max-height: 500px; overflow-y: auto; white-space: pre-wrap; }
+    .ok { color: #5BA87A; }
+    .err { color: #C75050; }
+    .info { color: #D4A843; }
+  </style>
+</head>
+<body>
+  <h1>Seed Demo — ImmOS</h1>
+  <p class="sub">Injecte des données réalistes pour tester le dashboard. Utilitaire dev uniquement.</p>
+  <button class="btn-seed" id="btnSeed" onclick="runSeed()">Injecter données démo</button>
+  <button class="btn-delete" id="btnDelete" onclick="runDelete()">Supprimer données démo</button>
+  <div id="log"></div>
+
+  <script>
+    const API = window.location.origin;
+    const DEMO_MARKER = 'DEMO_DATA';
+    const logEl = document.getElementById('log');
+    let createdIds = { biens: [], acquereurs: [], dossiers: [], actions: [] };
+
+    function log(msg, cls) {
+      const span = document.createElement('span');
+      span.className = cls || '';
+      span.textContent = msg + '\n';
+      logEl.appendChild(span);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function headers() {
+      const h = { 'Content-Type': 'application/json' };
+      const token = localStorage.getItem('auth_token');
+      if (token) h['Authorization'] = 'Bearer ' + token;
+      return h;
+    }
+
+    const BIENS = [
+      { adresse: '23 Rue de la Faisanderie, 75016 Paris', prix: 1380000, surface: 110, nb_pieces: 4, description: DEMO_MARKER + ' — Bel appartement haussmannien avec vue sur jardin' },
+      { adresse: '146 Bd Vincent Auriol, 75013 Paris', prix: 890000, surface: 75, nb_pieces: 3, description: DEMO_MARKER + ' — T3 lumineux proche métro' },
+      { adresse: '12 Rue Lord Byron, 75008 Paris', prix: 2100000, surface: 140, nb_pieces: 5, description: DEMO_MARKER + ' — Appartement de standing Triangle d\'Or' },
+      { adresse: '25 Av. de la République, 75011 Paris', prix: 680000, surface: 90, nb_pieces: 4, description: DEMO_MARKER + ' — Grand T4 rénové proche Oberkampf' },
+      { adresse: '8 Rue du Commerce, 75015 Paris', prix: 320000, surface: 25, nb_pieces: 1, description: DEMO_MARKER + ' — Studio investisseur quartier Commerce' },
+    ];
+
+    const ACQUEREURS = [
+      { nom: 'Sophie Marchand', type_acheteur: 'résidence principale', prix_max: 1500000, intention_score: 9, statut_suivi: 'chaud', profil: 'Cadre supérieure, 38 ans, couple sans enfant' },
+      { nom: 'Thomas Dupont', type_acheteur: 'investisseur', prix_max: 4500000, intention_score: 9, statut_suivi: 'chaud', profil: 'Investisseur cash, patrimoine immobilier existant' },
+      { nom: 'Claire Fontaine', type_acheteur: 'résidence principale', prix_max: 2200000, intention_score: 6, statut_suivi: 'tiede', profil: 'Architecte, couple avec 1 enfant' },
+      { nom: 'Famille Moreau', type_acheteur: 'résidence principale', prix_max: 700000, intention_score: 6, statut_suivi: 'tiede', profil: 'Famille recomposée 5 personnes' },
+      { nom: 'Mme Lefranc', type_acheteur: 'investisseur', prix_max: 350000, intention_score: 6, statut_suivi: 'tiede', profil: 'Investisseuse locative, cherche studio/T2' },
+      { nom: 'Antoine Ferrara', type_acheteur: 'résidence principale', prix_max: 900000, intention_score: 6, statut_suivi: 'tiede', profil: 'Primo-accédant, développeur, 29 ans' },
+      { nom: 'Famille Benali', type_acheteur: 'résidence principale', prix_max: 950000, intention_score: 3, statut_suivi: 'froid', profil: 'Famille avec 2 enfants, mutation professionnelle' },
+      { nom: 'M. Lefebvre', type_acheteur: 'résidence principale', prix_max: 600000, intention_score: 3, statut_suivi: 'froid', profil: 'Retraité, vend sa maison en banlieue' },
+    ];
+
+    const DOSSIERS = [
+      { acqIdx: 0, bienIdx: 0 },
+      { acqIdx: 0, bienIdx: 2 },
+      { acqIdx: 1, bienIdx: 2 },
+      { acqIdx: 2, bienIdx: 0 },
+      { acqIdx: 3, bienIdx: 3 },
+      { acqIdx: 4, bienIdx: 4 },
+      { acqIdx: 5, bienIdx: 1 },
+      { acqIdx: 6, bienIdx: 3 },
+      { acqIdx: 6, bienIdx: 1 },
+      { acqIdx: 7, bienIdx: 3 },
+    ];
+
+    async function runSeed() {
+      document.getElementById('btnSeed').disabled = true;
+      document.getElementById('btnDelete').disabled = true;
+      logEl.textContent = '';
+      createdIds = { biens: [], acquereurs: [], dossiers: [], actions: [] };
+
+      log('=== Injection données démo ===', 'info');
+
+      // 1. Biens
+      const bienIds = [];
+      for (let i = 0; i < BIENS.length; i++) {
+        const b = BIENS[i];
+        try {
+          const res = await fetch(API + '/api/mvp2/bien', { method: 'POST', headers: headers(), body: JSON.stringify(b) });
+          const data = await res.json();
+          if (res.ok && data.id) {
+            bienIds.push(data.id);
+            createdIds.biens.push(data.id);
+            log('Bien ' + (i + 1) + '/' + BIENS.length + ' créé : ' + b.adresse, 'ok');
+          } else if (res.status === 409 || (data.error && data.error.includes('23505'))) {
+            const searchRes = await fetch(API + '/api/mvp2/biens', { headers: headers() });
+            const biens = await searchRes.json();
+            const existing = (biens.data || biens || []).find(function(x) { return x.adresse === b.adresse; });
+            bienIds.push(existing ? existing.id : null);
+            log('Bien ' + (i + 1) + '/' + BIENS.length + ' existe déjà : ' + b.adresse, 'info');
+          } else {
+            bienIds.push(null);
+            log('Bien ' + (i + 1) + '/' + BIENS.length + ' erreur : ' + (data.error || res.status), 'err');
+          }
+        } catch (e) {
+          bienIds.push(null);
+          log('Bien ' + (i + 1) + '/' + BIENS.length + ' erreur réseau : ' + e.message, 'err');
+        }
+      }
+
+      // 2. Acquéreurs
+      const acqIds = [];
+      for (let i = 0; i < ACQUEREURS.length; i++) {
+        const a = ACQUEREURS[i];
+        try {
+          const searchRes = await fetch(API + '/api/mvp2/acquereurs/search?q=' + encodeURIComponent(a.nom), { headers: headers() });
+          const searchData = await searchRes.json();
+          const existing = (searchData || []).find(function(x) { return x.nom === a.nom; });
+          if (existing) {
+            acqIds.push(existing.id);
+            log('Acquéreur ' + (i + 1) + '/' + ACQUEREURS.length + ' existe déjà : ' + a.nom, 'info');
+            continue;
+          }
+          const insertRes = await fetch(API + '/api/mvp2/seed-acquereur', {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({
+              nom: a.nom, type_acheteur: a.type_acheteur, prix_max: a.prix_max,
+              intention_score: a.intention_score, statut_suivi: a.statut_suivi,
+              nombre_visites: 1, action_suggeree: DEMO_MARKER,
+            })
+          });
+          if (insertRes.ok) {
+            const data = await insertRes.json();
+            acqIds.push(data.id);
+            createdIds.acquereurs.push(data.id);
+            log('Acquéreur ' + (i + 1) + '/' + ACQUEREURS.length + ' créé : ' + a.nom, 'ok');
+          } else {
+            acqIds.push(null);
+            const errData = await insertRes.json().catch(function() { return {}; });
+            log('Acquéreur ' + (i + 1) + '/' + ACQUEREURS.length + ' erreur : ' + (errData.error || insertRes.status), 'err');
+          }
+        } catch (e) {
+          acqIds.push(null);
+          log('Acquéreur ' + (i + 1) + '/' + ACQUEREURS.length + ' erreur : ' + e.message, 'err');
+        }
+      }
+
+      // 3. Dossiers AB (via timeline-event qui crée le dossier AB si absent)
+      for (let i = 0; i < DOSSIERS.length; i++) {
+        const d = DOSSIERS[i];
+        const acqId = acqIds[d.acqIdx];
+        const bienId = bienIds[d.bienIdx];
+        if (!acqId || !bienId) {
+          log('Dossier ' + (i + 1) + '/' + DOSSIERS.length + ' skippé (acq ou bien manquant)', 'info');
+          continue;
+        }
+        try {
+          const acq = ACQUEREURS[d.acqIdx];
+          const res = await fetch(API + '/api/mvp2/dossier/' + acqId + '/' + bienId + '/timeline-event', {
+            method: 'POST', headers: headers(),
+            body: JSON.stringify({ type: 'visite', type_event: 'visite', note: DEMO_MARKER + ' — Visite initiale — ' + acq.profil })
+          });
+          if (res.ok) {
+            log('Dossier ' + (i + 1) + '/' + DOSSIERS.length + ' : ' + acq.nom + ' × ' + BIENS[d.bienIdx].adresse.split(',')[0], 'ok');
+          } else {
+            log('Dossier ' + (i + 1) + '/' + DOSSIERS.length + ' erreur : ' + ((await res.json().catch(function() { return {}; })).error || res.status), 'err');
+          }
+        } catch (e) {
+          log('Dossier ' + (i + 1) + '/' + DOSSIERS.length + ' erreur : ' + e.message, 'err');
+        }
+      }
+
+      // 4. Actions de relance
+      const actionNotes = ['Relance post-visite', 'CR vendeur de suivi'];
+      let actionCount = 0;
+      for (let i = 0; i < ACQUEREURS.length; i++) {
+        const acqId = acqIds[i];
+        if (!acqId) continue;
+        const nbActions = ACQUEREURS[i].intention_score >= 6 ? 2 : 1;
+        for (let j = 0; j < nbActions; j++) {
+          try {
+            const datePrevue = new Date();
+            datePrevue.setDate(datePrevue.getDate() + (j === 0 ? 2 : 7));
+            const typeAction = j === 0 ? 'relance' : 'cr_vendeur';
+            const res = await fetch(API + '/api/mvp2/action', {
+              method: 'POST', headers: headers(),
+              body: JSON.stringify({
+                acquereur_id: acqId,
+                type_action: typeAction,
+                date_prevue: datePrevue.toISOString(),
+                note: DEMO_MARKER + ' — ' + (actionNotes[j] || 'Relance standard'),
+              })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.id) createdIds.actions.push(data.id);
+              actionCount++;
+            }
+          } catch (_) {}
+        }
+      }
+      log(actionCount + ' actions de relance créées', actionCount > 0 ? 'ok' : 'info');
+
+      log('\n=== Seed terminé ===', 'info');
+      log('Biens: ' + createdIds.biens.length + ', Acquéreurs: ' + createdIds.acquereurs.length + ', Actions: ' + createdIds.actions.length, 'ok');
+      log('\n→ Dashboard : /dashboard-frontend.html', 'info');
+
+      try { localStorage.setItem('seed_demo_ids', JSON.stringify(createdIds)); } catch (_) {}
+      document.getElementById('btnSeed').disabled = false;
+      document.getElementById('btnDelete').disabled = false;
+    }
+
+    async function runDelete() {
+      document.getElementById('btnSeed').disabled = true;
+      document.getElementById('btnDelete').disabled = true;
+      logEl.textContent = '';
+
+      try { createdIds = JSON.parse(localStorage.getItem('seed_demo_ids') || '{}'); } catch (_) { createdIds = {}; }
+
+      log('=== Suppression données démo ===', 'info');
+      log('Marqueur recherché : ' + DEMO_MARKER, 'info');
+
+      // 1. Actions (DELETE par ID stocké + recherche par note DEMO_DATA)
+      const actionIds = createdIds.actions || [];
+      let delActions = 0;
+      for (const id of actionIds) {
+        try {
+          const res = await fetch(API + '/api/mvp2/action/' + id, { method: 'DELETE', headers: headers() });
+          if (res.ok) delActions++;
+        } catch (_) {}
+      }
+      log(delActions + ' actions supprimées (par ID)', delActions ? 'ok' : 'info');
+
+      // 2. Acquéreurs créés par le seed (par ID stocké)
+      const acqIds = createdIds.acquereurs || [];
+      if (acqIds.length > 0) {
+        log(acqIds.length + ' acquéreurs créés par le seed — IDs stockés pour référence', 'info');
+        log('Suppression acquéreurs/biens : exécuter dans Supabase SQL Editor :', 'info');
+        log("  DELETE FROM actions_suivi WHERE note LIKE 'DEMO_DATA%';", 'info');
+        log("  DELETE FROM timeline_events WHERE note LIKE 'DEMO_DATA%';", 'info');
+        log("  DELETE FROM dossiers_ab WHERE acquereur_id IN (SELECT id FROM acquereurs WHERE action_suggeree = 'DEMO_DATA');", 'info');
+        log("  DELETE FROM acquereurs WHERE action_suggeree = 'DEMO_DATA';", 'info');
+        log("  DELETE FROM biens WHERE description LIKE 'DEMO_DATA%';", 'info');
+      }
+
+      localStorage.removeItem('seed_demo_ids');
+      log('\n=== Nettoyage terminé ===', 'info');
+
+      document.getElementById('btnSeed').disabled = false;
+      document.getElementById('btnDelete').disabled = false;
+    }
+  </script>
+</body>
+</html>

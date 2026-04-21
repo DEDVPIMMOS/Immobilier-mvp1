@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Biens — ImmOS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Cormorant+Garamond:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <style>
+    :root {
+      --toit-bg: #0B0D10;
+      --toit-text: #E8E5DE;
+      --toit-text-muted: rgba(232,229,222,0.6);
+      --toit-border: rgba(232,229,222,0.12);
+      --toit-accent: #C9B88C;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-weight: 300;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0B0D10 0%, #13161B 50%, #0B0D10 100%);
+      color: var(--toit-text);
+    }
+
+    .header-logo { text-align: center; padding: 24px 0 16px; border-bottom: 1px solid var(--toit-border); margin-bottom: 24px; }
+    .header-logo .subtitle { font-size: 11px; letter-spacing: 0.15em; color: var(--toit-text-muted); margin-top: 6px; text-transform: uppercase; }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 0 24px 32px; }
+
+    .header { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .header h1 { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; font-weight: 400; margin: 0; color: var(--toit-text); }
+
+    .nav-links { display: flex; gap: 12px; font-size: 14px; }
+    .nav-links a { color: var(--toit-accent); text-decoration: none; }
+    .nav-links a:hover { text-decoration: underline; }
+
+    /* Filter bar */
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      padding: 6px 16px;
+      border-radius: 20px;
+      border: 1px solid var(--toit-border);
+      background: rgba(232,229,222,0.04);
+      color: var(--toit-text-muted);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .filter-btn:hover { border-color: var(--toit-accent); color: var(--toit-text); }
+    .filter-btn.active {
+      background: rgba(201,184,140,0.15);
+      border-color: var(--toit-accent);
+      color: var(--toit-accent);
+      font-weight: 500;
+    }
+
+    .card {
+      background: rgba(232,229,222,0.04);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .list-item {
+      display: block;
+      padding: 16px 0;
+      border-bottom: 1px solid rgba(232,229,222,0.08);
+      text-decoration: none;
+      color: inherit;
+      transition: background 0.2s;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .list-item:hover { background: rgba(232,229,222,0.04); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+    .list-item .adresse { font-weight: 500; font-size: 16px; margin-bottom: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .list-item .meta { font-size: 13px; color: var(--toit-text-muted); }
+    .list-item .top-acq { font-size: 13px; color: var(--toit-accent); margin-top: 4px; }
+    .list-item .top-acq a { color: var(--toit-accent); text-decoration: underline; text-underline-offset: 2px; }
+    .list-item .top-acq a:hover { opacity: 0.8; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    /* actif / disponible */
+    .badge.actif     { background: rgba(91,168,122,0.15);  color: #5BA87A; }
+    /* sous_compromis / compromis */
+    .badge.compromis { background: rgba(212,168,67,0.15);  color: #D4A843; }
+    /* vendu */
+    .badge.vendu     { background: rgba(100,116,139,0.15); color: #94a3b8; }
+    /* froid */
+    .badge.froid    { background: rgba(148,163,184,0.15); color: #94a3b8; }
+    /* autre */
+    .badge.autre     { background: rgba(59,130,246,0.15);  color: #93c5fd; }
+
+    .empty {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--toit-text-muted);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+    .empty a { color: var(--toit-accent); }
+    .loading { text-align: center; padding: 48px 24px; color: var(--toit-text-muted); }
+
+    /* ── Bouton + Nouveau bien ── */
+    .btn-nouveau {
+      padding: 8px 20px;
+      border-radius: 20px;
+      border: 1px solid var(--toit-accent);
+      background: rgba(201,184,140,0.15);
+      color: var(--toit-accent);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .btn-nouveau:hover {
+      background: rgba(201,184,140,0.3);
+    }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.65);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: #0B0D10;
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+      padding: 32px 28px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-box h2 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 22px;
+      font-weight: 400;
+      margin: 0 0 24px;
+      color: var(--toit-text);
+    }
+    .modal-box label {
+      display: block;
+      font-size: 13px;
+      color: var(--toit-text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+    .modal-box input,
+    .modal-box textarea {
+      display: block;
+      width: 100%;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--toit-border);
+      background: rgba(232,229,222,0.06);
+      color: var(--toit-text);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .modal-box input:focus,
+    .modal-box textarea:focus {
+      border-color: var(--toit-accent);
+    }
+    .modal-box textarea { resize: vertical; min-height: 70px; }
+    .modal-box .required-star { color: #C75050; }
+    .modal-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+    .modal-actions button {
+      padding: 10px 24px;
+      border-radius: 16px;
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+    }
+    .btn-cancel {
+      background: rgba(232,229,222,0.08);
+      color: var(--toit-text-muted);
+      border: 1px solid var(--toit-border) !important;
+    }
+    .btn-cancel:hover { background: rgba(232,229,222,0.15); }
+    .btn-submit {
+      background: var(--toit-accent);
+      color: #0B0D10;
+    }
+    .btn-submit:hover { opacity: 0.85; }
+    .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+    .modal-error {
+      color: #C75050;
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="header-logo">
+    <div class="logo" style="text-align:center;">
+      <h1 style="font-size:3rem;font-weight:300;letter-spacing:0.1em;margin:0;color:var(--toit-text);">ImmOS</h1>
+      <p style="font-size:0.8rem;letter-spacing:0.3em;margin-top:-10px;color:var(--toit-text-muted);">IMMOBILIER</p>
+    </div>
+    <p class="subtitle">PORTEFEUILLE BIENS</p>
+  </header>
+
+  <div class="container">
+    <div class="header">
+      <h1>Biens</h1>
+      <div class="nav-links">
+        <a href="/mvp2#/acquereurs">Acquéreurs</a>
+        <a href="/actions.html">Actions</a>
+        <a href="/upload.html">Nouvelle visite</a>
+        <a href="/biens.html">Rafraîchir</a>
+      </div>
+    </div>
+
+    <div style="margin-bottom: 16px;">
+      <button class="btn-nouveau" id="btnNouveauBien">+ Nouveau bien</button>
+    </div>
+
+    <div class="filter-bar" id="filterBar" style="display:none;">
+      <button class="filter-btn active" data-filter="tous">Tous</button>
+      <button class="filter-btn" data-filter="actifs">Actifs</button>
+      <button class="filter-btn" data-filter="vendus">Vendus</button>
+    </div>
+
+    <div class="card" id="listCard">
+      <div id="listContent" class="loading">Chargement…</div>
+    </div>
+  </div>
+
+  <!-- Modal Nouveau Bien -->
+  <div class="modal-overlay" id="modalNouveauBien">
+    <div class="modal-box">
+      <h2>Nouveau bien</h2>
+      <div class="modal-error" id="modalError"></div>
+      <form id="formNouveauBien" autocomplete="off">
+        <label>Adresse <span class="required-star">*</span></label>
+        <input type="text" id="inputAdresse" placeholder="12 rue de la Paix, Paris" required>
+        <label>Prix (€)</label>
+        <input type="number" id="inputPrix" placeholder="450000" min="0" step="1000">
+        <label>Surface (m²)</label>
+        <input type="number" id="inputSurface" placeholder="65" min="0" step="0.1">
+        <label>Nb pièces</label>
+        <input type="number" id="inputPieces" placeholder="3" min="0" step="1">
+        <label>Description</label>
+        <textarea id="inputDescription" placeholder="Appartement lumineux, 3e étage…"></textarea>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="btnCancelModal">Annuler</button>
+          <button type="submit" class="btn-submit" id="btnSubmitBien">Créer le bien</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var listContent = document.getElementById('listContent');
+      var filterBar   = document.getElementById('filterBar');
+      var token = localStorage.getItem('auth_token');
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+
+      var allBiens = [];
+      var currentFilter = 'tous';
+
+      /* ── helpers ────────────────────────────────────────────── */
+      function esc(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function formatPrix(prix) {
+        var n = Number(prix);
+        if (!prix || isNaN(n)) return null;
+        return n.toLocaleString('fr-FR') + '\u00a0€';
+      }
+
+      function badgeClass(statut) {
+        var s = (statut || '').toLowerCase().replace(/[_\s-]/g, '');
+        if (s === 'actif' || s === 'disponible')             return 'actif';
+        if (s === 'souscompromis' || s === 'compromis')      return 'compromis';
+        if (s === 'vendu')                                    return 'vendu';
+        if (s === 'froid')                                    return 'froid';
+        return 'froid';  // Default to "froid" instead of "autre"
+      }
+
+      function isBienActif(statut) {
+        var s = (statut || '').toLowerCase().replace(/[_\s-]/g, '');
+        return s === 'actif' || s === 'disponible' || s === '';
+      }
+
+      function isBienVendu(statut) {
+        return (statut || '').toLowerCase() === 'vendu';
+      }
+
+      /* ── render ─────────────────────────────────────────────── */
+      function render(biens) {
+        if (biens.length === 0 && allBiens.length === 0) {
+          listContent.innerHTML =
+            '<div class="empty">' +
+            'Aucun bien en portefeuille — commencez par enregistrer une visite.<br><br>' +
+            '<a href="/upload.html">Enregistrer une visite</a>' +
+            '</div>';
+          listContent.className = '';
+          return;
+        }
+
+        if (biens.length === 0) {
+          listContent.innerHTML = '<div class="empty">Aucun bien dans ce filtre.</div>';
+          listContent.className = '';
+          return;
+        }
+
+        var html = '';
+        biens.forEach(function (bien) {
+          var adresse   = bien.adresse || bien.titre || bien.libelle || 'Bien sans adresse';
+          var statut    = bien.statut || '';
+          var bClass    = badgeClass(statut);
+        var bLabel    = statut ? statut : 'Froid';
+          var nbVisites = bien.nb_visites_30j || 0;
+          var prix      = formatPrix(bien.prix);
+
+          /* top acquéreur : string ou objet */
+          var topAcq  = bien.top_acquereur;
+          var topName = null;
+          if (topAcq && typeof topAcq === 'object') {
+            topName = topAcq.nom || topAcq.name || null;
+          } else if (typeof topAcq === 'string' && topAcq.trim()) {
+            topName = topAcq.trim();
+          }
+
+          var scoreLabel = '';
+          if (bien.top_acquereur_score != null) {
+            var s = bien.top_acquereur_score;
+            scoreLabel = s >= 8 ? ' · chaud' : s >= 5 ? ' · tiède' : ' · froid';
+          }
+
+          html += '<div class="list-item">';
+          html += '<div class="adresse">' + esc(adresse) + '<span class="badge ' + bClass + '">' + esc(bLabel) + '</span></div>';
+
+          var metaParts = [nbVisites + ' visite' + (nbVisites !== 1 ? 's' : '') + ' (30j)'];
+          if (prix) metaParts.push(prix);
+          html += '<div class="meta">' + metaParts.join(' · ') + '</div>';
+
+          if (topName) {
+            var topId = bien.top_acquereur_id;
+            var topDisplay = topId
+              ? '<a href="/dossier-ab.html?id=' + esc(topId) + '">' + esc(topName) + '</a>'
+              : esc(topName);
+            html += '<div class="top-acq">Meilleur match\u00a0: ' + topDisplay + scoreLabel + '</div>';
+          }
+
+          html += '<a href="/bien.html?id=' + esc(bien.id) + '" style="font-size:12px;color:var(--toit-accent);text-decoration:none;margin-top:6px;display:inline-block;">Voir fiche \u2192</a>';
+          html += '</div>';
+        });
+
+        listContent.innerHTML = html;
+        listContent.className = '';
+      }
+
+      /* ── filter ─────────────────────────────────────────────── */
+      function applyFilter(filter) {
+        currentFilter = filter;
+        var filtered;
+        if (filter === 'actifs') {
+          filtered = allBiens.filter(function (b) { return isBienActif(b.statut); });
+        } else if (filter === 'vendus') {
+          filtered = allBiens.filter(function (b) { return isBienVendu(b.statut); });
+        } else {
+          filtered = allBiens;
+        }
+        render(filtered);
+      }
+
+      filterBar.querySelectorAll('.filter-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          filterBar.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          applyFilter(btn.dataset.filter);
+        });
+      });
+
+      /* ── fetch (chargement liste) ────────────────────────────── */
+      function loadBiens() {
+        listContent.innerHTML = '<div class="loading">Chargement…</div>';
+        fetch(window.location.origin + '/api/mvp2/biens', { headers: headers })
+          .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login.html'; return null; }
+            return r.json();
+          })
+          .then(function (data) {
+            if (!data) return;
+            if (!Array.isArray(data)) data = [];
+            allBiens = data;
+            if (allBiens.length > 0) filterBar.style.display = '';
+            applyFilter(currentFilter);
+          })
+          .catch(function (err) {
+            console.error('[biens] fetch error:', err);
+            listContent.innerHTML = '<div class="empty">Erreur de chargement. Actualisez la page.</div>';
+            listContent.className = '';
+          });
+      }
+
+      loadBiens();
+
+      /* ── Modal Nouveau bien ────────────────────────────────── */
+      var modalOverlay  = document.getElementById('modalNouveauBien');
+      var modalError    = document.getElementById('modalError');
+      var formNouveau   = document.getElementById('formNouveauBien');
+      var btnOpen       = document.getElementById('btnNouveauBien');
+      var btnCancel     = document.getElementById('btnCancelModal');
+      var btnSubmit     = document.getElementById('btnSubmitBien');
+
+      function openModal() {
+        formNouveau.reset();
+        modalError.style.display = 'none';
+        modalError.textContent = '';
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = 'Créer le bien';
+        modalOverlay.classList.add('open');
+      }
+
+      function closeModal() {
+        modalOverlay.classList.remove('open');
+      }
+
+      btnOpen.addEventListener('click', openModal);
+      btnCancel.addEventListener('click', closeModal);
+      modalOverlay.addEventListener('click', function (e) {
+        if (e.target === modalOverlay) closeModal();
+      });
+
+      formNouveau.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var adresse = document.getElementById('inputAdresse').value.trim();
+        if (!adresse) {
+          modalError.textContent = 'L\'adresse est obligatoire.';
+          modalError.style.display = 'block';
+          return;
+        }
+        modalError.style.display = 'none';
+        btnSubmit.disabled = true;
+        btnSubmit.textContent = 'Création…';
+
+        var body = { adresse: adresse };
+        var prixVal = document.getElementById('inputPrix').value;
+        if (prixVal !== '') body.prix = Number(prixVal);
+        var surfVal = document.getElementById('inputSurface').value;
+        if (surfVal !== '') body.surface = Number(surfVal);
+        var piecesVal = document.getElementById('inputPieces').value;
+        if (piecesVal !== '') body.nb_pieces = Number(piecesVal);
+        var descVal = document.getElementById('inputDescription').value.trim();
+        if (descVal) body.description = descVal;
+
+        fetch(window.location.origin + '/api/mvp2/bien', {
+          method: 'POST',
+          headers: headers,
+          body: JSON.stringify(body)
+        })
+        .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+        .then(function (result) {
+          if (result.status >= 400 || result.data.error) {
+            modalError.textContent = result.data.error || 'Erreur inconnue.';
+            modalError.style.display = 'block';
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = 'Créer le bien';
+            return;
+          }
+          closeModal();
+          loadBiens();
+        })
+        .catch(function (err) {
+          console.error('[biens] fetch error:', err);
+          modalError.textContent = 'Erreur réseau\u00a0: ' + (err.message || 'inconnue');
+          modalError.style.display = 'block';
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Créer le bien';
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Railway configuration — ImmOS
+# Le service principal (web) reste géré par l'auto-détection Node.js de Railway.
+# Ce fichier ajoute uniquement le worker cron E2E nocturne.
+
+[[services]]
+name = "e2e-nightly"
+startCommand = "node scripts/immos-agent-e2e.js"
+# 01h00 UTC = 02h00 Paris heure d'été / 03h00 heure d'hiver
+# Ajuster à "0 0 * * *" en hiver si besoin
+cronSchedule = "0 1 * * *"

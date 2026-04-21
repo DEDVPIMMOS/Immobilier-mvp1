@@ -1,0 +1,109 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - generic [ref=e5]:
+      - img [ref=e7]
+      - link "POST INSPECTOR" [ref=e17] [cursor=pointer]:
+        - /url: /post-inspector/
+  - iframe [ref=e18]:
+    - generic [ref=f1e2]:
+      - banner [ref=f1e3]:
+        - link "LinkedIn" [ref=f1e4] [cursor=pointer]:
+          - /url: /
+          - generic "LinkedIn" [ref=f1e5]:
+            - img [ref=f1e6]
+      - main [ref=f1e8]:
+        - alert:
+          - generic [ref=f1e10]:
+            - img [ref=f1e13]
+            - generic [ref=f1e15]:
+              - generic [ref=f1e17]:
+                - paragraph [ref=f1e18]:
+                  - text: LinkedIn and 3rd parties use essential and non-essential cookies to provide, secure, analyze and improve our Services, and to show you relevant ads (including professional and job ads) on and off LinkedIn. Learn more in our
+                  - link [ref=f1e19] [cursor=pointer]:
+                    - /url: https://www.linkedin.com/legal/cookie-policy
+                    - text: Cookie Policy
+                  - text: .
+                - paragraph [ref=f1e20]:
+                  - text: Select Accept to consent or Reject to decline non-essential cookies for this use. You can update your choices at any time in your
+                  - link [ref=f1e21] [cursor=pointer]:
+                    - /url: https://www.linkedin.com/mypreferences/g/guest-cookies
+                    - text: settings
+                  - text: .
+              - generic [ref=f1e22]:
+                - button [ref=f1e23] [cursor=pointer]: Accept
+                - button [ref=f1e24] [cursor=pointer]: Reject
+        - generic [ref=f1e26]:
+          - generic [ref=f1e27]:
+            - heading "Sign in" [level=1] [ref=f1e28]
+            - paragraph
+          - generic [ref=f1e29]:
+            - generic [ref=f1e31] [cursor=pointer]:
+              - button "Continue with Google" [ref=f1e33]:
+                - generic [ref=f1e35]:
+                  - img [ref=f1e37]
+                  - generic [ref=f1e44]: Continue with Google
+              - iframe
+            - button "Sign in with Apple" [ref=f1e45] [cursor=pointer]:
+              - img [ref=f1e46]
+              - generic [ref=f1e49]: Sign in with Apple
+            - paragraph [ref=f1e50]:
+              - text: By clicking Continue, you agree to LinkedIn’s
+              - link "User Agreement" [ref=f1e51] [cursor=pointer]:
+                - /url: /legal/user-agreement
+              - text: ","
+              - link "Privacy Policy" [ref=f1e52] [cursor=pointer]:
+                - /url: /legal/privacy-policy
+              - text: ", and"
+              - link "Cookie Policy" [ref=f1e53] [cursor=pointer]:
+                - /url: /legal/cookie-policy
+              - text: .
+            - generic [ref=f1e55]: or
+          - generic [ref=f1e56]:
+            - generic [ref=f1e57]:
+              - textbox "Email or phone" [ref=f1e58]:
+                - /placeholder: " "
+              - generic [ref=f1e59]: Email or phone
+            - generic [ref=f1e60]:
+              - textbox "Password" [ref=f1e61]
+              - generic [ref=f1e62]: Password
+              - button "Show" [ref=f1e63] [cursor=pointer]
+            - link "Forgot password?" [ref=f1e64] [cursor=pointer]:
+              - /url: /checkpoint/rp/request-password-reset?session_redirect=%2Fpost-inspector%2FloginRedirect%2Ehtml
+            - generic [ref=f1e65]:
+              - checkbox "Keep me logged in" [checked]
+              - generic [ref=f1e66]: Keep me logged in
+            - button "Sign in" [ref=f1e68] [cursor=pointer]
+        - generic [ref=f1e69]:
+          - text: New to LinkedIn?
+          - link "Join now" [ref=f1e70] [cursor=pointer]:
+            - /url: /signup/cold-join?session_redirect=%2Fpost-inspector%2FloginRedirect.html
+      - contentinfo [ref=f1e71]:
+        - generic [ref=f1e72]:
+          - paragraph [ref=f1e73]:
+            - img [ref=f1e75]
+            - emphasis [ref=f1e87]:
+              - generic: LinkedIn
+              - text: © 2026
+          - list "Footer Legal Menu" [ref=f1e89]:
+            - listitem [ref=f1e90]:
+              - link "User Agreement" [ref=f1e91] [cursor=pointer]:
+                - /url: /legal/user-agreement?trk=d_checkpoint_lg_consumer_login_ft_user_agreement
+            - listitem [ref=f1e92]:
+              - link "Privacy Policy" [ref=f1e93] [cursor=pointer]:
+                - /url: /legal/privacy-policy?trk=d_checkpoint_lg_consumer_login_ft_privacy_policy
+            - listitem [ref=f1e94]:
+              - link "Community Guidelines" [ref=f1e95] [cursor=pointer]:
+                - /url: /help/linkedin/answer/34593?lang=en&trk=d_checkpoint_lg_consumer_login_ft_community_guidelines
+            - listitem [ref=f1e96]:
+              - link "Cookie Policy" [ref=f1e97] [cursor=pointer]:
+                - /url: /legal/cookie-policy?trk=d_checkpoint_lg_consumer_login_ft_cookie_policy
+            - listitem [ref=f1e98]:
+              - link "Copyright Policy" [ref=f1e99] [cursor=pointer]:
+                - /url: /legal/copyright-policy?trk=d_checkpoint_lg_consumer_login_ft_copyright_policy
+            - listitem [ref=f1e100]:
+              - link "Send Feedback" [ref=f1e101] [cursor=pointer]:
+                - /url: /help/linkedin?trk=d_checkpoint_lg_consumer_login_ft_send_feedback&lang=en
+            - listitem [ref=f1e102]:
+              - button "Language" [ref=f1e104] [cursor=pointer]:
+                - text: Language
+                - img [ref=f1e106]

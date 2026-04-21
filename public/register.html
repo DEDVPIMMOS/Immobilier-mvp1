@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Inscription — ImmOS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/design-system.css">
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: linear-gradient(135deg, #0B0D10 0%, #0B0D10 50%, #0d1520 100%);
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.03;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px;
+      height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(201,184,140,0.07) 0%, transparent 70%);
+      top: -200px;
+      right: -200px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page-wrap {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    /* Logo */
+    .logo {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    .logo-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: #C9B88C;
+      letter-spacing: 4px;
+      line-height: 1;
+    }
+    .logo-sub {
+      font-size: 13px;
+      color: rgba(255,255,255,0.45);
+      letter-spacing: 3px;
+      margin-top: 6px;
+      text-transform: uppercase;
+    }
+
+    /* Carte glassmorphism */
+    .card {
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 2rem;
+    }
+
+    /* Champs */
+    .field { margin-bottom: 18px; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 8px;
+    }
+    .field input {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: #fff;
+      font-size: 15px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field input::placeholder { color: rgba(255,255,255,0.3); }
+    .field input:focus { border-color: rgba(201,184,140,0.6); }
+
+    /* Barre de force mot de passe */
+    .pwd-bar {
+      display: flex;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .pwd-seg {
+      flex: 1;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      transition: background 0.3s;
+    }
+
+    /* Erreur inline champ */
+    .field-error {
+      display: none;
+      font-size: 12px;
+      color: #fca5a5;
+      margin-top: 6px;
+    }
+    .field-error.visible { display: block; }
+
+    /* Erreur globale */
+    .error-msg {
+      display: none;
+      background: rgba(199,80,80,0.1);
+      border: 1px solid rgba(199,80,80,0.2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #fca5a5;
+      margin-bottom: 20px;
+    }
+    .error-msg.visible { display: block; }
+
+    /* Bouton principal */
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, #C9B88C, #c9a227);
+      border: none;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      color: #0B0D10;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: filter 0.2s, opacity 0.2s;
+      margin-top: 8px;
+    }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+    /* Lien bas */
+    .footer-link {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.45);
+    }
+    .footer-link a {
+      color: rgba(201,184,140,0.85);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
+    .footer-link a:hover { color: #C9B88C; }
+  
+    /* Page transition */
+    body { opacity: 0; transition: opacity 0.25s ease; }
+    body.loaded { opacity: 1; }
+    </style>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <link rel="apple-touch-icon" href="/img/logo-toit.png">
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+</head>
+<body>
+  <div class="page-wrap">
+    <div class="logo">
+      <div class="logo-title">ImmOS</div>
+      <div class="logo-sub">Votre assistant immobilier</div>
+    </div>
+
+    <div class="card">
+      <div id="errorMsg" class="error-msg"></div>
+      <form id="registerForm">
+        <div class="field">
+          <label for="email">Email *</label>
+          <input type="email" id="email" required placeholder="agent@agence.fr" autocomplete="email">
+          <div id="emailError" class="field-error"></div>
+        </div>
+        <div class="field">
+          <label for="password">Mot de passe * <span style="text-transform:none;letter-spacing:0;font-size:10px;opacity:0.7;">(min. 8 caractères)</span></label>
+          <input type="password" id="password" required placeholder="••••••••" autocomplete="new-password" oninput="updatePwdStrength(this.value)">
+          <div class="pwd-bar">
+            <div class="pwd-seg" id="pwdSeg1"></div>
+            <div class="pwd-seg" id="pwdSeg2"></div>
+            <div class="pwd-seg" id="pwdSeg3"></div>
+          </div>
+          <p id="pwdLabel" style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:4px;min-height:14px"></p>
+        </div>
+        <div class="field">
+          <label for="passwordConfirm">Confirmer le mot de passe *</label>
+          <input type="password" id="passwordConfirm" required minlength="6" placeholder="••••••••" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="nom">Nom</label>
+          <input type="text" id="nom" placeholder="Jean Dupont" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="agence_nom">Agence</label>
+          <input type="text" id="agence_nom" placeholder="Mon Agence Immobilière" autocomplete="organization">
+        </div>
+        <button type="submit" class="btn-primary">Créer mon compte →</button>
+      </form>
+      <p class="footer-link" style="margin-top:24px;font-size:14px;color:rgba(255,255,255,0.6);">
+        Déjà un compte ? <a href="/login.html" style="color:#C9B88C;font-weight:600;font-size:14px;">Se connecter →</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+
+    // Pré-remplir l'email depuis l'URL (?email=xxx) ou localStorage
+    (function() {
+      const emailInput = document.getElementById('email') || document.querySelector('input[type="email"]');
+      if (!emailInput) return;
+      const urlEmail = new URLSearchParams(location.search).get('email');
+      if (urlEmail) {
+        emailInput.value = urlEmail;
+      } else {
+        const lastEmail = localStorage.getItem('last_email');
+        if (lastEmail) emailInput.value = lastEmail;
+      }
+    })();
+
+    function showError(id, msg) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'error-msg visible';
+    }
+    function hideError(id) {
+      document.getElementById(id).className = 'error-msg';
+    }
+    function showFieldError(id, msg) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'field-error visible';
+    }
+    function hideFieldError(id) {
+      document.getElementById(id).className = 'field-error';
+    }
+
+    function pwdStrength(pwd) {
+      if (pwd.length < 6) return 0; // Trop court
+      if (pwd.length < 8 || (!/[A-Z]/.test(pwd) && !/[0-9]/.test(pwd))) return 1; // Moyen
+      if (pwd.length >= 8 && (/[A-Z]/.test(pwd) || /[!@#$%^&*()_\-+=\[\]{};:'",.<>?/\\|`~]/.test(pwd)) && /[0-9]/.test(pwd)) return 2; // Fort
+      return 1;
+    }
+    function updatePwdStrength(val) {
+      var lvl = val.length === 0 ? -1 : pwdStrength(val);
+      var colors = ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.12)'];
+      if (lvl === 0) { colors[0] = '#C75050'; }
+      else if (lvl === 1) { colors[0] = '#D4A843'; colors[1] = '#D4A843'; }
+      else if (lvl === 2) { colors[0] = '#5BA87A'; colors[1] = '#5BA87A'; colors[2] = '#5BA87A'; }
+      document.getElementById('pwdSeg1').style.background = colors[0];
+      document.getElementById('pwdSeg2').style.background = colors[1];
+      document.getElementById('pwdSeg3').style.background = colors[2];
+      const lbl = document.getElementById('pwdLabel');
+      if (lbl) {
+        if (lvl === -1) { lbl.textContent = ''; }
+        else if (lvl === 0) { lbl.textContent = 'Faible'; lbl.style.color = '#C75050'; }
+        else if (lvl === 1) { lbl.textContent = 'Moyen'; lbl.style.color = '#D4A843'; }
+        else { lbl.textContent = 'Fort'; lbl.style.color = '#5BA87A'; }
+      }
+    }
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      const emailVal = document.getElementById('email').value.trim();
+      hideError('errorMsg');
+      hideFieldError('emailError');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        showFieldError('emailError', 'Adresse email invalide.');
+        return;
+      }
+      const pwd = document.getElementById('password').value;
+      if (pwdStrength(pwd) < 1) {
+        showError('errorMsg', 'Mot de passe trop court (min. 6 caractères).');
+        return;
+      }
+      const pwdConfirm = document.getElementById('passwordConfirm').value;
+      if (pwd !== pwdConfirm) {
+        showError('errorMsg', 'Les mots de passe ne correspondent pas.');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Inscription…';
+      let success = false;
+      try {
+        const res = await fetch(API + '/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: emailVal,
+            password: pwd,
+            nom: document.getElementById('nom').value.trim() || undefined,
+            agence_nom: document.getElementById('agence_nom').value.trim() || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError('errorMsg', data.error || 'Erreur lors de l\'inscription');
+          return;
+        }
+        success = true;
+        localStorage.setItem('last_email', emailVal);
+        if (data.token) {
+          localStorage.setItem('auth_token', data.token);
+          window.location.href = '/dashboard-frontend.html';
+        } else if (data.success) {
+          window.location.href = '/login.html?registered=1';
+        } else {
+          success = false;
+          showError('errorMsg', 'Réponse invalide');
+        }
+      } catch (e) {
+        showError('errorMsg', 'Erreur réseau. Vérifiez que le serveur tourne.');
+      } finally {
+        if (!success) { btn.disabled = false; btn.textContent = 'Créer mon compte →'; }
+      }
+    });
+  
+    // Page fade-in
+    document.addEventListener('DOMContentLoaded', function() {
+      requestAnimationFrame(function() { document.body.classList.add('loaded'); });
+    });
+  </script>
+</body>
+</html>

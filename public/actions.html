@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Actions — ImmOS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/design-system.css">
+<style>
+    :root {
+      --toit-bg: #0B0D10;
+      --toit-text: #fff;
+      --toit-text-muted: rgba(232,229,222,0.6);
+      --toit-border: rgba(232,229,222,0.12);
+      --toit-accent: #C9B88C;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      font-weight: 300;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0B0D10 0%, #0B0D10 50%, #0B0D10 100%);
+      color: var(--toit-text);
+    }
+
+    .header-logo { text-align: center; padding: 24px 0 16px; border-bottom: 1px solid var(--toit-border); margin-bottom: 24px; }
+    .header-logo .subtitle { font-size: 11px; letter-spacing: 0.15em; color: var(--toit-text-muted); margin-top: 6px; text-transform: uppercase; }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 0 24px 32px; }
+
+    .header { margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .header h1 { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; font-weight: 400; margin: 0; color: var(--toit-text); }
+
+    .nav-links { display: flex; gap: 12px; font-size: 14px; }
+    .nav-links a { color: var(--toit-accent); text-decoration: none; }
+    .nav-links a:hover { text-decoration: underline; }
+
+    .card {
+      background: rgba(232,229,222,0.04);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .action-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 14px;
+      margin-bottom: 4px;
+      border: 1px solid transparent;
+      transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+      cursor: default;
+    }
+    .action-item:hover {
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      transform: translateY(-1px);
+      border-color: rgba(232,229,222,0.1);
+      background: rgba(232,229,222,0.03);
+    }
+    .action-item + .action-item { border-top: 1px solid rgba(232,229,222,0.08); }
+    .action-item:hover + .action-item { border-top-color: transparent; }
+    .action-item .info { flex: 1; }
+    .action-item .nom { font-weight: 500; font-size: 15px; margin-bottom: 6px; }
+    .action-item .meta { font-size: 13px; color: var(--toit-text-muted); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .action-item .bien { font-size: 13px; color: var(--toit-accent); margin-top: 4px; }
+    .action-item .date-retard { color: #D87070; }
+    /* Badges type */
+    .type-badge {
+      display: inline-block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .badge-appel { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.3); color: #93c5fd; }
+    .badge-email { background: rgba(91,168,122,0.15); border: 1px solid rgba(91,168,122,0.3); color: #6ee7b7; }
+    .badge-contre-visite { background: rgba(201,184,140,0.15); border: 1px solid rgba(201,184,140,0.3); color: #C9B88C; }
+    .badge-autre { background: rgba(232,229,222,0.08); border: 1px solid rgba(232,229,222,0.2); color: rgba(232,229,222,0.55); }
+
+    .btn {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      text-decoration: none;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-fait {
+      background: var(--toit-accent);
+      color: var(--toit-bg);
+    }
+    .btn-fait:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: rgba(232,229,222,0.15); color: var(--toit-text); }
+    .btn-primary { background: var(--toit-accent); color: var(--toit-bg); }
+
+    .date-picker { margin-bottom: 16px; font-size: 14px; }
+    .date-picker input { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--toit-border); background: rgba(0,0,0,0.2); color: var(--toit-text); }
+
+    .empty { text-align: center; padding: 48px 24px; color: var(--toit-text-muted); font-size: 15px; }
+    .loading { text-align: center; padding: 48px 24px; color: var(--toit-text-muted); }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 24px;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal {
+      background: rgba(11,13,16,0.98);
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+      padding: 28px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    }
+    .modal h3 { font-family: 'Cormorant Garamond', Georgia, serif; margin: 0 0 20px; font-size: 20px; }
+    .modal label { display: block; font-size: 13px; color: var(--toit-text-muted); margin-bottom: 6px; }
+    .modal select, .modal input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--toit-border);
+      background: rgba(0,0,0,0.2);
+      color: var(--toit-text);
+      font-size: 15px;
+      margin-bottom: 16px;
+    }
+    .modal input[type="text"]::placeholder { color: var(--toit-text-muted); opacity: 0.7; }
+    .modal .actions { display: flex; gap: 12px; margin-top: 20px; }
+    .modal .actions button { flex: 1; }
+    .modal-error { font-size: 13px; color: #D87070; margin-top: -8px; margin-bottom: 12px; display: none; }
+    .count-badge { display: inline-block; background: #C9B88C; color: #fff; border-radius: 12px; padding: 2px 8px; font-size: 12px; font-weight: 600; margin-left: 10px; vertical-align: middle; font-style: normal; }
+
+    /* Filtres par type */
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 16px; }
+    .filter-bar .filter-count { font-size: 13px; color: var(--toit-text-muted); margin-left: auto; }
+    .filter-btn {
+      background: none; border: none; cursor: pointer; font-family: inherit;
+      font-size: 13px; color: var(--toit-text-muted); opacity: 0.5;
+      padding: 4px 10px; border-radius: 8px; transition: opacity 0.15s, background 0.15s;
+    }
+    .filter-btn:hover { opacity: 0.8; }
+    .filter-btn.active { opacity: 1; color: var(--toit-accent); background: rgba(201,184,140,0.1); }
+
+    /* Export CSV */
+    .btn-export { background: none; border: 1px solid var(--toit-border); color: var(--toit-text-muted); font-size: 12px; font-family: inherit; padding: 5px 12px; border-radius: 8px; cursor: pointer; transition: opacity 0.15s; }
+    .btn-export:hover { opacity: 0.7; }
+  
+    /* Reporter button */
+    .btn-reporter {
+      background: none;
+      border: 1px solid rgba(232,229,222,0.15);
+      color: rgba(232,229,222,0.5);
+      font-size: 12px;
+      font-family: inherit;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .btn-reporter:hover { border-color: var(--toit-accent); color: var(--toit-accent); }
+
+    /* Note preview in action card */
+    .action-note { font-size: 12px; color: rgba(232,229,222,0.38); margin-top: 4px; font-style: italic; }
+
+    /* Reporter toast */
+    .actions-btns { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+
+    /* Page transition */
+    body { opacity: 0; transition: opacity 0.25s ease; }
+    body.loaded { opacity: 1; }
+    </style>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <link rel="apple-touch-icon" href="/img/logo-toit.png">
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+</head>
+<body>
+  <header class="header-logo">
+    <div class="logo" style="text-align:center;">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:28px;font-weight:700;color:#C9B88C;letter-spacing:3px;line-height:1">ImmOS</div>
+      <p style="font-size:0.8rem;letter-spacing:0.3em;margin-top:6px;color:var(--toit-text-muted);">IMMOBILIER</p>
+    </div>
+    <p class="subtitle">COMPTE-RENDU IA</p>
+  </header>
+
+  <div class="container">
+    <div class="header">
+      <h1>Actions à faire <span id="action-count"></span></h1>
+      <div class="nav-links">
+        <a href="/dashboard-frontend.html">Accueil</a>
+        <a href="/dashboard-frontend.html">Dossiers</a>
+        <a href="/biens.html">Biens</a>
+        <a href="/actions.html">Actions</a>
+        <a href="/upload.html">Upload</a>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <div class="date-picker" style="margin-bottom:0;">
+        <label for="dateRef">Date de référence :</label>
+        <input type="date" id="dateRef" />
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="filter-btn" id="btn7Jours" style="opacity:0.6;font-size:12px;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:5px 12px;">📅 7 jours</button>
+        <button type="button" class="btn-export" id="btnExportCsv">⬇ Exporter CSV</button>
+      </div>
+    </div>
+
+    <div class="filter-bar" id="filterBar" style="display:none;">
+      <button type="button" class="filter-btn active" data-filter="tous">Tous</button>
+      <button type="button" class="filter-btn" data-filter="appel">Appel</button>
+      <button type="button" class="filter-btn" data-filter="email">Email</button>
+      <button type="button" class="filter-btn" data-filter="contre-visite">Contre-visite</button>
+      <button type="button" class="filter-btn" data-filter="autre">Autre</button>
+      <span class="filter-count" id="filterCount"></span>
+    </div>
+
+    <div class="card" id="listCard">
+      <div id="listContent" class="loading">Chargement…</div>
+    </div>
+  </div>
+
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal">
+      <h3>Marquer comme fait</h3>
+      <p id="modalContext" style="font-size:14px;color:var(--toit-text-muted);margin-bottom:16px;"></p>
+      <label for="modalResultat">Résultat</label>
+      <select id="modalResultat">
+        <option value="">— Choisir —</option>
+        <option value="interesse">Intéressé, veut contre-visite</option>
+        <option value="contre-visite-planifiee">Contre-visite planifiée</option>
+        <option value="hesite">Hésite, besoin de temps</option>
+        <option value="pas_interesse">Pas intéressé</option>
+        <option value="pas_reponse">Pas de réponse</option>
+        <option value="offre">Offre envisagée</option>
+        <option value="perdu">Perdu définitivement</option>
+      </select>
+      <label for="modalNote">Note (optionnel)</label>
+      <input type="text" id="modalNote" placeholder="Ex. rappeler mardi" maxlength="100" />
+      <div id="modalError" class="modal-error"></div>
+      <div class="actions">
+        <button type="button" class="btn btn-secondary" id="modalCancel">Annuler</button>
+        <button type="button" class="btn btn-primary" id="modalConfirm">Valider</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Intercepteur 401 — session expirée
+    (function() { var _f = window.fetch; window.fetch = function() { return _f.apply(this, arguments).then(function(r) { if (r.status === 401 && window.location.pathname !== '/login.html') { setTimeout(function() { window.location.href = '/login.html?expired=1'; }, 2000); } return r; }); }; })();
+    (function () {
+      // Échappement HTML — toute valeur API passe par esc() avant injection innerHTML
+      function showMsg(msg, type) {
+  var t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 20px;border-radius:12px;font-size:14px;z-index:9999;background:' + (type==='info'?'rgba(11,13,16,0.95)':'rgba(199,80,80,0.9)') + ';color:#fff;box-shadow:0 4px 16px rgba(0,0,0,0.3);';
+  document.body.appendChild(t);
+  setTimeout(function(){t.remove();}, 3000);
+}
+function esc(s) { var d = document.createElement('div'); d.textContent = String(s == null ? '' : s); return d.innerHTML; }
+
+      var listContent = document.getElementById('listContent');
+      var dateRef = document.getElementById('dateRef');
+      var modalOverlay = document.getElementById('modalOverlay');
+      var modalContext = document.getElementById('modalContext');
+      var modalResultat = document.getElementById('modalResultat');
+      var modalNote = document.getElementById('modalNote');
+      var modalError = document.getElementById('modalError');
+      var modalCancel = document.getElementById('modalCancel');
+      var modalConfirm = document.getElementById('modalConfirm');
+
+      var date = new Date();
+      dateRef.value = date.toISOString().split('T')[0];
+      dateRef.addEventListener('change', load);
+
+      var currentActionId = null;
+      var currentDossierAbId = null;
+      var allActions = [];       // données complètes en mémoire
+      var currentFilter = 'tous';
+
+      function getToken() {
+        return localStorage.getItem('auth_token');
+      }
+
+      function getHeaders() {
+        var h = {};
+        var t = getToken();
+        if (t) h['Authorization'] = 'Bearer ' + t;
+        h['Content-Type'] = 'application/json';
+        return h;
+      }
+
+      // Normalise le type pour correspondre aux filtres
+      function typeCategorie(type) {
+        var t = (type || '').toLowerCase();
+        if (t.indexOf('appel') !== -1 || t.indexOf('call') !== -1 || t.indexOf('tel') !== -1) return 'appel';
+        if (t.indexOf('email') !== -1 || t.indexOf('mail') !== -1 || t.indexOf('sms') !== -1) return 'email';
+        if (t.indexOf('contre') !== -1 || t.indexOf('visite') !== -1) return 'contre-visite';
+        return 'autre';
+      }
+
+      var EMPTY_STATE_HTML = '<div style="text-align:center;padding:48px 24px;">' +
+        '<div style="font-size:48px;margin-bottom:16px;opacity:0.3;">✓</div>' +
+        '<p style="font-size:16px;font-weight:500;margin-bottom:8px;color:var(--toit-text);">Aucune action aujourd\'hui</p>' +
+        '<p style="font-size:13px;opacity:0.5;color:var(--toit-text-muted);">Vous êtes à jour pour cette date.</p>' +
+        '</div>';
+
+      function renderList(data) {
+        if (!data || data.length === 0) {
+          listContent.innerHTML = EMPTY_STATE_HTML;
+          listContent.className = '';
+          document.getElementById('filterBar').style.display = 'none';
+          return;
+        }
+        document.getElementById('filterBar').style.display = 'flex';
+        document.getElementById('filterCount').textContent = data.length + ' action' + (data.length > 1 ? 's' : '');
+
+        var today = new Date().toISOString().split('T')[0];
+        var html = '';
+        data.sort(function(a, b) {
+          var order = { urgent: 0, high: 1, haute: 1, normal: 2, low: 3 };
+          var pa = order[(a.priorite || 'normal').toLowerCase()] !== undefined ? order[(a.priorite || 'normal').toLowerCase()] : 2;
+          var pb = order[(b.priorite || 'normal').toLowerCase()] !== undefined ? order[(b.priorite || 'normal').toLowerCase()] : 2;
+          if (pa !== pb) return pa - pb;
+          return (b.score || b.intention_score || 0) - (a.score || a.intention_score || 0);
+        }).forEach(function (a) {
+          var nom = (a.acquereur && a.acquereur.nom) || 'Acquéreur';
+          var bienAdr = (a.bien && a.bien.adresse) || '—';
+          var typeLabel = a.type_action || a.type || 'relance';
+          var cat = typeCategorie(typeLabel);
+          var datePrevue = a.date_prevue;
+          var dpStr = '';
+          var isRetard = false;
+          if (datePrevue) {
+            isRetard = datePrevue < today;
+            try { dpStr = new Date(datePrevue).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); }
+            catch (_) { dpStr = datePrevue; }
+          }
+          var safeId = escapeAttr(String(a.id || ''));
+          var safeDossier = escapeAttr(String(a.dossier_ab_id || ''));
+          var badgeClass = 'badge-' + cat;
+          html += '<div class="action-item" data-id="' + safeId + '">';
+          html += '<div class="info">';
+          html += '<span class="nom">' + esc(nom) + '</span>';
+          html += '<div class="meta">';
+          html += badgeUrgence(a);
+          html += '<span class="type-badge ' + badgeClass + '">' + esc(typeLabel) + '</span>';
+          if (dpStr) html += '<span class="' + (isRetard ? 'date-retard' : '') + '">' + esc(dpStr) + '</span>';
+          html += '</div>';
+          html += '<div class="bien">' + esc(bienAdr) + '</div>';
+          if (a.note) html += '<div class="action-note">' + esc(String(a.note).slice(0, 60)) + (a.note.length > 60 ? '…' : '') + '</div>';
+          html += '</div>';
+          html += '<div class="actions-btns">';
+          html += '<button type="button" class="btn-reporter" data-action-id="' + safeId + '" title="Reporter à demain" aria-label="Reporter cette action">↻ Reporter</button>';
+          html += '<button type="button" class="btn btn-fait" data-action-id="' + safeId + '" data-dossier-ab-id="' + safeDossier + '" aria-label="Marquer comme fait">Marquer fait</button>';
+          html += '</div>';
+          html += '</div>';
+        });
+        listContent.innerHTML = html;
+        listContent.className = '';
+        listContent.querySelectorAll('.btn-fait').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var id = this.getAttribute('data-action-id');
+            var dossierAbId = this.getAttribute('data-dossier-ab-id') || '';
+            var item = this.closest('.action-item');
+            var nom = item.querySelector('.nom').textContent;
+            var bien = item.querySelector('.bien').textContent;
+            openModal(id, dossierAbId, nom + ' — ' + bien, item);
+          });
+        });
+        // Reporter button — décale à demain
+        listContent.querySelectorAll('.btn-reporter').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            var id = this.getAttribute('data-action-id');
+            var item = this.closest('.action-item');
+            var tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            var tomorrowStr = tomorrow.toISOString().split('T')[0];
+            btn.disabled = true;
+            btn.textContent = '…';
+            fetch(window.location.origin + '/api/mvp2/action/' + id, {
+              method: 'PATCH', headers: getHeaders(),
+              body: JSON.stringify({ date_prevue: tomorrowStr }),
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+              if (res.error) { btn.disabled = false; btn.textContent = '↻ Reporter'; showMsg('Erreur : ' + res.error, 'error'); return; }
+              // Retirer l'item avec animation
+              item.style.transition = 'opacity 0.3s';
+              item.style.opacity = '0';
+              setTimeout(function() {
+                item.remove();
+                var remaining = listContent.querySelectorAll('.action-item').length;
+                if (remaining === 0) { listContent.innerHTML = EMPTY_STATE_HTML; listContent.className = ''; }
+              }, 300);
+              showMsg('Reporté à demain', 'info');
+            })
+            .catch(function() { btn.disabled = false; btn.textContent = '↻ Reporter'; showMsg('Erreur réseau', 'error'); });
+          });
+        });
+      }
+
+      function applyFilter() {
+        var filtered = currentFilter === 'tous'
+          ? allActions
+          : allActions.filter(function(a) {
+              return typeCategorie(a.type_action || a.type) === currentFilter;
+            });
+        renderList(filtered);
+        // Mettre à jour le compteur même si renderList n'affiche rien
+        var countEl = document.getElementById('filterCount');
+        if (countEl) countEl.textContent = filtered.length + ' action' + (filtered.length > 1 ? 's' : '');
+      }
+
+
+      var _weekMode = false;
+
+      async function loadWeek() {
+        _weekMode = true;
+        listContent.innerHTML = '<div class="loading">Chargement de la semaine…</div>';
+        var today = new Date();
+        var days = [];
+        for (var i = 0; i < 7; i++) {
+          var d = new Date(today);
+          d.setDate(today.getDate() + i);
+          days.push(d.toISOString().split('T')[0]);
+        }
+        try {
+          var results = await Promise.all(days.map(function(day) {
+            return fetch(window.location.origin + '/api/mvp2/actions?date=' + day, { headers: getHeaders() })
+              .then(function(r){ return r.ok ? r.json() : []; })
+              .catch(function(){ return []; });
+          }));
+          var html = '';
+          var totalActions = 0;
+          days.forEach(function(day, i) {
+            var items = results[i] || [];
+            if (!items.length) return;
+            totalActions += items.length;
+            var d = new Date(day + 'T12:00:00');
+            var label = i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : d.toLocaleDateString('fr-FR', {weekday:'long',day:'numeric',month:'short'});
+            html += '<div style="margin-bottom:20px;">';
+            html += '<p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;opacity:0.45;margin-bottom:8px;">' + label + ' — ' + items.length + ' action' + (items.length>1?'s':'') + '</p>';
+            items.forEach(function(a) {
+              var typeLabel = {appel:'Appel',email:'Email','contre-visite':'Contre-visite',autre:'Autre'}[a.type_action] || a.type_action || 'Action';
+              var typeColor = {appel:'rgba(59,130,246,0.15)',email:'rgba(91,168,122,0.15)','contre-visite':'rgba(201,184,140,0.15)'}[a.type_action] || 'rgba(255,255,255,0.05)';
+              var nom = (a.acquereur && (a.acquereur.nom || a.acquereur.email)) || a.acquereur_nom || a.acquereur_email || '—';
+              html += '<div class="action-card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:10px;margin-bottom:6px;">';
+              html += '<span style="font-size:11px;padding:2px 8px;border-radius:999px;background:' + typeColor + ';opacity:0.9;">' + esc(typeLabel) + '</span>';
+              html += '<span style="flex:1;font-size:13px;font-weight:500;">' + esc(nom) + '</span>';
+              if (a.note) html += '<span style="font-size:11px;opacity:0.4;max-width:120px;truncate;">' + esc(String(a.note).slice(0,40)) + '</span>';
+              html += '</div>';
+            });
+            html += '</div>';
+          });
+          if (!html) html = '<div style="text-align:center;padding:32px;opacity:0.4;">Aucune action sur les 7 prochains jours.</div>';
+          listContent.innerHTML = '<div id="weekCount" style="font-size:12px;opacity:0.4;margin-bottom:16px;">' + totalActions + ' action' + (totalActions>1?'s':'')+' sur 7 jours</div>' + html;
+        } catch(e) {
+          listContent.innerHTML = '<div style="color:#C75050;padding:16px;">Erreur de chargement.</div>';
+        }
+      }
+
+      document.getElementById('btn7Jours').addEventListener('click', function() {
+        _weekMode = !_weekMode;
+        if (_weekMode) {
+          this.classList.add('active');
+          document.getElementById('dateRef').closest('.date-picker').style.opacity = '0.4';
+          loadWeek();
+        } else {
+          this.classList.remove('active');
+          document.getElementById('dateRef').closest('.date-picker').style.opacity = '';
+          load();
+        }
+      });
+
+      function load() {
+        var d = dateRef.value || new Date().toISOString().split('T')[0];
+        listContent.innerHTML = '<div class="loading">Chargement…</div>';
+        listContent.className = 'loading';
+        document.getElementById('filterBar').style.display = 'none';
+        fetch(window.location.origin + '/api/mvp2/actions?date=' + d, { headers: getHeaders() })
+          .then(function (r) {
+            if (r.status === 401) { window.location.href = '/login.html'; return null; }
+            return r.json();
+          })
+          .then(function (data) {
+            if (!data) return;
+            allActions = Array.isArray(data) ? data : (data.actions || data.data || []);
+            currentFilter = 'tous';
+            document.querySelectorAll('.filter-btn').forEach(function(b) {
+              b.classList.toggle('active', b.dataset.filter === 'tous');
+            });
+            applyFilter();
+            var c = document.getElementById('action-count'); if(c) c.textContent = '(' + allActions.length + ')';
+          })
+          .catch(function (err) {
+            listContent.innerHTML = '<div class="empty">Erreur : ' + esc(err.message || 'Impossible de charger') + '</div>';
+            listContent.className = 'empty';
+          });
+      }
+
+      // Listeners filtres
+      document.querySelectorAll('.filter-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          currentFilter = this.dataset.filter;
+          document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
+          this.classList.add('active');
+          applyFilter();
+        });
+      });
+
+      var currentActionItem = null;
+
+      var _modalKeyHandler = null;
+
+      function openModal(actionId, dossierAbId, context, item) {
+        currentActionId = actionId;
+        currentDossierAbId = dossierAbId || null;
+        currentActionItem = item || null;
+        modalContext.textContent = context || '';
+        modalResultat.value = '';
+        modalNote.value = '';
+        modalError.style.display = 'none';
+        modalError.textContent = '';
+        modalOverlay.classList.remove('hidden');
+        modalResultat.focus();
+        // Raccourcis clavier — ajoutés à l'ouverture
+        if (_modalKeyHandler) document.removeEventListener('keydown', _modalKeyHandler);
+        _modalKeyHandler = function(e) {
+          if (e.key === 'Escape') { closeModal(); }
+          else if (e.key === 'Enter' && modalResultat.value) { e.preventDefault(); modalConfirm.click(); }
+        };
+        
+document.addEventListener('keydown', _modalKeyHandler);
+      }
+
+// ── Badge priorité/urgence ────────────────────────────────────────
+function badgeUrgence(action) {
+  var priorite = (action.priorite || '').toLowerCase();
+  var statut = (action.statut || '').toLowerCase();
+  if (priorite === 'urgent' || statut === 'urgent')
+    return '<span style="background:#C75050;color:white;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">🔥 Urgent</span>';
+  if (priorite === 'high' || priorite === 'haute')
+    return '<span style="background:#C9B88C;color:#0B0D10;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">⚡ Aujourd\'hui</span>';
+  return '<span style="background:rgba(255,255,255,0.1);color:#aaa;padding:2px 8px;border-radius:4px;font-size:11px;">📅 Cette semaine</span>';
+}
+
+      function closeModal() {
+        modalOverlay.classList.add('hidden');
+        currentActionId = null;
+        currentDossierAbId = null;
+        currentActionItem = null;
+        // Retirer le listener clavier à la fermeture
+        if (_modalKeyHandler) { document.removeEventListener('keydown', _modalKeyHandler); _modalKeyHandler = null; }
+      }
+
+      function showModalError(msg) {
+        modalError.textContent = msg;
+        modalError.style.display = 'block';
+      }
+
+      modalCancel.addEventListener('click', closeModal);
+      modalOverlay.addEventListener('click', function (e) {
+        if (e.target === modalOverlay) closeModal();
+      });
+
+      modalConfirm.addEventListener('click', function () {
+        if (!currentActionId) return;
+        var resultat = modalResultat.value;
+        var note = modalNote.value.trim();
+
+        // Résultat obligatoire
+        if (!resultat) {
+          showModalError('Veuillez choisir un résultat.');
+          modalResultat.focus();
+          return;
+        }
+
+        modalError.style.display = 'none';
+        modalConfirm.disabled = true;
+        modalConfirm.textContent = '…';
+        var body = { statut: 'fait', resultat: resultat };
+        if (note) body.note = note;
+
+        var itemToRemove = currentActionItem;
+
+        function doPatch() {
+          return fetch(window.location.origin + '/api/mvp2/action/' + currentActionId, {
+            method: 'PATCH', headers: getHeaders(), body: JSON.stringify(body),
+          });
+        }
+        function doEvent() {
+          if (!currentDossierAbId) return Promise.resolve({ ok: true });
+          return fetch(window.location.origin + '/api/mvp2/dossier/' + currentDossierAbId + '/event', {
+            method: 'POST', headers: getHeaders(),
+            body: JSON.stringify({ type: 'reponse', resultat: resultat, note: note || undefined }),
+          });
+        }
+
+        Promise.all([doEvent(), doPatch()])
+          .then(function (responses) {
+            return responses[1].json().catch(function () { return {}; });
+          })
+          .then(function (res) {
+            modalConfirm.disabled = false;
+            modalConfirm.textContent = 'Valider';
+            if (res && res.error) {
+              showModalError(res.error);
+              return;
+            }
+            // Retirer l'item du DOM sans recharger toute la liste
+            closeModal();
+            if (itemToRemove && itemToRemove.parentNode) {
+              itemToRemove.style.transition = 'opacity 0.3s';
+              itemToRemove.style.opacity = '0';
+              setTimeout(function () {
+                itemToRemove.remove();
+                // Mettre à jour le compteur
+                var remaining = listContent.querySelectorAll('.action-item').length;
+                var counter = listContent.querySelector('div[style]');
+                if (counter) counter.textContent = remaining + ' action' + (remaining > 1 ? 's' : '') + ' à traiter';
+                if (remaining === 0) {
+                  listContent.innerHTML = EMPTY_STATE_HTML;
+                  listContent.className = '';
+                }
+              }, 300);
+            }
+          })
+          .catch(function (err) {
+            modalConfirm.disabled = false;
+            modalConfirm.textContent = 'Valider';
+            showModalError('Erreur lors de la mise à jour. Réessayez.');
+          });
+      });
+
+      // Export CSV — serveur si token disponible, client sinon
+      function exportCsvClient() {
+        var data = currentFilter === 'tous' ? allActions
+          : allActions.filter(function(a) { return typeCategorie(a.type_action || a.type) === currentFilter; });
+        if (!data.length) { showMsg('Aucune action à exporter.', 'info'); return; }
+        function csvCell(v) { var s = String(v == null ? '' : v); return '"' + s.replace(/"/g, '""') + '"'; }
+        var header = ['date_prevue', 'type_action', 'acquereur', 'bien', 'statut', 'note'].map(csvCell).join(',');
+        var rows = data.map(function(a) {
+          return [
+            a.date_prevue || '',
+            a.type_action || a.type || '',
+            (a.acquereur && a.acquereur.nom) || '',
+            (a.bien && a.bien.adresse) || '',
+            a.statut || a.status || '',
+            a.note || a.notes || '',
+          ].map(csvCell).join(',');
+        });
+        var bom = '\uFEFF';
+        var csv = bom + [header].concat(rows).join('\n');
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = 'actions_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('btnExportCsv').addEventListener('click', function() {
+        var token = getToken();
+        var filename = 'actions_' + new Date().toISOString().slice(0, 10) + '.csv';
+        if (!token) { exportCsvClient(); return; }
+        // Téléchargement serveur via fetch + blob (conserve le header Authorization)
+        fetch(window.location.origin + '/api/mvp2/actions/export', { headers: getHeaders() })
+          .then(function(r) {
+            if (!r.ok) throw new Error('status ' + r.status);
+            return r.blob();
+          })
+          .then(function(blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = filename; a.click();
+            URL.revokeObjectURL(url);
+          })
+          .catch(function() {
+            // Fallback client-side si le endpoint n'existe pas encore
+            exportCsvClient();
+          });
+      });
+
+      function escapeHtml(s) {
+        if (!s) return '';
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      function escapeAttr(s) {
+        return String(s || '').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      load();
+    })();
+  
+    // Page fade-in
+    document.addEventListener('DOMContentLoaded', function() {
+      requestAnimationFrame(function() { document.body.classList.add('loaded'); });
+    });
+  </script>
+</body>
+</html>

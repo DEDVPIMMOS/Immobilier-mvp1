@@ -1,0 +1,81 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]: LEX.
+      - generic [ref=e6]: Harlay Avocats
+    - generic [ref=e8]: Démonstration
+    - generic [ref=e9]:
+      - generic [ref=e10]: Serveur local · Zéro transmission
+      - generic [ref=e12]: 17:27:53
+  - main [ref=e13]:
+    - generic [ref=e14]:
+      - generic [ref=e15]:
+        - generic [ref=e16]:
+          - generic [ref=e17]: HA
+          - generic [ref=e18]:
+            - generic [ref=e19]: Olivia — Harlay Avocats
+            - generic [ref=e20]: olivia@harlay-avocats.fr
+        - generic [ref=e21]: "3"
+      - generic [ref=e22]:
+        - generic [ref=e25] [cursor=pointer]:
+          - generic [ref=e26]:
+            - generic [ref=e27]: Greffe CPH Lyon
+            - generic [ref=e28]: 11 avr.
+          - generic [ref=e29]: Notification audience — RG 2026-44718293
+          - generic [ref=e30]: Maître, nous vous informons que l'audience fixée au 22 mai 2026 est maintenue en section Encadrement…
+        - generic [ref=e33] [cursor=pointer]:
+          - generic [ref=e34]:
+            - generic [ref=e35]: RPVA — Barreau de Paris
+            - generic [ref=e36]: 9 avr.
+          - generic [ref=e37]: Confirmation transmission conclusions
+          - generic [ref=e38]: Le dépôt de vos conclusions récapitulatives a bien été enregistré ce jour…
+        - generic [ref=e41] [cursor=pointer]:
+          - generic [ref=e42]:
+            - generic [ref=e43]: Cabinet Rousseau & Associés
+            - generic [ref=e44]: 7 avr.
+          - generic [ref=e45]: "Re: Pièces complémentaires — Affaire Torres"
+          - generic [ref=e46]: Maître, nous accusons réception des pièces 14 à 22…
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - generic [ref=e49]: Pipeline LEX
+        - generic [ref=e50]: En attente d'un mail entrant
+      - generic [ref=e51]:
+        - generic [ref=e53]:
+          - generic [ref=e54]: 🔍
+          - generic [ref=e55]:
+            - generic [ref=e56]: Agent 0 — Classificateur
+            - generic [ref=e57]: En attente
+          - generic [ref=e59]: Attente
+        - generic [ref=e61]: ↓
+        - generic [ref=e63]:
+          - generic [ref=e64]: 📋
+          - generic [ref=e65]:
+            - generic [ref=e66]: Agent 1 — Extracteur
+            - generic [ref=e67]: En attente
+          - generic [ref=e69]: Attente
+        - generic [ref=e71]: ↓
+        - generic [ref=e73]:
+          - generic [ref=e74]: ✍️
+          - generic [ref=e75]:
+            - generic [ref=e76]: Agent 2 — Rédacteur
+            - generic [ref=e77]: En attente
+          - generic [ref=e79]: Attente
+        - generic [ref=e81]: ↓
+        - generic [ref=e83]:
+          - generic [ref=e84]: 🛡️
+          - generic [ref=e85]:
+            - generic [ref=e86]: Agent 3 — Superviseur
+            - generic [ref=e87]: En attente
+          - generic [ref=e89]: Attente
+    - generic [ref=e92]:
+      - generic [ref=e93]: ⚖
+      - generic [ref=e94]:
+        - text: Sélectionnez un mail ou lancez
+        - text: une simulation pour commencer
+  - generic [ref=e95]:
+    - button "▶ Constitution CPH — Novatel SAS" [ref=e96] [cursor=pointer]
+    - button "▶ Anonymisation panel — MediCare" [ref=e97] [cursor=pointer]
+    - button "Reset" [ref=e98] [cursor=pointer]
+  - contentinfo [ref=e99]:
+    - generic [ref=e100]: LEX · Harlay Avocats · 83 boulevard Haussmann 75008 Paris · Données locales · CNB ✓
+    - generic [ref=e101]: "ws : connecté ✓"

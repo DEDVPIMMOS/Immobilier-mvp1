@@ -1,0 +1,236 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - text: Vass
+        - emphasis [ref=e7]: eur
+      - generic [ref=e8]: Paris · 16e 17e
+    - generic [ref=e9] [cursor=pointer]:
+      - img [ref=e10]
+      - generic [ref=e13]: Chercher un acquéreur, un bien, ou poser une question…
+      - generic [ref=e14]: ⌘K
+    - generic [ref=e15]:
+      - button "4" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+        - generic [ref=e19]: "4"
+      - button "Notifications" [ref=e20] [cursor=pointer]:
+        - img [ref=e21]
+      - button "Paramètres" [ref=e23] [cursor=pointer]:
+        - img [ref=e24]
+      - generic [ref=e27]:
+        - generic [ref=e28]: É
+        - generic [ref=e29]: Éric Vasseur
+  - complementary [ref=e30]:
+    - generic [ref=e31]:
+      - generic [ref=e32] [cursor=pointer]:
+        - img [ref=e33]
+        - generic [ref=e37]: Aujourd'hui
+        - generic [ref=e38]: "5"
+      - generic [ref=e39] [cursor=pointer]:
+        - img [ref=e40]
+        - generic [ref=e43]: Acquéreurs
+        - generic [ref=e44]: "12"
+      - generic [ref=e45] [cursor=pointer]:
+        - img [ref=e46]
+        - generic [ref=e48]: Biens
+        - generic [ref=e49]: "34"
+      - generic [ref=e50] [cursor=pointer]:
+        - img [ref=e51]
+        - generic [ref=e54]: Leads entrants
+        - generic [ref=e55]: "2"
+      - generic [ref=e56] [cursor=pointer]:
+        - img [ref=e57]
+        - generic [ref=e59]: Conversations
+        - generic [ref=e60]: "4"
+      - generic [ref=e61] [cursor=pointer]:
+        - img [ref=e62]
+        - generic [ref=e65]: Agenda
+        - generic [ref=e66]: "3"
+    - generic [ref=e67]:
+      - generic [ref=e68]: Vues
+      - generic [ref=e69] [cursor=pointer]:
+        - generic [ref=e71]: Chauds
+        - generic [ref=e72]: "3"
+      - generic [ref=e73] [cursor=pointer]:
+        - generic [ref=e75]: Tièdes
+        - generic [ref=e76]: "7"
+      - generic [ref=e77] [cursor=pointer]:
+        - generic [ref=e79]: Froids
+        - generic [ref=e80]: "2"
+      - generic [ref=e81] [cursor=pointer]:
+        - generic [ref=e83]: Décrochent
+        - generic [ref=e84]: "3"
+      - generic [ref=e85] [cursor=pointer]:
+        - generic [ref=e87]: Budget > 2 M€
+        - generic [ref=e88]: "5"
+    - generic [ref=e91] [cursor=pointer]:
+      - img [ref=e92]
+      - generic [ref=e95]: Nouveau vocal
+      - generic [ref=e96]: ⌘N
+  - generic [ref=e99]:
+    - banner [ref=e100]:
+      - generic [ref=e101]: catalogue/biens
+      - heading "Cinq mandats actifs." [level=1] [ref=e102]:
+        - emphasis [ref=e103]: Cinq
+        - text: mandats actifs.
+      - paragraph [ref=e104] [cursor=pointer]: Pour chaque bien, le top 3 de tes acquéreurs qui correspondent. Notifie le meilleur match en un clic.
+      - generic [ref=e105]:
+        - generic [ref=e106]: 5 biens
+        - generic [ref=e107]: ·
+        - generic [ref=e108]: book 11.1 M€
+    - generic [ref=e109]:
+      - generic [ref=e112]:
+        - generic [ref=e113]:
+          - generic [ref=e114]:
+            - generic [ref=e115]: 12 rue de Courcelles
+            - generic [ref=e116]: "75008"
+          - generic [ref=e117]: 1,89 M€
+        - generic [ref=e118]: 124 m² · 4P · étage 4 · DPE C
+        - generic [ref=e119]: « 4P haussmannien plein cœur Monceau, salon traversant, cuisine ouverte récente. Idéal famille avec enfants. »
+        - generic [ref=e120]: Top 3 acquéreurs
+        - generic [ref=e121]:
+          - generic [ref=e122] [cursor=pointer]:
+            - generic [ref=e123]: 99%
+            - generic [ref=e124]:
+              - generic [ref=e125]: Philippe & Nathalie Martinet
+              - generic [ref=e126]: 1,9 M€ · Monceau · 17e
+          - generic [ref=e127] [cursor=pointer]:
+            - generic [ref=e128]: 89%
+            - generic [ref=e129]:
+              - generic [ref=e130]: Sophie & Marc Delaunay
+              - generic [ref=e131]: 2,0 M€ · Passy famille
+          - generic [ref=e132] [cursor=pointer]:
+            - generic [ref=e133]: 72%
+            - generic [ref=e134]:
+              - generic [ref=e135]: M. et Mme Meunier
+              - generic [ref=e136]: 2,2 M€ · 16e famille
+        - generic [ref=e137]:
+          - link "Notifier Philippe (99%)" [ref=e138] [cursor=pointer]:
+            - /url: https://wa.me/33698223344?text=Bonjour%20Philippe%2C%20j'ai%20un%20bien%20qui%20correspond%20exactement%20%C3%A0%20votre%20recherche%20%3A%2012%20rue%20de%20Courcelles%2C%20124%20m%C2%B2%2C%201%2C89%20M%E2%82%AC.%20Je%20vous%20envoie%20les%20photos%20%3F
+            - img [ref=e139]
+            - text: Notifier Philippe (99%)
+          - button "Voir les matches →" [ref=e141] [cursor=pointer]
+      - generic [ref=e144]:
+        - generic [ref=e145]:
+          - generic [ref=e146]:
+            - generic [ref=e147]: 7 rue Daru
+            - generic [ref=e148]: "75008"
+          - generic [ref=e149]: 1,85 M€
+        - generic [ref=e150]: 131 m² · 4P · étage 3 · DPE C
+        - generic [ref=e151]: « Volumes généreux, copropriété saine, adresse confidentielle entre Étoile et Monceau. »
+        - generic [ref=e152]: Top 3 acquéreurs
+        - generic [ref=e153]:
+          - generic [ref=e154] [cursor=pointer]:
+            - generic [ref=e155]: 99%
+            - generic [ref=e156]:
+              - generic [ref=e157]: Philippe & Nathalie Martinet
+              - generic [ref=e158]: 1,9 M€ · Monceau · 17e
+          - generic [ref=e159] [cursor=pointer]:
+            - generic [ref=e160]: 85%
+            - generic [ref=e161]:
+              - generic [ref=e162]: Sophie & Marc Delaunay
+              - generic [ref=e163]: 2,0 M€ · Passy famille
+          - generic [ref=e164] [cursor=pointer]:
+            - generic [ref=e165]: 68%
+            - generic [ref=e166]:
+              - generic [ref=e167]: M. et Mme Meunier
+              - generic [ref=e168]: 2,2 M€ · 16e famille
+        - generic [ref=e169]:
+          - link "Notifier Philippe (99%)" [ref=e170] [cursor=pointer]:
+            - /url: https://wa.me/33698223344?text=Bonjour%20Philippe%2C%20j'ai%20un%20bien%20qui%20correspond%20exactement%20%C3%A0%20votre%20recherche%20%3A%207%20rue%20Daru%2C%20131%20m%C2%B2%2C%201%2C85%20M%E2%82%AC.%20Je%20vous%20envoie%20les%20photos%20%3F
+            - img [ref=e171]
+            - text: Notifier Philippe (99%)
+          - button "Voir les matches →" [ref=e173] [cursor=pointer]
+      - generic [ref=e176]:
+        - generic [ref=e177]:
+          - generic [ref=e178]:
+            - generic [ref=e179]: 11 rue de Presbourg
+            - generic [ref=e180]: "75116"
+          - generic [ref=e181]: 2,75 M€
+        - generic [ref=e182]: 168 m² · 5P · étage 2 · DPE B
+        - generic [ref=e183]: « 5P haussmannien Étoile, plafonds 3,40m, mandat exclusif. Vendeur prêt à étudier toutes propositions cash. »
+        - generic [ref=e184]: Top 3 acquéreurs
+        - generic [ref=e185]:
+          - generic [ref=e186] [cursor=pointer]:
+            - generic [ref=e187]: 99%
+            - generic [ref=e188]:
+              - generic [ref=e189]: Elena Sorokin
+              - generic [ref=e190]: 2,8 M€ · Étoile · 16e
+          - generic [ref=e191] [cursor=pointer]:
+            - generic [ref=e192]: 83%
+            - generic [ref=e193]:
+              - generic [ref=e194]: Alexandre Benali
+              - generic [ref=e195]: 3,1 M€ · Passy · Auteuil
+          - generic [ref=e196] [cursor=pointer]:
+            - generic [ref=e197]: 77%
+            - generic [ref=e198]:
+              - generic [ref=e199]: Jean-Marc Hoffman
+              - generic [ref=e200]: 2,4 M€ · Passy · 16e
+        - generic [ref=e201]:
+          - link "Notifier Elena (99%)" [ref=e202] [cursor=pointer]:
+            - /url: https://wa.me/33677334455?text=Bonjour%20Elena%2C%20j'ai%20un%20bien%20qui%20correspond%20exactement%20%C3%A0%20votre%20recherche%20%3A%2011%20rue%20de%20Presbourg%2C%20168%20m%C2%B2%2C%202%2C75%20M%E2%82%AC.%20Je%20vous%20envoie%20les%20photos%20%3F
+            - img [ref=e203]
+            - text: Notifier Elena (99%)
+          - button "Voir les matches →" [ref=e205] [cursor=pointer]
+      - generic [ref=e208]:
+        - generic [ref=e209]:
+          - generic [ref=e210]:
+            - generic [ref=e211]: 85 rue de la Pompe
+            - generic [ref=e212]: "75116"
+          - generic [ref=e213]: 2,18 M€
+        - generic [ref=e214]: 136 m² · 4P · étage 3 · DPE C
+        - generic [ref=e215]: « 4P périmètre Janson, cuisine équipée récente, dépose-minute école. Calme sur cour. »
+        - generic [ref=e216]: Top 3 acquéreurs
+        - generic [ref=e217]:
+          - generic [ref=e218] [cursor=pointer]:
+            - generic [ref=e219]: 99%
+            - generic [ref=e220]:
+              - generic [ref=e221]: M. et Mme Meunier
+              - generic [ref=e222]: 2,2 M€ · 16e famille
+          - generic [ref=e223] [cursor=pointer]:
+            - generic [ref=e224]: 88%
+            - generic [ref=e225]:
+              - generic [ref=e226]: Jean-Marc Hoffman
+              - generic [ref=e227]: 2,4 M€ · Passy · 16e
+          - generic [ref=e228] [cursor=pointer]:
+            - generic [ref=e229]: 88%
+            - generic [ref=e230]:
+              - generic [ref=e231]: Sophie & Marc Delaunay
+              - generic [ref=e232]: 2,0 M€ · Passy famille
+        - generic [ref=e233]:
+          - link "Notifier M. (99%)" [ref=e234] [cursor=pointer]:
+            - /url: https://wa.me/33698667788?text=Bonjour%20M.%2C%20j'ai%20un%20bien%20qui%20correspond%20exactement%20%C3%A0%20votre%20recherche%20%3A%2085%20rue%20de%20la%20Pompe%2C%20136%20m%C2%B2%2C%202%2C18%20M%E2%82%AC.%20Je%20vous%20envoie%20les%20photos%20%3F
+            - img [ref=e235]
+            - text: Notifier M. (99%)
+          - button "Voir les matches →" [ref=e237] [cursor=pointer]
+      - generic [ref=e240]:
+        - generic [ref=e241]:
+          - generic [ref=e242]:
+            - generic [ref=e243]: 41 bd Exelmans
+            - generic [ref=e244]: "75116"
+          - generic [ref=e245]: 2,38 M€
+        - generic [ref=e246]: 156 m² · 5P · étage 6 · DPE B
+        - generic [ref=e247]: « Dernier étage avec terrasse plein sud 22m², vue dégagée Auteuil. Standing exceptionnel. »
+        - generic [ref=e248]: Top 3 acquéreurs
+        - generic [ref=e249]:
+          - generic [ref=e250] [cursor=pointer]:
+            - generic [ref=e251]: 99%
+            - generic [ref=e252]:
+              - generic [ref=e253]: Jean-Marc Hoffman
+              - generic [ref=e254]: 2,4 M€ · Passy · 16e
+          - generic [ref=e255] [cursor=pointer]:
+            - generic [ref=e256]: 90%
+            - generic [ref=e257]:
+              - generic [ref=e258]: M. et Mme Meunier
+              - generic [ref=e259]: 2,2 M€ · 16e famille
+          - generic [ref=e260] [cursor=pointer]:
+            - generic [ref=e261]: 76%
+            - generic [ref=e262]:
+              - generic [ref=e263]: Elena Sorokin
+              - generic [ref=e264]: 2,8 M€ · Étoile · 16e
+        - generic [ref=e265]:
+          - link "Notifier Jean-Marc (99%)" [ref=e266] [cursor=pointer]:
+            - /url: https://wa.me/33607112233?text=Bonjour%20Jean-Marc%2C%20j'ai%20un%20bien%20qui%20correspond%20exactement%20%C3%A0%20votre%20recherche%20%3A%2041%20bd%20Exelmans%2C%20156%20m%C2%B2%2C%202%2C38%20M%E2%82%AC.%20Je%20vous%20envoie%20les%20photos%20%3F
+            - img [ref=e267]
+            - text: Notifier Jean-Marc (99%)
+          - button "Voir les matches →" [ref=e269] [cursor=pointer]

@@ -1,0 +1,356 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - text: Vass
+        - emphasis [ref=e7]: eur
+      - generic [ref=e8]: Paris · 16e 17e
+    - generic [ref=e9] [cursor=pointer]:
+      - img [ref=e10]
+      - generic [ref=e13]: Chercher un acquéreur, un bien, ou poser une question…
+      - generic [ref=e14]: ⌘K
+    - generic [ref=e15]:
+      - button "4" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+        - generic [ref=e19]: "4"
+      - button "Notifications" [ref=e20] [cursor=pointer]:
+        - img [ref=e21]
+      - button "Paramètres" [ref=e23] [cursor=pointer]:
+        - img [ref=e24]
+      - generic [ref=e27]:
+        - generic [ref=e28]: É
+        - generic [ref=e29]: Éric Vasseur
+  - complementary [ref=e30]:
+    - generic [ref=e31]:
+      - generic [ref=e32] [cursor=pointer]:
+        - img [ref=e33]
+        - generic [ref=e37]: Aujourd'hui
+        - generic [ref=e38]: "5"
+      - generic [ref=e39] [cursor=pointer]:
+        - img [ref=e40]
+        - generic [ref=e43]: Acquéreurs
+        - generic [ref=e44]: "12"
+      - generic [ref=e45] [cursor=pointer]:
+        - img [ref=e46]
+        - generic [ref=e48]: Biens
+        - generic [ref=e49]: "34"
+      - generic [ref=e50] [cursor=pointer]:
+        - img [ref=e51]
+        - generic [ref=e54]: Leads entrants
+        - generic [ref=e55]: "2"
+      - generic [ref=e56] [cursor=pointer]:
+        - img [ref=e57]
+        - generic [ref=e59]: Conversations
+        - generic [ref=e60]: "4"
+      - generic [ref=e61] [cursor=pointer]:
+        - img [ref=e62]
+        - generic [ref=e65]: Agenda
+        - generic [ref=e66]: "3"
+    - generic [ref=e67]:
+      - generic [ref=e68]: Vues
+      - generic [ref=e69] [cursor=pointer]:
+        - generic [ref=e71]: Chauds
+        - generic [ref=e72]: "3"
+      - generic [ref=e73] [cursor=pointer]:
+        - generic [ref=e75]: Tièdes
+        - generic [ref=e76]: "7"
+      - generic [ref=e77] [cursor=pointer]:
+        - generic [ref=e79]: Froids
+        - generic [ref=e80]: "2"
+      - generic [ref=e81] [cursor=pointer]:
+        - generic [ref=e83]: Décrochent
+        - generic [ref=e84]: "3"
+      - generic [ref=e85] [cursor=pointer]:
+        - generic [ref=e87]: Budget > 2 M€
+        - generic [ref=e88]: "5"
+    - generic [ref=e91] [cursor=pointer]:
+      - img [ref=e92]
+      - generic [ref=e95]: Nouveau vocal
+      - generic [ref=e96]: ⌘N
+  - generic [ref=e99]:
+    - generic [ref=e100]:
+      - generic [ref=e101]:
+        - heading "Douze acquéreurs" [level=2] [ref=e102]:
+          - emphasis [ref=e103]: Douze
+          - text: acquéreurs
+        - generic [ref=e104]: Clique un nom pour voir son dossier à droite · ⌘K pour chercher
+        - generic [ref=e105]:
+          - button "Tous 12" [ref=e106] [cursor=pointer]:
+            - text: Tous
+            - generic [ref=e107]: "12"
+          - button "Chauds 2" [ref=e108] [cursor=pointer]:
+            - text: Chauds
+            - generic [ref=e109]: "2"
+          - button "Tièdes 6" [ref=e110] [cursor=pointer]:
+            - text: Tièdes
+            - generic [ref=e111]: "6"
+          - button "Froids 4" [ref=e112] [cursor=pointer]:
+            - text: Froids
+            - generic [ref=e113]: "4"
+          - button "Décrochent 6" [ref=e115] [cursor=pointer]:
+            - text: Décrochent
+            - generic [ref=e116]: "6"
+          - button "> 2 M€ 5" [ref=e117] [cursor=pointer]:
+            - text: "> 2 M€"
+            - generic [ref=e118]: "5"
+      - generic [ref=e119]:
+        - generic [ref=e120] [cursor=pointer]:
+          - generic [ref=e122]:
+            - generic [ref=e123]: Jean-Marc Hoffman
+            - generic [ref=e124]: couple · 58 ans · patrimonial
+          - generic [ref=e125]:
+            - generic [ref=e126]: "8"
+            - generic [ref=e127]:
+              - generic [ref=e128]: chaud
+              - generic [ref=e129]: ↑ +1
+          - generic [ref=e130]: 2,4 M€
+          - generic [ref=e131]: 92%
+          - img [ref=e133]
+        - generic [ref=e136] [cursor=pointer]:
+          - generic [ref=e138]:
+            - generic [ref=e139]: Philippe Martinet
+            - generic [ref=e140]: couple · 42 ans · 2 enfants
+          - generic [ref=e141]:
+            - generic [ref=e142]: "7"
+            - generic [ref=e143]:
+              - generic [ref=e144]: chaud
+              - generic [ref=e145]: ↓ -1
+          - generic [ref=e146]: 1,9 M€
+          - generic [ref=e147]: 94%
+          - img [ref=e149]
+        - generic [ref=e152] [cursor=pointer]:
+          - generic [ref=e154]:
+            - generic [ref=e155]: Elena Sorokin
+            - generic [ref=e156]: entrepreneure · cash disponible
+          - generic [ref=e157]:
+            - generic [ref=e158]: "6"
+            - generic [ref=e159]:
+              - generic [ref=e160]: tiède
+              - generic [ref=e161]: ↑ +1
+          - generic [ref=e162]: 2,8 M€
+          - generic [ref=e163]: 94%
+          - img [ref=e165]
+        - generic [ref=e168] [cursor=pointer]:
+          - generic [ref=e170]:
+            - generic [ref=e171]: Sophie & Marc Delaunay
+            - generic [ref=e172]: couple · 3 enfants · Janson
+          - generic [ref=e173]:
+            - generic [ref=e174]: "6"
+            - generic [ref=e175]:
+              - generic [ref=e176]: tiède
+              - generic [ref=e177]: — stable
+          - generic [ref=e178]: 2,0 M€
+          - generic [ref=e179]: 81%
+          - img [ref=e181]
+        - generic [ref=e184] [cursor=pointer]:
+          - generic [ref=e186]:
+            - generic [ref=e187]: Alexandre Benali
+            - generic [ref=e188]: médecin · recherche patrimoniale
+          - generic [ref=e189]:
+            - generic [ref=e190]: "6"
+            - generic [ref=e191]:
+              - generic [ref=e192]: tiède
+              - generic [ref=e193]: — stable
+          - generic [ref=e194]: 3,1 M€
+          - generic [ref=e195]: 74%
+          - img [ref=e197]
+        - generic [ref=e200] [cursor=pointer]:
+          - generic [ref=e202]:
+            - generic [ref=e203]: M. et Mme Meunier
+            - generic [ref=e204]: famille · 2 enfants · Janson
+          - generic [ref=e205]:
+            - generic [ref=e206]: "6"
+            - generic [ref=e207]:
+              - generic [ref=e208]: tiède
+              - generic [ref=e209]: ↓ -1
+          - generic [ref=e210]: 2,2 M€
+          - generic [ref=e211]: 81%
+          - img [ref=e213]
+        - generic [ref=e216] [cursor=pointer]:
+          - generic [ref=e218]:
+            - generic [ref=e219]: Bernard Sur
+            - generic [ref=e220]: retraité · 68 ans · revend Montparnasse
+          - generic [ref=e221]:
+            - generic [ref=e222]: "5"
+            - generic [ref=e223]:
+              - generic [ref=e224]: tiède
+              - generic [ref=e225]: ↓ -1
+          - generic [ref=e226]: 1,5 M€
+          - generic [ref=e227]: 68%
+          - img [ref=e229]
+        - generic [ref=e232] [cursor=pointer]:
+          - generic [ref=e234]:
+            - generic [ref=e235]: Nadia Ferraz
+            - generic [ref=e236]: cadre sup · 38 ans · primo
+          - generic [ref=e237]:
+            - generic [ref=e238]: "5"
+            - generic [ref=e239]:
+              - generic [ref=e240]: tiède
+              - generic [ref=e241]: ↓ -1
+          - generic [ref=e242]: 1,3 M€
+          - generic [ref=e243]: 62%
+          - img [ref=e245]
+        - generic [ref=e248] [cursor=pointer]:
+          - generic [ref=e250]:
+            - generic [ref=e251]: Olivier Castagné
+            - generic [ref=e252]: contact froid · 0 visite
+          - generic [ref=e253]:
+            - generic [ref=e254]: "4"
+            - generic [ref=e255]:
+              - generic [ref=e256]: froid
+              - generic [ref=e257]: ↓ -2
+          - generic [ref=e258]: 1,1 M€
+          - generic [ref=e259]: 48%
+          - img [ref=e261]
+        - generic [ref=e264] [cursor=pointer]:
+          - generic [ref=e266]:
+            - generic [ref=e267]: Léonie Arvey
+            - generic [ref=e268]: créative · 34 ans · charme
+          - generic [ref=e269]:
+            - generic [ref=e270]: "4"
+            - generic [ref=e271]:
+              - generic [ref=e272]: froid
+              - generic [ref=e273]: — stable
+          - generic [ref=e274]: 900 k€
+          - generic [ref=e275]: 55%
+          - img [ref=e277]
+        - generic [ref=e280] [cursor=pointer]:
+          - generic [ref=e282]:
+            - generic [ref=e283]: Théo Morandi
+            - generic [ref=e284]: couple · primo-accédants
+          - generic [ref=e285]:
+            - generic [ref=e286]: "3"
+            - generic [ref=e287]:
+              - generic [ref=e288]: froid
+              - generic [ref=e289]: ↓ -1
+          - generic [ref=e290]: 780 k€
+          - generic [ref=e291]: 38%
+          - img [ref=e293]
+        - generic [ref=e296] [cursor=pointer]:
+          - generic [ref=e298]:
+            - generic [ref=e299]: Claire Estève
+            - generic [ref=e300]: divorce en cours · priorité basse
+          - generic [ref=e301]:
+            - generic [ref=e302]: "3"
+            - generic [ref=e303]:
+              - generic [ref=e304]: froid
+              - generic [ref=e305]: — stable
+          - generic [ref=e306]: 1,2 M€
+          - generic [ref=e307]: 44%
+          - img [ref=e309]
+    - generic [ref=e312]:
+      - generic [ref=e313]:
+        - link "Voir l'annonce" [ref=e314] [cursor=pointer]:
+          - /url: https://www.seloger.com/
+          - text: Voir l'annonce
+          - img [ref=e315]
+        - generic [ref=e318]:
+          - text: 34 rue de Tocqueville
+          - generic [ref=e319]: 124 m² · 4P · étage 4 · 1,89 M€
+      - generic [ref=e320]:
+        - generic [ref=e321]: Dossier acquéreur
+        - heading "Philippe Martinet" [level=3] [ref=e322]
+        - generic [ref=e323]: couple · 42 ans · 2 enfants · budget 1,9 M€
+        - generic [ref=e324]:
+          - generic [ref=e325]:
+            - generic [ref=e326]: Score IA
+            - generic [ref=e327]: 7/10
+            - generic [ref=e328]: ↓ était 8, maintenant 7
+          - generic [ref=e329]:
+            - generic [ref=e330]: Tendance 30 j
+            - img [ref=e331]
+        - generic [ref=e335]:
+          - generic [ref=e336]:
+            - img [ref=e337]
+            - text: Résumé acquéreur
+            - generic [ref=e339]: IA
+          - generic [ref=e340]: « Cherche un 4P familial cœur Monceau-Courcelles. Madame décide sur l'émotionnel, Monsieur sur le rationnel. Cuisine ouverte indispensable. »
+        - generic [ref=e341]:
+          - generic [ref=e342]:
+            - generic [ref=e343]: Critères
+            - generic [ref=e344] [cursor=pointer]: éditer ✎
+          - generic [ref=e345]:
+            - term [ref=e346]: Budget
+            - definition [ref=e347]: 1,9 M€ ferme
+            - term [ref=e348]: Zones
+            - definition [ref=e349]: Monceau · 17e
+            - term [ref=e350]: Visites
+            - definition [ref=e351]: 2 visites
+            - term [ref=e352]: Silence
+            - definition [ref=e353]: 6 j
+            - term [ref=e354]: Bien suivi
+            - definition [ref=e355]: 34 rue de Tocqueville
+        - generic [ref=e356]:
+          - generic [ref=e357]:
+            - generic [ref=e358]: Matches · 3
+            - generic [ref=e359] [cursor=pointer]: 2 nouveaux
+          - generic [ref=e360] [cursor=pointer]:
+            - text: Nouveau
+            - generic [ref=e361]:
+              - generic [ref=e363]:
+                - generic [ref=e364]: 12 rue de Courcelles
+                - generic [ref=e365]:
+                  - text: 124 m² · 4P · étage 4 · DPE C ·
+                  - strong [ref=e366]: 1,89 M€
+              - generic [ref=e367]: 94%
+            - generic [ref=e368]: « Cuisine ouverte, budget exact, cœur Monceau — trois signaux alignés. »
+          - generic [ref=e369] [cursor=pointer]:
+            - text: Nouveau
+            - generic [ref=e370]:
+              - generic [ref=e372]:
+                - generic [ref=e373]: 7 rue Daru
+                - generic [ref=e374]:
+                  - text: 131 m² · 4P · étage 3 · DPE C ·
+                  - strong [ref=e375]: 1,85 M€
+              - generic [ref=e376]: 89%
+            - generic [ref=e377]: « Adresse cœur Monceau, volumes généreux, copropriété saine. »
+          - generic [ref=e378] [cursor=pointer]:
+            - generic [ref=e379]:
+              - generic [ref=e381]:
+                - generic [ref=e382]: 22 rue Legendre
+                - generic [ref=e383]:
+                  - text: 126 m² · 4P · étage 3 · DPE D ·
+                  - strong [ref=e384]: 1,95 M€
+              - generic [ref=e385]: 82%
+            - generic [ref=e386]: « Calme, vue dégagée, cuisine récente — réserve DPE. »
+        - generic [ref=e387]:
+          - generic [ref=e389]:
+            - text: Prochain move
+            - generic [ref=e390]: IA
+          - generic [ref=e391]:
+            - generic [ref=e392]:
+              - img [ref=e393]
+              - text: Message WhatsApp
+              - generic [ref=e395]: IA
+            - text: « Bonjour Philippe, je repense à votre visite de mardi — madame avait eu un coup de cœur. Êtes-vous toujours dans la course ? »
+        - generic [ref=e396]:
+          - generic [ref=e398]: Timeline
+          - generic [ref=e399]:
+            - generic [ref=e400]:
+              - generic [ref=e401]: Aujourd'hui
+              - generic [ref=e402]:
+                - text: Score recalculé ·
+                - strong [ref=e403]: 7/10
+              - generic [ref=e404]: Silence de 6 jours.
+            - generic [ref=e405]:
+              - generic [ref=e406]: il y a 6 j
+              - generic [ref=e407]:
+                - text: Dernière visite ·
+                - strong [ref=e408]: 34 rue de Tocqueville
+            - generic [ref=e409]:
+              - generic [ref=e410]: il y a 14 j
+              - generic [ref=e411]: Dossier AB créé
+        - generic [ref=e412]:
+          - link "Relancer sur WhatsApp" [ref=e413] [cursor=pointer]:
+            - /url: https://wa.me/336XXXXXXXX?text=Bonjour%20Philippe%2C%20je%20repense%20%C3%A0%20votre%20visite%20de%20mardi%20%E2%80%94%20madame%20avait%20eu%20un%20coup%20de%20c%C5%93ur.%20%C3%8Ates-vous%20toujours%20dans%20la%20course%20%3F
+            - img [ref=e414]
+            - text: Relancer sur WhatsApp
+          - button "Pousser un bien" [ref=e416] [cursor=pointer]:
+            - img [ref=e417]
+            - text: Pousser un bien
+          - button "Proposer une visite" [ref=e419] [cursor=pointer]:
+            - img [ref=e420]
+            - text: Proposer une visite
+          - button "Enregistrer un vocal" [ref=e423] [cursor=pointer]:
+            - img [ref=e424]
+            - text: Enregistrer un vocal

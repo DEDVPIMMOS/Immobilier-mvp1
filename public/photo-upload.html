@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#1a56db">
+  <title>Upload photos — ImmOS</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f4ff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.5rem 1rem 3rem;
+      color: #1e293b;
+    }
+
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #1a56db;
+      letter-spacing: -0.5px;
+      margin-bottom: 1.5rem;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 1.25rem;
+      padding: 1.75rem 1.5rem;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 4px 24px rgba(26,86,219,.08);
+    }
+
+    h1 { font-size: 1.1rem; font-weight: 700; margin-bottom: .35rem; }
+    .subtitle { font-size: .875rem; color: #64748b; margin-bottom: 1.5rem; }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: .875rem;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .drop-zone.drag-over { border-color: #1a56db; background: #eff6ff; }
+    .drop-icon { font-size: 2rem; display: block; margin-bottom: .5rem; }
+    .drop-label { font-size: .9rem; color: #475569; margin-bottom: .75rem; }
+
+    .btn-choose {
+      display: inline-block;
+      background: #1a56db;
+      color: #fff;
+      border: none;
+      border-radius: .625rem;
+      padding: .6rem 1.4rem;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      -webkit-appearance: none;
+      transition: background .15s;
+    }
+    .btn-choose:active { background: #1544b0; }
+
+    /* Input file caché derrière le drop zone */
+    #file-input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Thumbnails */
+    .thumbnails {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: .5rem;
+      margin-top: 1.25rem;
+    }
+    .thumb {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: .5rem;
+      overflow: hidden;
+      background: #e2e8f0;
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-count { font-size: .8rem; color: #64748b; text-align: center; margin-top: .5rem; }
+
+    /* Bouton envoyer */
+    .btn-send {
+      width: 100%;
+      margin-top: 1.25rem;
+      padding: .875rem;
+      background: #1a56db;
+      color: #fff;
+      border: none;
+      border-radius: .875rem;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s, opacity .15s;
+      -webkit-appearance: none;
+    }
+    .btn-send:disabled { opacity: .55; cursor: default; }
+    .btn-send:not(:disabled):active { background: #1544b0; }
+
+    /* États */
+    .state-panel { display: none; text-align: center; padding: 1.5rem 0; }
+    .state-panel.visible { display: block; }
+
+    .spinner {
+      width: 2.5rem; height: 2.5rem;
+      border: 3px solid #dbeafe;
+      border-top-color: #1a56db;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .state-icon { font-size: 3rem; display: block; margin-bottom: .75rem; }
+    .state-title { font-size: 1.1rem; font-weight: 700; margin-bottom: .35rem; }
+    .state-body { font-size: .9rem; color: #64748b; }
+
+    .error-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: .75rem;
+      padding: .875rem 1rem;
+      font-size: .875rem;
+      color: #b91c1c;
+      margin-top: 1rem;
+      display: none;
+    }
+    .error-box.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="logo">ImmOS</div>
+
+  <div class="card" id="upload-card">
+    <h1>Ajouter des photos</h1>
+    <p class="subtitle">Jusqu'à 20 photos · Max 10 Mo chacune</p>
+
+    <div class="drop-zone" id="drop-zone">
+      <input type="file" id="file-input" accept="image/*" multiple capture="environment">
+      <span class="drop-icon">📷</span>
+      <p class="drop-label">Glisse tes photos ici ou</p>
+      <span class="btn-choose">Choisir des photos</span>
+    </div>
+
+    <div class="thumbnails" id="thumbnails"></div>
+    <p class="thumb-count" id="thumb-count"></p>
+    <div class="error-box" id="error-box"></div>
+    <button class="btn-send" id="btn-send" disabled>Envoyer</button>
+  </div>
+
+  <!-- Loading -->
+  <div class="card state-panel" id="panel-loading">
+    <div class="spinner"></div>
+    <p class="state-title">Envoi en cours…</p>
+    <p class="state-body">Ne ferme pas cette page.</p>
+  </div>
+
+  <!-- Succès -->
+  <div class="card state-panel" id="panel-success">
+    <span class="state-icon">✅</span>
+    <p class="state-title">Photos envoyées !</p>
+    <p class="state-body" id="success-msg">Ton agent a été notifié.</p>
+  </div>
+
+  <!-- Token expiré (fallback JS) -->
+  <div class="card state-panel" id="panel-expired">
+    <span class="state-icon">⏰</span>
+    <p class="state-title">Lien expiré</p>
+    <p class="state-body">Ce lien n'est plus valide. Demande un nouveau lien à ton agent.</p>
+  </div>
+
+  <script>
+    const token = location.pathname.split('/').pop();
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const thumbnailsEl = document.getElementById('thumbnails');
+    const thumbCount = document.getElementById('thumb-count');
+    const btnSend = document.getElementById('btn-send');
+    const errorBox = document.getElementById('error-box');
+    const uploadCard = document.getElementById('upload-card');
+
+    let selectedFiles = [];
+
+    function showPanel(id) {
+      uploadCard.style.display = 'none';
+      ['panel-loading', 'panel-success', 'panel-expired'].forEach((p) => {
+        document.getElementById(p).classList.toggle('visible', p === id);
+      });
+    }
+
+    function showError(msg) { errorBox.textContent = msg; errorBox.classList.add('visible'); }
+    function hideError() { errorBox.classList.remove('visible'); }
+
+    function renderThumbnails() {
+      thumbnailsEl.innerHTML = '';
+      selectedFiles.slice(0, 9).forEach((file) => {
+        const div = document.createElement('div');
+        div.className = 'thumb';
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        img.onload = () => URL.revokeObjectURL(img.src);
+        div.appendChild(img);
+        thumbnailsEl.appendChild(div);
+      });
+      const n = selectedFiles.length;
+      thumbCount.textContent = n > 0 ? `${n} photo${n > 1 ? 's' : ''} sélectionnée${n > 1 ? 's' : ''}` : '';
+      btnSend.disabled = n === 0;
+    }
+
+    function addFiles(newFiles) {
+      hideError();
+      const seen = new Set(selectedFiles.map((f) => f.name + f.size));
+      const deduped = newFiles.filter((f) => !seen.has(f.name + f.size));
+      selectedFiles = [...selectedFiles, ...deduped].slice(0, 20);
+      if (selectedFiles.length === 20 && newFiles.length > 0) {
+        showError('Maximum 20 photos. Seules les 20 premières ont été conservées.');
+      }
+      renderThumbnails();
+    }
+
+    fileInput.addEventListener('change', () => {
+      addFiles(Array.from(fileInput.files));
+      fileInput.value = '';
+    });
+
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      addFiles(Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/')));
+    });
+
+    btnSend.addEventListener('click', async () => {
+      if (selectedFiles.length === 0) return;
+      hideError();
+
+      const oversized = selectedFiles.filter((f) => f.size > 10 * 1024 * 1024);
+      if (oversized.length > 0) {
+        showError(`${oversized.length} fichier(s) dépasse(nt) 10 Mo : ${oversized.map((f) => f.name).join(', ')}`);
+        return;
+      }
+
+      showPanel('panel-loading');
+
+      const fd = new FormData();
+      selectedFiles.forEach((f) => fd.append('photos', f));
+
+      try {
+        const res = await fetch(`/api/upload/photos/${token}`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.status === 410) { showPanel('panel-expired'); return; }
+
+        if (!res.ok) {
+          uploadCard.style.display = '';
+          showError(data.error || 'Erreur lors de l\'envoi. Réessaie.');
+          return;
+        }
+
+        const n = data.count || selectedFiles.length;
+        document.getElementById('success-msg').textContent =
+          `${n} photo${n > 1 ? 's' : ''} reçue${n > 1 ? 's' : ''}. Ton agent a été notifié ✅`;
+        showPanel('panel-success');
+      } catch (_err) {
+        uploadCard.style.display = '';
+        showError('Erreur réseau. Vérifie ta connexion et réessaie.');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "name": "TOIT — Assistant Immobilier",
+  "short_name": "TOIT",
+  "description": "Votre assistant IA pour les visites immobilières",
+  "start_url": "/upload.html",
+  "display": "standalone",
+  "background_color": "#0f1923",
+  "theme_color": "#D4AF37",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/img/logo-toit.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/img/logo-toit.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nouvelle visite",
+      "short_name": "Visite",
+      "description": "Enregistrer une nouvelle visite",
+      "url": "/upload.html",
+      "icons": [{ "src": "/img/logo-toit.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Voir le tableau de bord",
+      "url": "/dashboard-frontend.html",
+      "icons": [{ "src": "/img/logo-toit.png", "sizes": "192x192" }]
+    }
+  ]
+}

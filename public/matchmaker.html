@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8F7F4">
+  <title>Matchmaker — ImmOS Immobilier</title>
+  <!-- Design System — source de vérité CSS -->
+  <link rel="stylesheet" href="/design-system.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      margin: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, .playfair { font-family: 'Instrument Serif', Georgia, serif; }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(248,247,244,0.9);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 0 20px;
+    }
+    .navbar-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .navbar-logo {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 1.4rem;
+      font-weight: 400;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .navbar-logo em { color: var(--accent); font-style: italic; }
+    .navbar-back {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      color: var(--accent);
+      text-decoration: none;
+      transition: opacity 0.15s;
+      max-width: 260px;
+    }
+    .navbar-back:hover { opacity: 0.75; }
+    .navbar-back span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .navbar-dashboard {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+    .navbar-dashboard:hover { color: var(--text); }
+
+    /* Card */
+    .card {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Section title */
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    /* Filtres bar */
+    .filtres-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 20px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-card);
+    }
+    .filtre-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      background: var(--accent-light);
+      border: 1px solid var(--accent-border);
+      border-radius: 20px;
+      font-size: 12px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .filtre-chip .label {
+      font-weight: 600;
+      color: var(--accent);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .count-badge {
+      margin-left: auto;
+      padding: 5px 14px;
+      background: var(--accent-light);
+      border: 1px solid var(--accent-border);
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    /* Score badge */
+    .score-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .score-green  { background: var(--green-bg);  color: var(--green);  border: 1px solid var(--green-border); }
+    .score-orange { background: var(--amber-bg);  color: var(--amber);  border: 1px solid var(--amber-border); }
+    .score-red    { background: var(--red-bg);    color: var(--red);    border: 1px solid var(--red-border); }
+
+    /* Bien card */
+    .bien-card {
+      padding: var(--space-md);
+      margin-bottom: var(--space-sm);
+    }
+    .bien-adresse {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--text);
+      margin: 0 0 4px 0;
+      line-height: 1.3;
+    }
+    .bien-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .bien-meta .dot { color: var(--line); }
+    .bien-prix {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .bien-prix-m2 {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+    .pourquoi-section {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .pourquoi-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .criteres-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .critere-ok  { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--green); }
+    .critere-nok { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--red); }
+    .critere-ok::before  { content: "✓"; font-weight: 700; }
+    .critere-nok::before { content: "✗"; font-weight: 700; }
+
+    /* Action buttons */
+    .btn-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: none;
+      text-decoration: none;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--text-secondary);
+    }
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .btn-gold {
+      background: var(--accent-light);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+    }
+    .btn-gold:hover {
+      background: var(--accent-bg);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--white);
+      border: 1px solid var(--accent);
+      font-weight: 600;
+    }
+    .btn-primary:hover {
+      opacity: 0.88;
+    }
+
+    /* Header section */
+    .page-header {
+      padding: var(--space-md) 0 20px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: var(--space-md);
+    }
+    .page-header-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .source-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, var(--line-light) 25%, var(--line) 50%, var(--line-light) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: var(--radius-sm);
+    }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+    /* Touch targets */
+    .touch-target { min-height: 44px; display: inline-flex; align-items: center; }
+
+    /* Divider in card header */
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    /* Source tag on card */
+    .source-tag {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="navbar-inner">
+      <a href="/dashboard-frontend.html" class="navbar-logo">Imm<em>OS</em></a>
+      <a id="navBack" href="/dashboard-frontend.html" class="navbar-back touch-target">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:16px;height:16px;flex-shrink:0;">
+          <path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/>
+        </svg>
+        <span id="navNom">Acquéreur</span>
+      </a>
+      <a href="/dashboard-frontend.html" class="navbar-dashboard">Dashboard</a>
+    </div>
+  </nav>
+
+  <div style="max-width:1100px;margin:0 auto;padding:0 20px 60px;">
+
+    <!-- Page header -->
+    <div class="page-header">
+      <h1 class="playfair" style="font-size:1.7rem;font-weight:400;margin:0;color:var(--text);">
+        Biens concurrents — <span id="headerNom" style="color:var(--accent);">…</span>
+      </h1>
+      <div class="page-header-subtitle">
+        Matching automatique &nbsp;·&nbsp; sources :
+        <span class="source-chip">SeLoger</span>
+        <span class="source-chip">PAP</span>
+        <span class="source-chip">LeBoncoin</span>
+        <span class="source-chip">Belles Demeures</span>
+      </div>
+    </div>
+
+    <!-- Filtres décoratifs -->
+    <div class="filtres-bar" id="filtresBar">
+      <div class="filtre-chip"><span class="label">Profil</span> <span id="fProfil">—</span></div>
+      <div class="filtre-chip"><span class="label">Budget</span> <span id="fBudget">—</span></div>
+      <div class="filtre-chip"><span class="label">Surface</span> <span id="fSurface">—</span></div>
+      <div class="filtre-chip"><span class="label">Secteurs</span> <span id="fSecteurs">—</span></div>
+      <div class="filtre-chip"><span class="label">Critères</span> <span id="fCriteres">—</span></div>
+      <span class="count-badge" id="countBadge">… biens</span>
+    </div>
+
+    <!-- Loading skeleton -->
+    <div id="loadingState">
+      <div class="card bien-card" style="margin-bottom:16px;">
+        <div class="skeleton" style="height:22px;width:55%;margin-bottom:10px;"></div>
+        <div class="skeleton" style="height:14px;width:70%;margin-bottom:16px;"></div>
+        <div class="skeleton" style="height:18px;width:30%;margin-bottom:6px;"></div>
+        <div class="skeleton" style="height:12px;width:20%;margin-bottom:16px;"></div>
+        <div style="display:flex;gap:8px;">
+          <div class="skeleton" style="height:32px;width:100px;border-radius:8px;"></div>
+          <div class="skeleton" style="height:32px;width:140px;border-radius:8px;"></div>
+          <div class="skeleton" style="height:32px;width:130px;border-radius:8px;"></div>
+        </div>
+      </div>
+      <div class="card bien-card">
+        <div class="skeleton" style="height:22px;width:60%;margin-bottom:10px;"></div>
+        <div class="skeleton" style="height:14px;width:65%;margin-bottom:16px;"></div>
+        <div class="skeleton" style="height:18px;width:28%;margin-bottom:6px;"></div>
+        <div class="skeleton" style="height:12px;width:18%;margin-bottom:16px;"></div>
+        <div style="display:flex;gap:8px;">
+          <div class="skeleton" style="height:32px;width:100px;border-radius:8px;"></div>
+          <div class="skeleton" style="height:32px;width:140px;border-radius:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results container -->
+    <div id="resultsContainer" style="display:none;"></div>
+
+    <!-- État vide -->
+    <div id="emptyState" style="display:none;text-align:center;padding:60px 20px;color:var(--text-muted);">
+      <div style="font-size:48px;margin-bottom:16px;">🏠</div>
+      <p style="font-size:18px;color:var(--text-secondary);margin:0 0 8px 0;">Aucun bien correspondant trouvé</p>
+      <p style="font-size:14px;margin:0;color:var(--text-muted);">Les biens correspondant au profil de cet acquéreur apparaîtront ici</p>
+    </div>
+
+    <!-- Erreur state -->
+    <div id="errorState" style="display:none;text-align:center;padding:60px 20px;">
+      <div style="font-size:40px;margin-bottom:12px;">⚠️</div>
+      <p style="font-size:16px;color:var(--text-secondary);margin:0 0 6px 0;" id="errorMsg">Une erreur est survenue</p>
+      <p style="font-size:13px;color:var(--text-muted);margin:0;">Vérifiez votre connexion et rechargez la page</p>
+    </div>
+
+  </div>
+
+  <script>
+    // ─── Auth ───────────────────────────────────────────────────────────────
+    function authHeaders() {
+      const token = localStorage.getItem('token');
+      return token
+        ? { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+        : { 'Content-Type': 'application/json' };
+    }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────────
+    function scoreClass(score) {
+      if (score >= 80) return 'score-green';
+      if (score >= 60) return 'score-orange';
+      return 'score-red';
+    }
+
+    function formatPrix(val) {
+      if (!val && val !== 0) return '—';
+      return Number(val).toLocaleString('fr-FR') + ' €';
+    }
+
+    function formatPrixM2(prix, surface) {
+      if (!prix || !surface || surface === 0) return null;
+      return Math.round(Number(prix) / Number(surface)).toLocaleString('fr-FR') + ' €/m²';
+    }
+
+    function secteursList(acq) {
+      const raw = acq.secteurs || acq.zones_recherche || null;
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw.map(s => String(s).toLowerCase().trim());
+      if (typeof raw === 'string') {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed.map(s => String(s).toLowerCase().trim());
+        } catch(e) {}
+        return raw.split(/[,;\/]/).map(s => s.toLowerCase().trim()).filter(Boolean);
+      }
+      return [];
+    }
+
+    function buildCriteres(bien, acq) {
+      const criteres = [];
+
+      // Budget
+      const prix = Number(bien.prix || bien.price || bien.prix_vente || 0);
+      const prixMax = Number(acq.prix_max || acq.budget_max || 0);
+      if (prixMax > 0) {
+        if (prix <= prixMax) criteres.push({ ok: true,  label: 'Budget OK' });
+        else criteres.push({ ok: false, label: 'Hors budget' });
+      }
+
+      // Surface
+      const surface = Number(bien.surface || bien.superficie || 0);
+      const surfaceMin = Number(acq.surface_min || 0);
+      if (surfaceMin > 0) {
+        if (surface >= surfaceMin) criteres.push({ ok: true,  label: surface + ' m²' });
+        else criteres.push({ ok: false, label: surface + ' m² (min ' + surfaceMin + ' m²)' });
+      }
+
+      // Nb pièces / chambres
+      const nbPieces = Number(bien.nb_pieces || bien.pieces || bien.chambres || bien.nb_chambres || 0);
+      const nbPiecesMin = Number(acq.nb_pieces_min || acq.nb_chambres_min || 0);
+      if (nbPiecesMin > 0 && nbPieces > 0) {
+        if (nbPieces >= nbPiecesMin) criteres.push({ ok: true,  label: nbPieces + ' ch.' });
+        else criteres.push({ ok: false, label: nbPieces + ' ch. (min ' + nbPiecesMin + ')' });
+      }
+
+      // Secteur
+      const secteurs = secteursList(acq);
+      if (secteurs.length > 0) {
+        const ville = String(bien.ville || bien.city || bien.localisation || bien.adresse || '').toLowerCase();
+        const cp = String(bien.code_postal || bien.cp || '').toLowerCase();
+        const inSecteur = secteurs.some(s => ville.includes(s) || s.includes(ville.split(' ')[0]) || cp.startsWith(s));
+        if (inSecteur) criteres.push({ ok: true,  label: 'Secteur OK' });
+        else criteres.push({ ok: false, label: 'Secteur non ciblé' });
+      }
+
+      // Features / critères spéciaux de l'acquéreur
+      const features = bien.features || bien.equipements || bien.caracteristiques || [];
+      const critAcq = acq.criteres_importants || acq.criteres || acq.features || [];
+      if (Array.isArray(critAcq) && critAcq.length > 0) {
+        critAcq.slice(0, 3).forEach(c => {
+          const cStr = String(c).toLowerCase();
+          const found = Array.isArray(features) && features.some(f => String(f).toLowerCase().includes(cStr));
+          criteres.push({ ok: found, label: String(c) });
+        });
+      } else if (typeof critAcq === 'string' && critAcq.trim()) {
+        critAcq.split(/[,;]/).slice(0, 3).forEach(c => {
+          criteres.push({ ok: false, label: c.trim() });
+        });
+      }
+
+      return criteres;
+    }
+
+    function renderCritere(c) {
+      const cls = c.ok ? 'critere-ok' : 'critere-nok';
+      return `<span class="${cls}">${escHtml(c.label)}</span>`;
+    }
+
+    function escHtml(str) {
+      if (!str && str !== 0) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getAdresse(bien) {
+      return bien.adresse || bien.titre || bien.title || bien.libelle || '(adresse inconnue)';
+    }
+
+    function getVille(bien) {
+      return bien.ville || bien.city || bien.localisation || '';
+    }
+
+    function getSurface(bien) {
+      return bien.surface || bien.superficie || null;
+    }
+
+    function getNbPieces(bien) {
+      return bien.nb_pieces || bien.pieces || bien.chambres || bien.nb_chambres || null;
+    }
+
+    function getSecteur(bien) {
+      return bien.secteur || bien.quartier || bien.arrondissement || '';
+    }
+
+    function getSource(bien) {
+      return bien.source || bien.origine || '';
+    }
+
+    function renderBienCard(bien, acq, idx) {
+      const score = Number(bien.score || bien.matching_score || bien.score_matching || 0);
+      const scoreDisp = score > 0 ? Math.round(score) : null;
+      const adresse = getAdresse(bien);
+      const ville = getVille(bien);
+      const surface = getSurface(bien);
+      const nbPieces = getNbPieces(bien);
+      const secteur = getSecteur(bien);
+      const source = getSource(bien);
+      const prix = bien.prix || bien.price || bien.prix_vente || null;
+      const prixM2 = formatPrixM2(prix, surface);
+      const criteres = buildCriteres(bien, acq);
+
+      const metaParts = [];
+      if (surface) metaParts.push(surface + ' m²');
+      if (nbPieces) metaParts.push(nbPieces + ' ch.');
+      if (secteur) metaParts.push(secteur);
+      const features = bien.features || bien.equipements || [];
+      if (Array.isArray(features) && features.length > 0) {
+        features.slice(0, 2).forEach(f => metaParts.push(String(f)));
+      }
+
+      const metaHtml = metaParts.map((p, i) =>
+        (i > 0 ? '<span class="dot">·</span>' : '') + escHtml(p)
+      ).join(' ');
+
+      const acqPrenom = (acq.prenom || acq.nom || 'l\'acquéreur').split(' ')[0];
+
+      return `
+        <div class="card bien-card">
+          <div class="card-top">
+            <div style="flex:1;min-width:0;">
+              <h2 class="bien-adresse">${escHtml(adresse)}${ville ? '<span style="color:var(--text-muted);font-weight:400;">, ' + escHtml(ville) + '</span>' : ''}</h2>
+              <div class="bien-meta">${metaHtml || '<span style="color:var(--text-muted)">Données non disponibles</span>'}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+              ${scoreDisp !== null ? `<span class="score-badge ${scoreClass(scoreDisp)}">SCORE : ${scoreDisp}%</span>` : ''}
+              ${source ? `<span class="source-tag">${escHtml(source)}</span>` : ''}
+            </div>
+          </div>
+
+          <div class="bien-prix">${prix ? formatPrix(prix) : '—'}</div>
+          ${prixM2 ? `<div class="bien-prix-m2">${prixM2}</div>` : '<div style="margin-bottom:14px;"></div>'}
+
+          <div class="pourquoi-section">
+            <div class="pourquoi-title">Pourquoi ce bien correspond</div>
+            <div class="criteres-list">
+              ${criteres.length > 0
+                ? criteres.map(renderCritere).join('')
+                : '<span style="font-size:12px;color:var(--text-muted);">Données insuffisantes pour analyse</span>'}
+            </div>
+          </div>
+
+          <div class="btn-actions">
+            <button class="btn btn-ghost" onclick="alert('Fonctionnalité prochainement disponible')">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:13px;height:13px;">
+                <path d="M3 4a2 2 0 0 0-2 2v1.161l8.441 4.221a1.25 1.25 0 0 0 1.118 0L19 7.162V6a2 2 0 0 0-2-2H3Z"/>
+                <path d="m19 8.839-7.77 3.885a2.75 2.75 0 0 1-2.46 0L1 8.839V14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.839Z"/>
+              </svg>
+              Contacter agence
+            </button>
+            <button class="btn btn-gold" onclick="alert('Fonctionnalité prochainement disponible')">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:13px;height:13px;">
+                <path d="M3.105 2.289a.75.75 0 0 0-.826.95l1.414 4.925A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.896 28.896 0 0 0 15.293-7.154.75.75 0 0 0 0-1.115A28.897 28.897 0 0 0 3.105 2.289Z"/>
+              </svg>
+              Envoyer fiche à ${escHtml(acqPrenom)}
+            </button>
+            <a class="btn btn-ghost" href="/upload.html?acq=${encodeURIComponent(acq.id || acq._id || '')}">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:13px;height:13px;">
+                <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"/>
+              </svg>
+              Ajouter dossier AB
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    // ─── Main ────────────────────────────────────────────────────────────────
+    (async function init() {
+      const params = new URLSearchParams(location.search);
+      const acqId = params.get('id');
+
+      if (!acqId) {
+        document.getElementById('loadingState').style.display = 'none';
+        document.getElementById('emptyState').style.display = 'block';
+        document.getElementById('headerNom').textContent = 'Aucun acquéreur sélectionné';
+        document.getElementById('countBadge').textContent = '0 bien';
+        return;
+      }
+
+      try {
+        // Fetch acquéreur
+        const acqRes = await fetch(`/api/mvp2/acquereur/${acqId}`, { headers: authHeaders() });
+        if (!acqRes.ok) throw new Error('Acquéreur introuvable (HTTP ' + acqRes.status + ')');
+        const acq = await acqRes.json();
+
+        const nomComplet = [acq.prenom, acq.nom].filter(Boolean).join(' ') || 'Acquéreur';
+
+        // Update navbar + title
+        document.getElementById('navNom').textContent = nomComplet;
+        document.getElementById('navBack').href = '/dossier-ab.html?id=' + encodeURIComponent(acqId);
+        document.getElementById('headerNom').textContent = nomComplet;
+        document.title = 'Matchmaker — ' + nomComplet + ' · ImmOS';
+
+        // Filtres décoratifs
+        document.getElementById('fProfil').textContent = acq.type_recherche || acq.profil || 'Acheteur';
+
+        const prixIdeal = acq.prix_ideal || acq.budget_ideal || acq.prix_max;
+        document.getElementById('fBudget').textContent = prixIdeal
+          ? '≤ ' + Number(prixIdeal).toLocaleString('fr-FR') + ' €'
+          : 'Non défini';
+
+        document.getElementById('fSurface').textContent = acq.surface_min
+          ? '≥ ' + acq.surface_min + ' m²'
+          : 'Non défini';
+
+        const secteursArr = secteursList(acq);
+        document.getElementById('fSecteurs').textContent = secteursArr.length > 0
+          ? secteursArr.slice(0, 3).join(', ') + (secteursArr.length > 3 ? '…' : '')
+          : 'Non défini';
+
+        const critAcq = acq.criteres_importants || acq.criteres || acq.features || '';
+        let critText = 'Non défini';
+        if (Array.isArray(critAcq) && critAcq.length > 0) {
+          critText = critAcq.slice(0, 2).join(', ') + (critAcq.length > 2 ? '…' : '');
+        } else if (typeof critAcq === 'string' && critAcq.trim()) {
+          critText = critAcq.split(/[,;]/)[0].trim();
+        }
+        document.getElementById('fCriteres').textContent = critText;
+
+        // Fetch recommendations
+        const recRes = await fetch(`/api/mvp2/recommendations/${acqId}`, { headers: authHeaders() });
+        if (!recRes.ok) throw new Error('Erreur chargement recommandations (HTTP ' + recRes.status + ')');
+        const recData = await recRes.json();
+
+        // L'API retourne { recommendations: [{ bien: {id,adresse}, score_match: 0-1, raisons, action }] }
+        const rawRecs = Array.isArray(recData) ? recData : (recData.recommendations || recData.data || recData.biens || []);
+        // Aplatir : { bien: {...}, score_match } → { ...bien, score: score_match*100 }
+        const recs = rawRecs.map(item => {
+          if (item && item.bien) {
+            return Object.assign({}, item.bien, {
+              score: Math.round((item.score_match || 0) * 100),
+              raisons: item.raisons || [],
+              action: item.action || ''
+            });
+          }
+          return item;
+        });
+
+        document.getElementById('loadingState').style.display = 'none';
+
+        if (!recs || recs.length === 0) {
+          document.getElementById('emptyState').style.display = 'block';
+          document.getElementById('countBadge').textContent = '0 bien';
+          return;
+        }
+
+        document.getElementById('countBadge').textContent = recs.length + ' bien' + (recs.length > 1 ? 's' : '') + ' trouvé' + (recs.length > 1 ? 's' : '');
+
+        const container = document.getElementById('resultsContainer');
+        container.style.display = 'block';
+        container.innerHTML = recs.map((bien, idx) => renderBienCard(bien, acq, idx)).join('');
+
+      } catch (err) {
+        document.getElementById('loadingState').style.display = 'none';
+        document.getElementById('errorState').style.display = 'block';
+        document.getElementById('errorMsg').textContent = err.message || 'Une erreur est survenue';
+        document.getElementById('countBadge').textContent = '—';
+        console.error('[Matchmaker]', err);
+      }
+    })();
+  </script>
+
+</body>
+</html>

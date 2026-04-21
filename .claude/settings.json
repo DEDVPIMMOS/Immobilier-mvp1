@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "defaultMode": "bypassPermissions"
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const f=process.env.CLAUDE_TOOL_INPUT; if(f && (f.endsWith('.html')||f.endsWith('.css'))) console.log('💡 Rappel : lance /design-review sur ce fichier');\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '✅ Checklist fin de session : /simplify sur les fichiers modifiés | /supabase-check si tu as touché la DB'"
+          }
+        ]
+      }
+    ]
+  },
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--project-url",
+        "https://fiideudnmdeuwlmyhiut.supabase.co",
+        "--anon-key",
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZpaWRldWRubWRldXdsbXloaXV0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAzODgxMzgsImV4cCI6MjA4NTk2NDEzOH0.uafy0yOXI5fyY_gkf6dsgRV6Nop73zsRlPxQLhEWir4"
+      ]
+    }
+  }
+}

@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Compte-rendu — ImmOS Immobilier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/design-system.css">
+  <style>
+    :root {
+      --toit-bg: #0B0D10;
+      --toit-text: #E8E5DE;
+      --toit-text-muted: rgba(232,229,222,0.6);
+      --toit-border: rgba(232,229,222,0.12);
+      --toit-accent: #C9B88C;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 400;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--toit-bg);
+      color: var(--toit-text);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Sticky top bar */
+    .header-logo {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11,13,16,0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--toit-border);
+      padding: 12px 20px 14px;
+    }
+    .header-logo-inner { display: flex; align-items: center; gap: 12px; max-width: 480px; margin: 0 auto; position: relative; }
+    .back-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(232,229,222,0.07);
+      border: 1px solid var(--toit-border);
+      color: var(--toit-text-muted);
+      font-size: 18px;
+      cursor: pointer;
+      text-decoration: none;
+      line-height: 1;
+      transition: background 0.2s, color 0.2s;
+    }
+    .back-btn:hover { background: rgba(232,229,222,0.13); color: var(--toit-text); }
+    .header-logo-center { flex: 1; text-align: center; }
+    .header-logo-center img { max-height: 28px; width: auto; display: inline-block; }
+    .header-logo-center .logo-text { font-size: 15px; font-weight: 600; letter-spacing: 0.1em; color: var(--toit-text); }
+    .header-logo-center .subtitle { font-size: 10px; letter-spacing: 0.15em; color: var(--toit-text-muted); text-transform: uppercase; margin-top: 1px; }
+    /* Address line in sticky header */
+    .header-address-bar { max-width: 480px; margin: 8px auto 0; padding: 0 52px; }
+    .header-address-bar .addr-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--toit-accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-address-bar .addr-meta { font-size: 12px; color: var(--toit-text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .container { max-width: 480px; margin: 0 auto; padding: 0 24px 32px; }
+
+    .header { margin-bottom: 32px; }
+    .header h1 { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 22px; font-weight: 600; margin: 0; letter-spacing: 0.02em; color: var(--toit-accent); }
+    .header-meta { font-size: 13px; color: var(--toit-text-muted); margin-top: 6px; }
+
+    .tabs {
+      display: flex;
+      background: rgba(232,229,222,0.04);
+      border: 1px solid var(--toit-border);
+      border-radius: 16px;
+      padding: 4px;
+      margin-bottom: 24px;
+      gap: 4px;
+    }
+    .tab {
+      flex: 1;
+      min-height: 44px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 500;
+      font-family: inherit;
+      border: none;
+      background: transparent;
+      color: rgba(232,229,222,0.45);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab:hover { color: rgba(232,229,222,0.75); }
+    .tab.active { background: rgba(11,13,16,0.9); color: var(--toit-text); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+
+    .card {
+      background: rgba(232,229,222,0.04);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+      padding: 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.6s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .report-text {
+      width: 100%;
+      min-height: 200px;
+      padding: 20px;
+      border: 1px solid var(--toit-border);
+      border-radius: 16px;
+      font-size: 16px;
+      line-height: 1.6;
+      font-family: inherit;
+      font-weight: 300;
+      color: var(--toit-text);
+      background: rgba(232,229,222,0.03);
+      resize: vertical;
+    }
+    .report-text:read-only { background: rgba(232,229,222,0.02); }
+
+    .btn {
+      min-height: 48px;
+      padding: 0 24px;
+      font-size: 15px;
+      font-weight: 600;
+      font-family: inherit;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.2s, opacity 0.2s;
+      margin-top: 16px;
+      width: 100%;
+      letter-spacing: 0.01em;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-copy { background: linear-gradient(135deg, #C9B88C 0%, #C9A227 100%); color: #0B0D10; }
+    .btn-copy:hover { opacity: 0.92; }
+
+    .regen-section {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .regen-section label { font-size: 14px; color: var(--toit-text-muted); display: block; margin-bottom: 12px; }
+    .regen-section input {
+      width: 100%;
+      padding: 16px;
+      border: 1px solid var(--toit-border);
+      border-radius: 16px;
+      font-size: 16px;
+      background: rgba(232,229,222,0.04);
+      color: var(--toit-text);
+      margin-bottom: 12px;
+    }
+    .regen-section input::placeholder { color: rgba(232,229,222,0.4); }
+    .quick-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .quick-btns button {
+      padding: 10px 18px;
+      font-size: 14px;
+      background: rgba(232,229,222,0.04);
+      border: 1px solid var(--toit-border);
+      border-radius: 12px;
+      color: var(--toit-text);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .quick-btns button:hover { background: rgba(232,229,222,0.08); }
+    .regen-info { font-size: 13px; color: var(--toit-text-muted); margin-top: 8px; }
+
+    .loading-block {
+      text-align: center;
+      padding: 48px 24px;
+      background: rgba(232,229,222,0.03);
+      border: 1px solid var(--toit-border);
+      border-radius: 24px;
+    }
+    .loading-block .skeleton { background: linear-gradient(90deg, rgba(232,229,222,0.05) 25%, rgba(232,229,222,0.1) 50%, rgba(232,229,222,0.05) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 8px; height: 16px; margin: 0 auto 12px; }
+    @keyframes shimmer { to { background-position: 200% 0; } }
+    .loading-block p { margin: 0; font-size: 16px; color: var(--toit-text); }
+    .loading-block .hint { font-size: 14px; color: var(--toit-text-muted); margin-top: 12px; }
+
+    .status-card { background: rgba(232,229,222,0.04); border: 1px solid var(--toit-border); border-radius: 20px; padding: 24px 28px; margin-bottom: 20px; }
+    .status { font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+    .status.reçu::before, .status.transcription::before, .status.nettoyage::before, .status.rédaction::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: rgba(201,184,140,0.9); animation: pulse-dot 1.2s ease-in-out infinite; }
+    @keyframes pulse-dot { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+    .status.reçu, .status.transcription, .status.nettoyage, .status.rédaction { color: rgba(201,184,140,0.9); }
+    .status.prêt { color: #5BA87A; }
+    .status.erreur { color: #FF6B6B; }
+    .meta { font-size: 13px; color: rgba(255,255,255,0.45); margin-top: 6px; }
+    .error-msg { margin-top: 14px; padding: 14px 16px; background: rgba(255,107,107,0.12); color: #FF6B6B; border-radius: 14px; font-size: 13px; border: 1px solid rgba(255,107,107,0.2); }
+    .attribution-warning { margin-top: 14px; padding: 14px 16px; background: rgba(201,184,140,0.08); color: rgba(201,184,140,0.9); border-radius: 14px; font-size: 13px; border: 1px solid rgba(201,184,140,0.2); }
+
+    .results-section { display: none; }
+    .results-section.visible { display: block; }
+
+    .back-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--toit-text-muted); text-decoration: none; }
+    .back-link:hover { color: var(--toit-accent); }
+
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translate(-50%, 120%);
+      background: rgba(11,13,16,0.95);
+      border: 1px solid var(--toit-border);
+      color: #5BA87A;
+      padding: 16px 28px;
+      border-radius: 16px;
+      font-weight: 500;
+      z-index: 9999;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .toast.visible { transform: translate(-50%, 0); }
+
+    .dictee-view { display: none; }
+    .dictee-view.visible { display: block; }
+    .dictee-checklist-view { margin-bottom: 24px; padding: 20px; background: rgba(232,229,222,0.03); border: 1px solid var(--toit-border); border-radius: 16px; }
+    .dictee-checklist-view .title { font-size: 14px; color: var(--toit-text-muted); margin-bottom: 12px; }
+    .dictee-item-view { display: flex; align-items: center; gap: 12px; padding: 10px 0; font-size: 14px; color: var(--toit-text); border-bottom: 1px solid rgba(232,229,222,0.06); }
+    .dictee-item-view:last-child { border-bottom: none; }
+    .dictee-item-view .check-icon { width: 22px; height: 22px; border: 2px solid var(--toit-border); border-radius: 6px; flex-shrink: 0; transition: all 0.35s ease; position: relative; }
+    .dictee-item-view.checked .check-icon { background: #5BA87A; border-color: #5BA87A; box-shadow: 0 0 12px rgba(91,168,122,0.4); }
+    .dictee-item-view.checked .check-icon::after { content: ''; position: absolute; left: 6px; top: 3px; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .dictee-bullets { white-space: pre-wrap; font-size: 15px; line-height: 1.6; margin-top: 16px; }
+    .word-counter { font-size: 11px; color: rgba(232,229,222,0.4); text-align: right; margin-top: 6px; min-height: 16px; }
+    .word-counter .modified { color: var(--toit-accent); opacity: 0.85; }
+
+    /* Résumé collapsible */
+    .summary-block { background: rgba(232,229,222,0.04); border: 1px solid var(--toit-border); border-radius: 20px; margin-bottom: 20px; overflow: hidden; }
+    .summary-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; background: none; border: none; color: var(--toit-text); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-align: left; }
+    .summary-toggle-label { display: flex; align-items: center; gap: 8px; }
+    .summary-toggle-label::before { content: '✦'; font-size: 10px; color: var(--toit-accent); }
+    .summary-chevron { font-size: 12px; color: var(--toit-text-muted); transition: transform 0.25s; }
+    .summary-block.open .summary-chevron { transform: rotate(180deg); }
+    .summary-body { display: none; padding: 0 20px 18px; }
+    .summary-block.open .summary-body { display: block; }
+    .summary-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+    .summary-row-label { color: var(--toit-text-muted); flex-shrink: 0; min-width: 90px; }
+    .score-bar-wrap { flex: 1; display: flex; align-items: center; gap: 8px; }
+    .score-bar-track { flex: 1; height: 4px; border-radius: 999px; background: rgba(232,229,222,0.1); }
+    .score-bar-fill { height: 4px; border-radius: 999px; }
+    .score-num { font-size: 13px; color: var(--toit-accent); font-weight: 600; white-space: nowrap; }
+    .summary-list { list-style: none; padding: 0; margin: 0; }
+    .summary-list li { font-size: 13px; color: var(--toit-text); padding: 2px 0; }
+    .summary-list li::before { content: '· '; color: var(--toit-accent); }
+    .summary-divider { height: 1px; background: var(--toit-border); margin: 10px 0; }
+
+    /* Print button */
+    .btn-print {
+      min-height: 36px;
+      padding: 0 16px;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      background: transparent;
+      border: 1px solid var(--toit-accent);
+      border-radius: 10px;
+      color: var(--toit-accent);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .btn-print:hover { background: rgba(201,184,140,0.08); }
+
+    /* Loading steps */
+    .loading-steps { margin-top: 20px; text-align: left; }
+    .loading-step { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; border-bottom: 1px solid rgba(232,229,222,0.06); }
+    .loading-step:last-child { border-bottom: none; }
+    .loading-step-icon { font-size: 18px; width: 28px; text-align: center; flex-shrink: 0; }
+    .loading-step-label { flex: 1; }
+    .loading-step.done .loading-step-label { color: #5BA87A; }
+    .loading-step.active .loading-step-label { color: var(--toit-accent); }
+    .loading-step.pending .loading-step-label { color: rgba(232,229,222,0.4); }
+    .loading-step-status { font-size: 14px; }
+
+    /* Score level badge */
+    .score-level { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; display: inline-block; margin-left: 8px; }
+
+    /* Duration display */
+    .duration-tag { font-size: 12px; color: rgba(232,229,222,0.5); margin-top: 2px; }
+
+    /* Generating placeholder */
+    .generating-placeholder { text-align: center; padding: 32px 20px; color: var(--toit-text-muted); font-size: 14px; }
+    .generating-placeholder .gen-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid rgba(201,184,140,0.3); border-top-color: var(--toit-accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 8px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media print { .no-print { display: none !important; } }
+
+    /* Page transition — failsafe: never stay invisible */
+    body { opacity: 0; transition: opacity 0.25s ease; }
+    body.loaded { opacity: 1; }
+    @keyframes forceVisible { to { opacity: 1; } }
+    body { animation: forceVisible 0s 2s forwards; }
+    </style>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <link rel="apple-touch-icon" href="/img/logo-toit.png">
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+</head>
+<body>
+  <header class="header-logo">
+    <div class="header-logo-inner">
+      <a class="back-btn" href="#" onclick="window.history.back();return false;" title="Retour" aria-label="Retour">&#8592;</a>
+      <div class="header-logo-center">
+        <img src="/img/logo-toit.png" alt="ImmOS Immobilier" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
+        <div id="logoFallback" style="display:none;">
+          <span class="logo-text">ImmOS</span>
+        </div>
+        <p class="subtitle">Compte-Rendu IA</p>
+      </div>
+      <button type="button" class="btn-print no-print" onclick="window.print()" title="Imprimer le CR" aria-label="Imprimer">🖨️ Imprimer</button>
+    </div>
+    <div class="header-address-bar" id="headerAddressBar" style="display:none;">
+      <div class="addr-title" id="headerAddrTitle"></div>
+      <div class="addr-meta" id="headerAddrMeta"></div>
+    </div>
+  </header>
+
+  <div class="container">
+    <header class="header" id="mainHeader">
+      <h1 id="headerTitle">Chargement…</h1>
+      <div class="header-meta" id="headerMeta"></div>
+    </header>
+
+    <div id="loadingCard" class="status-card">
+      <div id="content">
+        <div class="status" id="status">Chargement…</div>
+        <div class="meta" id="meta"></div>
+        <div id="loadingBlock" class="loading-block" style="display:none;">
+          <div class="loading-steps">
+            <div class="loading-step done" id="stepUpload">
+              <span class="loading-step-icon">⬆️</span>
+              <span class="loading-step-label">Upload reçu</span>
+              <span class="loading-step-status">✓</span>
+            </div>
+            <div class="loading-step pending" id="stepTranscription">
+              <span class="loading-step-icon">🎙️</span>
+              <span class="loading-step-label">Transcription audio</span>
+              <span class="loading-step-status" id="stepTranscriptionStatus">○</span>
+            </div>
+            <div class="loading-step pending" id="stepRedaction">
+              <span class="loading-step-icon">📝</span>
+              <span class="loading-step-label">Rédaction du CR</span>
+              <span class="loading-step-status" id="stepRedactionStatus">○</span>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:20px;">Jusqu'à 30 min pour les longs enregistrements. Vous pouvez fermer et revenir.</p>
+        </div>
+        <div id="attributionWarning" class="attribution-warning" hidden role="alert"></div>
+        <div id="errorBlock" class="error-msg" hidden></div>
+      </div>
+    </div>
+
+    <div id="summaryBlock" class="summary-block" style="display:none;">
+      <button type="button" class="summary-toggle" id="summaryToggle" onclick="(function(b){b.closest('.summary-block').classList.toggle('open');})(this)">
+        <span class="summary-toggle-label">Résumé de la visite</span>
+        <span class="summary-chevron">▼</span>
+      </button>
+      <div class="summary-body" id="summaryBody"></div>
+    </div>
+
+    <div id="resultsWrap" class="results-section">
+      <div id="dicteeView" class="dictee-view">
+        <div class="dictee-checklist-view" id="dicteeChecklistView">
+          <p class="title">Checklist détectée</p>
+          <div class="dictee-item-view" data-key="points_forts"><span class="check-icon"></span> Points forts du bien</div>
+          <div class="dictee-item-view" data-key="points_faibles"><span class="check-icon"></span> Points faibles / objections</div>
+          <div class="dictee-item-view" data-key="verbatim"><span class="check-icon"></span> Verbatim important</div>
+          <div class="dictee-item-view" data-key="budget"><span class="check-icon"></span> Budget / financement</div>
+          <div class="dictee-item-view" data-key="timing"><span class="check-icon"></span> Timing / urgence</div>
+          <div class="dictee-item-view" data-key="concurrence"><span class="check-icon"></span> Concurrence évoquée</div>
+          <div class="dictee-item-view" data-key="prochaine_etape"><span class="check-icon"></span> Prochaine étape convenue</div>
+        </div>
+        <div class="card">
+          <label style="font-size:14px;color:var(--toit-text-muted);">Éléments extraits</label>
+          <pre id="dicteeBullets" class="dictee-bullets"></pre>
+          <button type="button" class="btn btn-copy" id="btnCopyDictee" style="margin-top:16px;">Copier la liste</button>
+        </div>
+      </div>
+
+      <div id="visiteView">
+      <div class="tabs" id="tabs">
+        <button type="button" class="tab active" data-tab="vendor">Message propriétaire</button>
+        <button type="button" class="tab" data-tab="internal">Message pour le manager</button>
+      </div>
+
+      <div class="card">
+        <div class="tab-panel active" id="panelVendor">
+          <textarea id="editVendor" class="report-text" placeholder="—"></textarea>
+          <div class="word-counter" id="counterVendor"></div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-copy" id="btnCopyVendor" style="flex:1;">Copier</button>
+            <button type="button" class="btn btn-copy" id="btnWhatsAppVendor" style="flex:1;background:rgba(37,211,102,0.15);border-color:rgba(37,211,102,0.3);">WhatsApp</button>
+            <button type="button" class="btn btn-copy" id="btnEmailVendor" style="flex:1;background:rgba(59,130,246,0.15);border-color:rgba(59,130,246,0.3);">Email</button>
+            <button type="button" class="btn" id="btnSaveVendor" style="flex:1;background:rgba(91,168,122,0.2);color:#5BA87A;border:1px solid rgba(91,168,122,0.5);">Enregistrer</button>
+          </div>
+        </div>
+        <div class="tab-panel" id="panelInternal">
+          <textarea id="editInternal" class="report-text" placeholder="—"></textarea>
+          <div class="word-counter" id="counterInternal"></div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-copy" id="btnCopyInternal" style="flex:1;">Copier</button>
+            <button type="button" class="btn" id="btnSaveInternal" style="flex:1;background:rgba(91,168,122,0.2);color:#5BA87A;border:1px solid rgba(91,168,122,0.5);">Enregistrer</button>
+          </div>
+        </div>
+
+        <div id="regenBlock" class="regen-section" style="display:none;">
+          <label>Retoucher le ton</label>
+          <div class="quick-btns" id="quickInstructions"></div>
+          <input type="text" id="regenInstructions" placeholder="Plus formel, Raccourcir…">
+          <div style="display:flex;gap:12px;margin-top:12px;">
+            <button type="button" class="btn btn-copy" id="btnRegenVendor" style="width:auto;flex:1;">Retoucher message propriétaire</button>
+            <button type="button" class="btn btn-copy" id="btnRegenInternal" style="width:auto;flex:1;">Retoucher message manager</button>
+          </div>
+          <p class="regen-info" id="regenCounter"></p>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:16px;margin-top:24px;flex-wrap:wrap;">
+      <a href="/upload.html" class="back-link">← Nouvelle visite</a>
+      <a href="/dashboard-frontend.html" class="back-link">Dashboard acquéreurs</a>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Copié</div>
+
+  <script>
+    // Page fade-in — registered FIRST so a crash below can never cause white page
+    document.addEventListener('DOMContentLoaded', function() {
+      requestAnimationFrame(function() { document.body.classList.add('loaded'); });
+    });
+
+    // Intercepteur 401 — session expirée
+    (function() { var _f = window.fetch; window.fetch = function() { return _f.apply(this, arguments).then(function(r) { if (r.status === 401 && window.location.pathname !== '/login.html') { setTimeout(function() { window.location.href = '/login.html?expired=1'; }, 2000); } return r; }); }; })();
+    (function () {
+      var pathParts = window.location.pathname.split('/').filter(Boolean);
+      var jobId = pathParts[pathParts.length - 1];
+
+      if (!jobId || pathParts[0] !== 'job') {
+        document.getElementById('content').innerHTML = '<p>Lien invalide.</p>';
+      } else {
+        var statusEl = document.getElementById('status');
+        var metaEl = document.getElementById('meta');
+        var headerTitle = document.getElementById('headerTitle');
+        var headerMeta = document.getElementById('headerMeta');
+        var loadingBlock = document.getElementById('loadingBlock');
+        var loadingCard = document.getElementById('loadingCard');
+        var attributionWarning = document.getElementById('attributionWarning');
+        var errorBlock = document.getElementById('errorBlock');
+        var resultsWrap = document.getElementById('resultsWrap');
+        var editVendor = document.getElementById('editVendor');
+        var editInternal = document.getElementById('editInternal');
+        var regenBlock = document.getElementById('regenBlock');
+        var regenCounter = document.getElementById('regenCounter');
+        var regenInstructions = document.getElementById('regenInstructions');
+        var quickInstructions = document.getElementById('quickInstructions');
+
+        var currentJob = null;
+        // Compteurs indépendants par cible — pas de limite partagée
+        var MAX_REGEN = 5;
+        var regenCountVendor = 0;
+        var regenCountInternal = 0;
+
+        function regenUsed(target) {
+          return target === 'internal' ? regenCountInternal : regenCountVendor;
+        }
+
+        function showToast() {
+          var t = document.getElementById('toast');
+          t.classList.add('visible');
+          setTimeout(function () { t.classList.remove('visible'); }, 2000);
+        }
+
+        function showCopyModal(text) {
+          var m = document.createElement('div');
+          m.style.cssText = 'position:fixed;inset:0;background:rgba(11,13,16,0.9);z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;';
+          var box = document.createElement('div');
+          box.style.cssText = 'background:rgba(11,13,16,0.98);border:1px solid rgba(232,229,222,0.15);border-radius:24px;max-width:90%;max-height:80vh;overflow:auto;padding:24px;';
+          box.innerHTML = '<p style="margin:0 0 16px;font-size:14px;color:rgba(232,229,222,0.7);">Sélectionnez tout et copiez</p>';
+          var ta = document.createElement('textarea');
+          ta.readOnly = true;
+          ta.style.cssText = 'width:100%;min-height:120px;padding:16px;border:1px solid rgba(232,229,222,0.15);border-radius:16px;font-size:16px;background:rgba(232,229,222,0.05);color:#E8E5DE;';
+          ta.value = text;
+          box.appendChild(ta);
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Fermer';
+          btn.className = 'btn btn-copy';
+          btn.style.marginTop = '16px';
+          btn.onclick = function () { m.remove(); };
+          box.appendChild(btn);
+          m.appendChild(box);
+          m.onclick = function (e) { if (e.target === m) m.remove(); };
+          document.body.appendChild(m);
+          ta.focus(); ta.select();
+        }
+
+        function copyText(text) {
+          if (!text) return;
+          // Essai synchrone (iOS Safari — doit être dans le handler tap direct)
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.focus(); ta.select();
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (ok) { showToast(); clearAutoSave(); resetDirty(); return; }
+          } catch (_) {}
+          // Fallback async (Chrome/desktop)
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(); clearAutoSave(); resetDirty();
+          }).catch(function () {
+            showCopyModal(text);
+          });
+        }
+
+        // isDirty / beforeunload
+        var _dirty = false;
+        function isDirty() { return _dirty; }
+        function resetDirty() { _dirty = false; }
+        function markDirty() { _dirty = true; }
+        window.addEventListener('beforeunload', function(e) {
+          if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        function api(method, url, body) {
+          var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+          if (body) opts.body = JSON.stringify(body);
+          return fetch(url, opts).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
+        }
+
+        function render(job) {
+          currentJob = job;
+          statusEl.innerHTML = '';
+          statusEl.className = 'status ' + (job.status || '');
+          errorBlock.hidden = true;
+          attributionWarning.hidden = true;
+
+          if (job.status === 'reçu' || job.status === 'en cours') statusEl.innerHTML = 'Enregistrement reçu…';
+          else if (job.status === 'transcription') statusEl.innerHTML = 'Transcription…';
+          else if (job.status === 'nettoyage') statusEl.innerHTML = 'Traitement…';
+          else if (job.status === 'rédaction') statusEl.innerHTML = 'Rédaction…';
+
+          // Update loading steps
+          (function updateSteps(status) {
+            var stepT = document.getElementById('stepTranscription');
+            var stepR = document.getElementById('stepRedaction');
+            var stepTS = document.getElementById('stepTranscriptionStatus');
+            var stepRS = document.getElementById('stepRedactionStatus');
+            if (!stepT || !stepR) return;
+            // transcription step
+            if (status === 'transcription' || status === 'en cours' || status === 'reçu') {
+              stepT.className = 'loading-step active'; stepTS.textContent = '⏳';
+              stepR.className = 'loading-step pending'; stepRS.textContent = '○';
+            } else if (status === 'nettoyage' || status === 'rédaction') {
+              stepT.className = 'loading-step done'; stepTS.textContent = '✓';
+              stepR.className = 'loading-step active'; stepRS.textContent = '⏳';
+            } else if (status === 'prêt') {
+              stepT.className = 'loading-step done'; stepTS.textContent = '✓';
+              stepR.className = 'loading-step done'; stepRS.textContent = '✓';
+            } else {
+              stepT.className = 'loading-step pending'; stepTS.textContent = '○';
+              stepR.className = 'loading-step pending'; stepRS.textContent = '○';
+            }
+          })(job.status);
+
+          if (job.status !== 'prêt' && job.status !== 'erreur') {
+            headerTitle.textContent = 'Compte-rendu en cours';
+            headerMeta.textContent = 'Patientez ou revenez plus tard';
+            metaEl.innerHTML = 'Jusqu\'à 30 min. Fermez et revenez avec ce lien.';
+            loadingBlock.style.display = 'block';
+          } else if (job.status === 'prêt') {
+            loadingBlock.style.display = 'none';
+            loadingCard.style.display = 'none';
+            statusEl.textContent = 'Prêt';
+
+            var so = job.structured_output || {};
+            if (so.attribution_speakers && so.attribution_speakers.confiance_globale === 'faible') {
+              attributionWarning.textContent = 'Attribution locuteurs incertaine — Vérifiez avant envoi.';
+              attributionWarning.hidden = false;
+            }
+
+            var adresse = so.bien_adresse || (job.input_meta_json && job.input_meta_json.adresse) || '';
+            var nomAcq = (so.profil_social && so.profil_social.nom_acquereur) || (job.input_meta_json && job.input_meta_json.nom_acquereur) || '';
+            var dateVisite = '';
+            if (job.created_at) {
+              try {
+                var _d = new Date(job.created_at);
+                dateVisite = _d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+              } catch (_) {}
+            }
+            var visiteMeta = dateVisite ? 'Visite du ' + dateVisite : '';
+            if (nomAcq) visiteMeta += (visiteMeta ? ' · ' : '') + 'Acquéreur : ' + nomAcq;
+
+            headerTitle.textContent = adresse || 'Votre compte-rendu';
+            headerMeta.textContent = visiteMeta || 'Généré à l\'instant';
+            metaEl.textContent = '';
+
+            // Sticky header address bar
+            var addrBar = document.getElementById('headerAddressBar');
+            if (addrBar && adresse) {
+              document.getElementById('headerAddrTitle').textContent = adresse;
+              document.getElementById('headerAddrMeta').textContent = visiteMeta;
+              addrBar.style.display = '';
+            }
+
+            var vendorText = job.vendor_display || job.output_vendor || (so && so.compte_rendu_vendeur) || '—';
+            var internalText = job.internal_display || job.output_internal || (so && so.compte_rendu_interne) || '—';
+            resultsWrap.classList.add('visible');
+
+            var isDictee = so && so.mode === 'dictee';
+            document.getElementById('dicteeView').classList.toggle('visible', isDictee);
+            document.getElementById('visiteView').style.display = isDictee ? 'none' : '';
+            if (isDictee) {
+              var cps = so.dictee_checkpoints || {};
+              document.querySelectorAll('#dicteeChecklistView .dictee-item-view').forEach(function (el) {
+                var key = el.dataset.key;
+                el.classList.toggle('checked', !!cps[key]);
+              });
+              var bullets = (so.dictee_bullets || []).join('\n') || (vendorText !== '—' ? vendorText : '');
+              document.getElementById('dicteeBullets').textContent = bullets;
+            } else {
+              editVendor.value = vendorText !== '—' ? vendorText : '';
+              editInternal.value = internalText !== '—' ? internalText : '';
+              _initVendor = editVendor.value;
+              _initInternal = editInternal.value;
+              updateCounters();
+              // Si les deux CR sont vides, afficher placeholder "Génération en cours…"
+              (function checkGenerating() {
+                var genId = 'generatingPlaceholder';
+                var existing = document.getElementById(genId);
+                if (!editVendor.value && !editInternal.value) {
+                  if (!existing) {
+                    var ph = document.createElement('div');
+                    ph.id = genId;
+                    ph.className = 'generating-placeholder';
+                    ph.innerHTML = '<span class="gen-spinner"></span>Génération en cours…';
+                    var card = document.querySelector('.card');
+                    if (card) card.insertBefore(ph, card.firstChild);
+                  }
+                  if (!pollInterval) pollInterval = setInterval(fetchJob, 3000);
+                } else {
+                  if (existing) existing.remove();
+                }
+              })();
+            }
+
+            var isSent = (job.agent_status || '') === 'SENT';
+            var canEdit = !isSent;
+            editVendor.readOnly = !canEdit;
+            editInternal.readOnly = !canEdit;
+
+            regenBlock.style.display = (canEdit && !isDictee) ? 'block' : 'none';
+            updateRegenCounter();
+
+            // ---- Résumé collapsible ----
+            (function buildSummary(so) {
+              var block = document.getElementById('summaryBlock');
+              var body = document.getElementById('summaryBody');
+              if (!block || !body || !so) return;
+              var ad = so.analyse_decision || {};
+              var pa = so.profil_acheteur || {};
+              var ct = so.contraintes || {};
+              var score = ad.intention_score || ad.score_motivation || so.score_motivation || null;
+              var positifs = pa.points_positifs || so.points_positifs || [];
+              var negatifs = pa.points_negatifs || so.points_negatifs || [];
+              var budgetConfort = ct.budget_confort || so.budget_confort || null;
+              var budgetMax = ct.budget_max || so.budget_max || null;
+              var coupDeCoeur = ad.coup_de_coeur || so.coup_de_coeur || null;
+              // N'afficher que si au moins un champ présent
+              var hasData = score != null || positifs.length || negatifs.length || budgetConfort || budgetMax || coupDeCoeur;
+              if (!hasData) { block.style.display = 'none'; return; }
+              var html = '';
+              if (score != null) {
+                var pct = Math.min(100, Math.max(0, (Number(score) / 10) * 100));
+                var scoreColor = pct >= 70 ? '#5BA87A' : pct >= 40 ? '#D4A843' : '#C75050';
+                var scoreNum = Number(score);
+                var levelLabel = scoreNum >= 8 ? 'Excellent' : scoreNum >= 6 ? 'Bon' : scoreNum >= 4 ? 'Moyen' : 'Faible';
+                var levelColor = scoreNum >= 8 ? '#5BA87A' : scoreNum >= 6 ? '#6ee7b7' : scoreNum >= 4 ? '#D4A843' : '#C75050';
+                html += '<div class="summary-row"><span class="summary-row-label">Motivation</span><div class="score-bar-wrap"><div class="score-bar-track"><div class="score-bar-fill" style="width:' + pct + '%;background:' + scoreColor + ';"></div></div><span class="score-num">' + score + '/10</span></div></div>';
+                html += '<div class="summary-row"><span class="summary-row-label">Niveau</span><span class="score-level" style="color:' + levelColor + ';background:' + levelColor + '22;">' + levelLabel + '</span></div>';
+              }
+              if (coupDeCoeur != null) {
+                html += '<div class="summary-row"><span class="summary-row-label">Coup de cœur</span><span style="color:' + (coupDeCoeur ? '#5BA87A' : 'rgba(232,229,222,0.5)') + ';font-size:13px;">' + (coupDeCoeur ? 'Oui' : 'Non') + '</span></div>';
+              }
+              if (positifs.length || negatifs.length) {
+                html += '<div class="summary-divider"></div>';
+                if (positifs.length) {
+                  html += '<div class="summary-row"><span class="summary-row-label">Points +</span><ul class="summary-list">' + positifs.slice(0,3).map(function(p){return '<li>' + String(p).slice(0,80) + '</li>';}).join('') + '</ul></div>';
+                }
+                if (negatifs.length) {
+                  html += '<div class="summary-row"><span class="summary-row-label">Points −</span><ul class="summary-list">' + negatifs.slice(0,3).map(function(p){return '<li>' + String(p).slice(0,80) + '</li>';}).join('') + '</ul></div>';
+                }
+              }
+              if (budgetConfort || budgetMax) {
+                html += '<div class="summary-divider"></div>';
+                var bParts = [];
+                if (budgetConfort) bParts.push(budgetConfort + ' (confort)');
+                if (budgetMax) bParts.push(budgetMax + ' (max)');
+                html += '<div class="summary-row"><span class="summary-row-label">Budget</span><span style="font-size:13px;color:var(--toit-text);">' + bParts.join(' / ') + '</span></div>';
+              }
+              body.innerHTML = html;
+              block.style.display = '';
+              // Ouvert par défaut sur desktop, fermé sur mobile
+              if (window.innerWidth >= 640) block.classList.add('open');
+            })(so);
+          } else if (job.status === 'erreur') {
+            loadingBlock.style.display = 'none';
+            headerTitle.textContent = 'Erreur';
+            headerMeta.textContent = '';
+            statusEl.textContent = 'Erreur';
+            metaEl.textContent = '';
+            if (job.error_message) {
+              // Masquer les détails techniques — afficher message utile
+              var msg = job.error_message || '';
+              var friendly = msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('rate')
+                ? 'Quota IA dépassé pour aujourd\'hui. Réessayez demain.'
+                : msg.toLowerCase().includes('court') || msg.toLowerCase().includes('transcription')
+                ? 'Audio trop court ou inaudible. Réenregistrez la visite.'
+                : msg.toLowerCase().includes('timeout')
+                ? 'L\'analyse a pris trop de temps. Réessayez avec un enregistrement plus court.'
+                : 'Erreur lors de la génération. Réessayez.';
+              errorBlock.textContent = friendly;
+              errorBlock.hidden = false;
+            }
+          } else {
+            statusEl.innerHTML = job.status || 'Traitement…';
+          }
+        }
+
+        document.getElementById('btnCopyVendor').addEventListener('click', function () { copyText(editVendor.value); });
+        document.getElementById('btnWhatsAppVendor').addEventListener('click', function () {
+          var text = editVendor.value;
+          if (!text) return;
+          var url = 'https://wa.me/?text=' + encodeURIComponent(text);
+          window.open(url, '_blank', 'noopener,noreferrer');
+        });
+        document.getElementById('btnCopyInternal').addEventListener('click', function () { copyText(editInternal.value); });
+        document.getElementById('btnEmailVendor').addEventListener('click', function () {
+          var text = editVendor.value;
+          if (!text) return;
+          var subject = encodeURIComponent('Compte-rendu de visite');
+          var body = encodeURIComponent(text);
+          window.location.href = 'mailto:?subject=' + subject + '&body=' + body;
+        });
+        document.getElementById('btnCopyDictee').addEventListener('click', function () { copyText(document.getElementById('dicteeBullets').textContent); });
+
+        var TAB_ORDER = ['vendor', 'internal'];
+        function activateTab(tabKey) {
+          document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+          var tabEl = document.querySelector('.tab[data-tab="' + tabKey + '"]');
+          if (tabEl) tabEl.classList.add('active');
+          document.getElementById('panel' + (tabKey === 'vendor' ? 'Vendor' : 'Internal')).classList.add('active');
+        }
+
+        // Sauvegarde des modifications manuelles
+        function saveEdits() {
+          var vendorVal = editVendor.value.trim();
+          var internalVal = editInternal.value.trim();
+          var payload = {};
+          if (vendorVal || editVendor.value !== editVendor.defaultValue) payload.output_vendor_edited = editVendor.value;
+          if (internalVal || editInternal.value !== editInternal.defaultValue) payload.output_internal_edited = editInternal.value;
+          if (Object.keys(payload).length === 0) {
+            showToast('Aucune modification détectée');
+            return;
+          }
+          api('POST', window.location.origin + '/api/job/' + jobId + '/save-edited', payload)
+            .then(function (r) {
+              if (r.ok) {
+                showToast('Modifications enregistrées');
+                setTimeout(fetchJob, 500);
+              } else {
+                showToast('Erreur : ' + (r.data && r.data.error || 'Erreur inconnue'));
+              }
+            })
+            .catch(function (err) {
+              showToast('Erreur : ' + (err && err.message || 'Erreur'));
+            });
+        }
+
+        document.getElementById('btnSaveVendor').addEventListener('click', saveEdits);
+        document.getElementById('btnSaveInternal').addEventListener('click', saveEdits);
+
+        [editVendor, editInternal].forEach(function (textarea) {
+          var origValue = textarea.value;
+          textarea.addEventListener('input', function () {
+            var isDirty = textarea.value !== origValue;
+            var btn = textarea.closest('.tab-panel').querySelector('[id^="btnSave"]');
+            if (btn) btn.style.opacity = isDirty ? '1' : '0.5';
+          });
+        });
+
+        document.querySelectorAll('.tab').forEach(function (tab) {
+          tab.addEventListener('click', function () { activateTab(this.dataset.tab); });
+        });
+
+        // Swipe horizontal entre onglets
+        var _swipeTouchStartX = 0, _swipeTouchStartY = 0;
+        var _swipeContainer = document.getElementById('visiteView');
+        if (_swipeContainer) {
+          _swipeContainer.addEventListener('touchstart', function(e) {
+            _swipeTouchStartX = e.touches[0].clientX;
+            _swipeTouchStartY = e.touches[0].clientY;
+          }, { passive: true });
+          _swipeContainer.addEventListener('touchend', function(e) {
+            var dx = e.changedTouches[0].clientX - _swipeTouchStartX;
+            var dy = e.changedTouches[0].clientY - _swipeTouchStartY;
+            if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return;
+            var activeTab = document.querySelector('.tab.active');
+            if (!activeTab) return;
+            var idx = TAB_ORDER.indexOf(activeTab.dataset.tab);
+            if (dx < 0 && idx < TAB_ORDER.length - 1) activateTab(TAB_ORDER[idx + 1]); // swipe gauche → suivant
+            else if (dx > 0 && idx > 0) activateTab(TAB_ORDER[idx - 1]);               // swipe droite → précédent
+          }, { passive: true });
+        }
+
+        [
+          { label: 'Chaleureux', instr: 'Rédige en ton chaleureux et humain' },
+          { label: 'Formel',     instr: 'Rédige en ton formel et professionnel' },
+          { label: 'Concis',     instr: 'Raccourcis le message, sois concis et direct' },
+          { label: 'Détaillé',   instr: 'Développe davantage, sois détaillé et exhaustif' },
+          { label: 'Direct',     instr: 'Rédige de façon directe, sans formule de politesse inutile' },
+          { label: 'Rassurant',  instr: 'Rédige en ton rassurant et bienveillant' },
+          { label: 'Urgent',     instr: 'Rédige en ton urgent et incitatif à l\'action' }
+        ].forEach(function (tone) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = tone.label;
+          b.addEventListener('click', function () {
+            regenInstructions.value = tone.instr;
+            doRegen('both');
+          });
+          quickInstructions.appendChild(b);
+        });
+
+        function updateRegenCounter() {
+          regenCounter.textContent =
+            'Propriétaire : ' + regenCountVendor + '/' + MAX_REGEN +
+            '  •  Manager : ' + regenCountInternal + '/' + MAX_REGEN;
+        }
+
+        function setRegenLoading(btn, loading) {
+          btn.disabled = loading;
+          btn.style.opacity = loading ? '0.5' : '';
+          btn.textContent = loading
+            ? 'Reformulation…'
+            : (btn === document.getElementById('btnRegenVendor') ? 'Retoucher message propriétaire' : 'Retoucher message manager');
+        }
+
+        function doRegen(target) {
+          var instructions = regenInstructions.value.trim();
+          if (!instructions) { errorBlock.textContent = 'Indiquez une instruction (ex: Plus chaleureux)'; errorBlock.hidden = false; return; }
+          var used = regenUsed(target);
+          if (used >= MAX_REGEN) { errorBlock.textContent = 'Limite de ' + MAX_REGEN + ' reformulations atteinte pour ce message.'; errorBlock.hidden = false; return; }
+
+          errorBlock.hidden = true;
+          var btn = target === 'vendor' ? document.getElementById('btnRegenVendor') : document.getElementById('btnRegenInternal');
+          setRegenLoading(btn, true);
+
+          // Envoyer le contenu ACTUEL du textarea (pas celui du serveur)
+          var currentVendor = editVendor.value;
+          var currentInternal = editInternal.value;
+
+          api('POST', window.location.origin + '/api/job/' + jobId + '/regenerate', {
+            target: target,
+            instructions: instructions,
+            current_vendor: currentVendor,
+            current_internal: currentInternal
+          })
+            .then(function (r) {
+              setRegenLoading(btn, false);
+              if (r.ok) {
+                // Mettre à jour le textarea concerné SANS refetch serveur
+                if (target === 'vendor' || target === 'both') {
+                  var newVendor = r.data.output_vendor || r.data.vendor || '';
+                  if (newVendor) editVendor.value = newVendor;
+                }
+                if (target === 'internal' || target === 'both') {
+                  var newInternal = r.data.output_internal || r.data.internal || '';
+                  if (newInternal) editInternal.value = newInternal;
+                }
+                // Incrémenter le compteur local
+                if (target === 'vendor') regenCountVendor++;
+                else if (target === 'internal') regenCountInternal++;
+                else { regenCountVendor++; regenCountInternal++; }
+                updateRegenCounter();
+                resetDirty(); updateCounters();
+              } else {
+                errorBlock.textContent = r.data.error || 'Erreur lors de la reformulation';
+                errorBlock.hidden = false;
+              }
+            })
+            .catch(function (err) {
+              setRegenLoading(btn, false);
+              errorBlock.textContent = 'Erreur réseau. Réessayez.';
+              errorBlock.hidden = false;
+            });
+        }
+        document.getElementById('btnRegenVendor').addEventListener('click', function () { doRegen('vendor'); });
+
+        // Auto-save textarea vers localStorage
+        var _autoSaveKey = 'job_autosave_' + jobId;
+        function autoSaveLoad() {
+          try {
+            var saved = JSON.parse(localStorage.getItem(_autoSaveKey) || 'null');
+            if (saved && saved.vendor && !editVendor.readOnly && !editVendor.value)
+              editVendor.value = saved.vendor;
+            if (saved && saved.internal && !editInternal.readOnly && !editInternal.value)
+              editInternal.value = saved.internal;
+          } catch(e) {}
+        }
+        function autoSavePersist() {
+          try {
+            localStorage.setItem(_autoSaveKey, JSON.stringify({
+              vendor: editVendor.value, internal: editInternal.value, ts: Date.now()
+            }));
+          } catch(e) {}
+        }
+        function clearAutoSave() {
+          try { localStorage.removeItem(_autoSaveKey); } catch(e) {}
+        }
+        editVendor.addEventListener('input', function() { markDirty(); autoSavePersist(); });
+        editInternal.addEventListener('input', function() { markDirty(); autoSavePersist(); });
+
+        // Compteurs de mots
+        var _initVendor = '';
+        var _initInternal = '';
+        var _counterDebounce = null;
+        function wordCount(str) { return str.trim() ? str.trim().split(/\s+/).length : 0; }
+        function updateCounter(taId, counterId, initVal) {
+          var ta = document.getElementById(taId);
+          var el = document.getElementById(counterId);
+          if (!ta || !el) return;
+          var val = ta.value;
+          var wc = wordCount(val);
+          var cc = val.length;
+          var modifiedHtml = (val !== initVal && val.length > 0) ? ' · <span class="modified">(modifié)</span>' : '';
+          el.innerHTML = wc + ' mots · ' + cc + ' caractères' + modifiedHtml;
+        }
+        function updateCounters() {
+          updateCounter('editVendor', 'counterVendor', _initVendor);
+          updateCounter('editInternal', 'counterInternal', _initInternal);
+        }
+        function scheduleCounterUpdate() {
+          clearTimeout(_counterDebounce);
+          _counterDebounce = setTimeout(updateCounters, 200);
+        }
+        editVendor.addEventListener('input', scheduleCounterUpdate);
+        editInternal.addEventListener('input', scheduleCounterUpdate);
+
+        document.getElementById('btnRegenInternal').addEventListener('click', function () { doRegen('internal'); });
+
+        var pollInterval = null;
+        function fetchJob() {
+          fetch(window.location.origin + '/api/job?job_id=' + encodeURIComponent(jobId))
+            .then(function (res) { return res.json().then(function (d) { return res.ok ? d : Promise.reject(new Error(d && d.error ? d.error : 'Erreur ' + res.status)); }); })
+            .then(function (data) {
+              render(data);
+              if (data.status === 'prêt' || data.status === 'erreur') {
+                if (pollInterval) clearInterval(pollInterval);
+                pollInterval = null;
+                // Notification navigateur si l'app est en arrière-plan
+                if (data.status === 'prêt' && document.hidden && 'Notification' in window) {
+                  if (Notification.permission === 'granted') {
+                    new Notification('ImmOS — Compte-rendu prêt ✓', {
+                      body: 'Votre compte-rendu de visite est disponible.',
+                      icon: '/img/logo-toit.png',
+                      badge: '/img/logo-toit.png',
+                      tag: 'cr-pret',
+                      data: { url: window.location.href },
+                    });
+                  }
+                }
+                return;
+              }
+              if (!pollInterval) pollInterval = setInterval(fetchJob, 3000);
+            })
+            .catch(function (err) {
+              loadingBlock.style.display = 'block';
+              statusEl.textContent = 'Erreur';
+              errorBlock.textContent = 'Erreur de chargement. Rafraîchissez.';
+              errorBlock.hidden = false;
+              setTimeout(fetchJob, 5000);
+            });
+        }
+
+        var pullStart = 0;
+        document.addEventListener('touchstart', function (e) { if (window.scrollY === 0) pullStart = e.touches[0].clientY; }, { passive: true });
+        document.addEventListener('touchend', function (e) {
+          if (window.scrollY === 0 && pullStart > 0 && e.changedTouches[0].clientY - pullStart > 80) fetchJob();
+          pullStart = 0;
+        }, { passive: true });
+
+        
+        // Ctrl/Cmd+Enter = copier l'onglet actif
+        document.addEventListener('keydown', function(e) {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            var activePanel = document.querySelector('.tab-panel.active');
+            if (!activePanel) return;
+            var ta = activePanel.querySelector('textarea');
+            if (ta && ta.value) copyText(ta.value);
+          }
+        });
+
+        // Demander permission notification au chargement (silencieusement)
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission();
+        }
+        fetchJob();
+      }
+    })();
+  </script>
+</body>
+</html>

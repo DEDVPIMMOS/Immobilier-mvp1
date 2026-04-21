@@ -1,0 +1,48 @@
+{
+  "AI Workflow Start": {
+    "prefix": "ai-start",
+    "body": [
+      "// AI: ${1:DeepSeek/Claude} - ${2:Task Description}",
+      "// Date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE}",
+      "// Task ID: ${3:task-ref}",
+      "",
+      "// BEFORE STARTING:",
+      "// 1. Read .ai-current-task.md",
+      "// 2. Check .ai-status.json",
+      "// 3. Review .ai-decisions.md for relevant decisions",
+      "// 4. Update .ai-status.json with your start time",
+      "",
+      "${0}"
+    ],
+    "description": "Start an AI coding session with proper context"
+  },
+  "AI Workflow End": {
+    "prefix": "ai-end",
+    "body": [
+      "// AI: ${1:DeepSeek/Claude} - Session Complete",
+      "// Date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE}",
+      "// Time: ${CURRENT_HOUR}:${CURRENT_MINUTE}",
+      "// Files Modified: ${2:list of files}",
+      "",
+      "// AFTER COMPLETING:",
+      "// 1. Update .ai-changelog.md",
+      "// 2. Update .ai-current-task.md if task changed",
+      "// 3. Update .ai-status.json",
+      "// 4. Run tests if applicable",
+      "// 5. Consider git commit with \"AI: \" prefix"
+    ],
+    "description": "End an AI coding session with proper documentation"
+  },
+  "AI Decision Log": {
+    "prefix": "ai-decision",
+    "body": [
+      "### ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE} - ${1:AI Name} - ${2:Decision Title}",
+      "**Decision:** ${3:The decision made}",
+      "**Reasoning:** ${4:Why this decision was made}",
+      "**Files:** ${5:Files affected}",
+      "**Commit:** ${6:Related commit if any}",
+      ""
+    ],
+    "description": "Log an architectural decision"
+  }
+}

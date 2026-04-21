@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ImmOS — Intelligence immobilière</title>
+<meta name="description" content="ImmOS — SaaS IA pour agences immobilières haut de gamme. Compte rendu vocal, CRM intelligent, relances personnalisées. Tout depuis WhatsApp.">
+<!-- Open Graph / LinkedIn -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://immos-tech.netlify.app/">
+<meta property="og:title" content="ImmOS — L'agent dicte. ImmOS fait le reste.">
+<meta property="og:description" content="Compte rendu automatique, CRM alimenté en temps réel, relances personnalisées. Tout depuis WhatsApp. Pilote en cours · Paris.">
+<meta property="og:image" content="https://immos-tech.netlify.app/img/og-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ImmOS — L'agent dicte. ImmOS fait le reste.">
+<meta name="twitter:description" content="Compte rendu automatique, CRM alimenté en temps réel, relances personnalisées. Tout depuis WhatsApp.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #0f1923;
+  --bg-alt: #111e2a;
+  --surface: rgba(255,255,255,0.03);
+  --gold: #D4AF37;
+  --gold-light: #E8C96A;
+  --text: #EBE6DC;
+  --text-dim: rgba(235,230,220,0.55);
+  --green: #10B981;
+  --red: #EF4444;
+  --orange: #F59E0B;
+  --serif: 'Playfair Display', Georgia, serif;
+  --sans: 'DM Sans', system-ui, sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── NAV ── */
+.nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  padding: 1rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: background 0.3s, backdrop-filter 0.3s;
+}
+
+.nav.scrolled {
+  background: rgba(15,25,35,0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(212,175,55,0.08);
+}
+
+.nav-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-decoration: none;
+}
+
+.nav-logo-mark {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--gold);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--gold);
+  letter-spacing: -0.5px;
+}
+
+.nav-logo-text {
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.5px;
+}
+
+.nav-cta {
+  display: inline-block;
+  padding: 0.6rem 1.4rem;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--gold);
+  border: none;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background 0.2s, transform 0.15s;
+  letter-spacing: 0.3px;
+}
+
+.nav-cta:hover {
+  background: var(--gold-light);
+  transform: translateY(-1px);
+}
+
+/* ── CONTAINER ── */
+.container {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* ── HERO ── */
+.hero {
+  padding: 10rem 0 1.25rem;
+  text-align: center;
+}
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1rem;
+  background: rgba(16,185,129,0.08);
+  border: 1px solid rgba(16,185,129,0.2);
+  border-radius: 100px;
+  font-size: 0.8rem;
+  color: var(--green);
+  margin-bottom: 2rem;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.hero-badge-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+  border-radius: 50%;
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16,185,129,0.4); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(16,185,129,0); }
+}
+
+.hero h1 {
+  font-family: var(--serif);
+  font-size: clamp(2.2rem, 5vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text);
+  margin-bottom: 1.5rem;
+  letter-spacing: -0.5px;
+}
+
+.hero h1 em {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.hero-sub {
+  font-size: 1.1rem;
+  color: var(--text-dim);
+  max-width: 600px;
+  margin: 0 auto 2.5rem;
+  line-height: 1.7;
+}
+
+.hero-buttons {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 2.5rem;
+}
+
+.btn-gold {
+  display: inline-block;
+  padding: 0.85rem 2rem;
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--gold);
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+}
+
+.btn-gold:hover {
+  background: var(--gold-light);
+  border-color: var(--gold-light);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(212,175,55,0.2);
+}
+
+.btn-ghost {
+  display: inline-block;
+  padding: 0.85rem 2rem;
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--gold);
+  background: transparent;
+  border: 2px solid rgba(212,175,55,0.3);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+}
+
+.btn-ghost:hover {
+  border-color: var(--gold);
+  background: rgba(212,175,55,0.06);
+  transform: translateY(-2px);
+}
+
+/* ── BROWSER MOCKUP ── */
+.browser-mockup {
+  max-width: 900px;
+  margin: 0 auto;
+  background: var(--bg-alt);
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.06);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.4);
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.browser-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.browser-dot:nth-child(1) { background: #EF4444; }
+.browser-dot:nth-child(2) { background: #F59E0B; }
+.browser-dot:nth-child(3) { background: #10B981; }
+
+.browser-url {
+  flex: 1;
+  margin-left: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  background: rgba(255,255,255,0.04);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-family: var(--sans);
+}
+
+.dash-content {
+  padding: 1.5rem;
+}
+
+.dash-header {
+  font-family: var(--serif);
+  font-size: 1rem;
+  color: var(--text);
+  margin-bottom: 1.25rem;
+  font-weight: 500;
+}
+
+.dash-header span {
+  color: var(--text-dim);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.dash-stat {
+  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+.dash-stat-num {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+.dash-stat-label {
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  margin-top: 0.15rem;
+}
+
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.dash-table th {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  color: var(--text-dim);
+  font-weight: 500;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.dash-table td {
+  padding: 0.6rem;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  vertical-align: top;
+}
+
+.dash-table .name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dash-table .address {
+  color: var(--text-dim);
+  font-size: 0.68rem;
+}
+
+.score-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.score-high { background: rgba(16,185,129,0.12); color: var(--green); }
+.score-mid { background: rgba(245,158,11,0.12); color: var(--orange); }
+.score-low { background: rgba(235,230,220,0.08); color: var(--text-dim); }
+.score-nego { background: rgba(212,175,55,0.12); color: var(--gold); }
+
+.action-text {
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+/* ── SECTION VOCAL ── */
+.section {
+  padding: 6rem 0;
+}
+
+.section-vocal {
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+
+.vocal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4rem;
+  align-items: center;
+}
+
+.vocal-text h2 {
+  font-family: var(--serif);
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  line-height: 1.2;
+  margin-bottom: 1.25rem;
+  color: var(--text);
+}
+
+.vocal-text h2 em {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.vocal-text p {
+  color: var(--text-dim);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+
+/* ── PHONE MOCKUP ── */
+.phone-mock {
+  width: 320px;
+  margin: 0 auto;
+  background: #0B141A;
+  border-radius: 24px;
+  border: 2px solid rgba(255,255,255,0.08);
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+
+.phone-header {
+  padding: 0.75rem 1rem;
+  background: #1F2C34;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.phone-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold), var(--gold-light));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: var(--bg);
+}
+
+.phone-contact {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #E9EDEF;
+}
+
+.phone-status {
+  font-size: 0.65rem;
+  color: rgba(233,237,239,0.5);
+}
+
+.phone-chat {
+  padding: 1rem;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.wa-msg {
+  max-width: 85%;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  opacity: 0;
+  animation: msg-appear 0.4s ease forwards;
+}
+
+.wa-msg-right {
+  align-self: flex-end;
+  background: #005C4B;
+  color: #E9EDEF;
+  border-bottom-right-radius: 2px;
+  animation-delay: 0.5s;
+}
+
+.wa-msg-left {
+  align-self: flex-start;
+  background: #1F2C34;
+  color: #E9EDEF;
+  border-bottom-left-radius: 2px;
+}
+
+.wa-msg:nth-child(2) { animation-delay: 1.5s; }
+.wa-msg:nth-child(3) { animation-delay: 3s; }
+.wa-msg:nth-child(4) { animation-delay: 4.5s; }
+
+@keyframes msg-appear {
+  0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.wa-vocal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wa-vocal-play {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wa-vocal-play svg {
+  width: 12px;
+  height: 12px;
+  fill: #E9EDEF;
+}
+
+.wa-vocal-wave {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+}
+
+.wa-vocal-wave span {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.35);
+  animation: wave-bar 1.2s ease-in-out infinite;
+}
+
+.wa-vocal-wave span:nth-child(1) { height: 6px; animation-delay: 0s; }
+.wa-vocal-wave span:nth-child(2) { height: 14px; animation-delay: 0.1s; }
+.wa-vocal-wave span:nth-child(3) { height: 8px; animation-delay: 0.2s; }
+.wa-vocal-wave span:nth-child(4) { height: 18px; animation-delay: 0.3s; }
+.wa-vocal-wave span:nth-child(5) { height: 10px; animation-delay: 0.4s; }
+.wa-vocal-wave span:nth-child(6) { height: 22px; animation-delay: 0.15s; }
+.wa-vocal-wave span:nth-child(7) { height: 12px; animation-delay: 0.25s; }
+.wa-vocal-wave span:nth-child(8) { height: 16px; animation-delay: 0.35s; }
+.wa-vocal-wave span:nth-child(9) { height: 7px; animation-delay: 0.45s; }
+.wa-vocal-wave span:nth-child(10) { height: 14px; animation-delay: 0.05s; }
+.wa-vocal-wave span:nth-child(11) { height: 20px; animation-delay: 0.2s; }
+.wa-vocal-wave span:nth-child(12) { height: 9px; animation-delay: 0.3s; }
+
+@keyframes wave-bar {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.5); }
+}
+
+.wa-vocal-dur {
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.5);
+  white-space: nowrap;
+}
+
+.wa-italic {
+  font-style: italic;
+  color: rgba(233,237,239,0.5);
+}
+
+.wa-cr-label {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+  display: block;
+}
+
+.wa-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 85%;
+  align-self: flex-start;
+  opacity: 0;
+  animation: msg-appear 0.4s ease forwards;
+  animation-delay: 5.5s;
+}
+
+.wa-btn {
+  padding: 0.55rem 0.75rem;
+  background: #1F2C34;
+  border: 1px solid rgba(255,255,255,0.06);
+  color: #00A884;
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-align: center;
+  font-family: var(--sans);
+}
+
+.wa-btn:first-child { border-radius: 8px 8px 0 0; }
+.wa-btn:last-child { border-radius: 0 0 8px 8px; }
+.wa-btn:not(:last-child) { border-bottom: none; }
+
+.wa-time {
+  font-size: 0.6rem;
+  color: rgba(255,255,255,0.35);
+  text-align: right;
+  margin-top: 0.2rem;
+}
+
+/* ── TIMELINE ── */
+.section-steps {
+  border-top: 1px solid rgba(255,255,255,0.04);
+  background: var(--bg-alt);
+}
+
+.section-title {
+  font-family: var(--serif);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  text-align: center;
+  margin-bottom: 3.5rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.timeline {
+  max-width: 640px;
+  margin: 0 auto;
+  position: relative;
+  padding-left: 2px;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 0;
+  bottom: 8px;
+  width: 2px;
+  background: rgba(212,175,55,0.2);
+}
+
+.tl-item {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 1.75rem;
+  padding-bottom: 2.5rem;
+  position: relative;
+}
+
+.tl-item:last-child { padding-bottom: 0; }
+
+.tl-item::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 4px var(--bg-alt);
+  z-index: 1;
+}
+
+.tl-time {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--gold);
+  padding-top: 2px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tl-text {
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  line-height: 1.65;
+}
+
+/* ── MODULES ── */
+.section-modules {
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+
+.modules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+
+.module-card {
+  padding: 2rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 12px;
+  transition: border-color 0.3s, transform 0.2s;
+}
+
+.module-card:hover {
+  border-color: rgba(212,175,55,0.15);
+  transform: translateY(-4px);
+}
+
+.module-icon {
+  font-size: 1.6rem;
+  margin-bottom: 1rem;
+  display: block;
+}
+
+.module-card h3 {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.75rem;
+}
+
+.module-card p {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  line-height: 1.65;
+  margin-bottom: 1.25rem;
+}
+
+.module-tag {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  background: rgba(212,175,55,0.08);
+  border: 1px solid rgba(212,175,55,0.2);
+  border-radius: 100px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--gold);
+  letter-spacing: 0.3px;
+}
+
+/* ── POUR QUI ── */
+.section-pour-qui {
+  border-top: 1px solid rgba(255,255,255,0.04);
+  background: var(--bg-alt);
+}
+
+.pour-qui-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+}
+
+.pour-qui-col {
+  padding: 2rem;
+  border-radius: 12px;
+}
+
+.pour-qui-col.pq-before {
+  background: rgba(239,68,68,0.04);
+  border: 1px solid rgba(239,68,68,0.12);
+}
+
+.pour-qui-col.pq-after {
+  background: rgba(212,175,55,0.06);
+  border: 1px solid rgba(212,175,55,0.15);
+}
+
+.pour-qui-col h3 {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 1.5rem;
+}
+
+.pq-before h3 { color: #F87171; }
+.pq-after h3 { color: var(--gold); }
+
+.pour-qui-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pour-qui-list li {
+  font-size: 0.92rem;
+  color: var(--text-dim);
+  padding-left: 1.4rem;
+  position: relative;
+  line-height: 1.55;
+}
+
+.pour-qui-list li::before {
+  content: '—';
+  position: absolute;
+  left: 0;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.pour-qui-right li {
+  color: var(--text);
+}
+
+/* ── SOCIAL PROOF ── */
+.section-proof {
+  border-top: 1px solid rgba(255,255,255,0.04);
+  padding: 4.5rem 0;
+}
+
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  text-align: center;
+}
+
+.proof-item-main {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 0.35rem;
+}
+
+.proof-item-sub {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+/* ── CTA SUBTITLE ── */
+.cta-sub {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-top: 1rem;
+}
+
+/* ── PILOTE ── */
+.section-pilote {
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+
+.pilote-box {
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: center;
+  padding: 3.5rem 2.5rem;
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 16px;
+}
+
+.pilote-box p {
+  font-size: 1.05rem;
+  color: var(--text-dim);
+  line-height: 1.7;
+  margin-bottom: 1.5rem;
+}
+
+.pilote-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  background: rgba(212,175,55,0.08);
+  border: 1px solid rgba(212,175,55,0.2);
+  border-radius: 100px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 1.75rem;
+  letter-spacing: 0.3px;
+}
+
+/* ── FOOTER ── */
+.footer {
+  border-top: 1px solid rgba(255,255,255,0.04);
+  padding: 3rem 0;
+  text-align: center;
+}
+
+.footer-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.footer-logo .nav-logo-mark {
+  width: 30px;
+  height: 30px;
+  font-size: 0.8rem;
+}
+
+.footer-tagline {
+  font-family: var(--serif);
+  font-size: 1rem;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.footer-contact {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  margin: 0.5rem 0;
+}
+
+.footer-contact a {
+  color: var(--gold);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.footer-contact a:hover {
+  color: var(--gold-light);
+}
+
+.footer-legal {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  margin-top: 0.5rem;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 768px) {
+  .container { padding: 0 1.25rem; }
+  .hero { padding: 7rem 0 1rem; }
+  .hero h1 { font-size: 1.9rem; }
+  .hero-sub { font-size: 0.95rem; }
+
+  .dash-stats { grid-template-columns: repeat(2, 1fr); }
+  .dash-table { font-size: 0.68rem; }
+  .dash-table th:nth-child(3), .dash-table td:nth-child(3),
+  .dash-table th:nth-child(4), .dash-table td:nth-child(4) {
+    display: none;
+  }
+
+  .vocal-grid {
+    grid-template-columns: 1fr;
+    gap: 3rem;
+  }
+
+  .vocal-text { order: 1; }
+  .phone-mock-wrap { order: 2; }
+
+  .tl-item {
+    grid-template-columns: 90px 1fr;
+    gap: 1rem;
+  }
+
+  .tl-time { font-size: 0.78rem; }
+  .tl-text { font-size: 0.88rem; }
+
+  .proof-grid { grid-template-columns: 1fr; gap: 1.5rem; }
+
+  .modules-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .pour-qui-grid {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+
+  .phone-mock { width: 100%; max-width: 320px; }
+
+  .browser-mockup { margin: 0 -0.5rem; border-radius: 8px; }
+
+  .pilote-box { padding: 2rem 1.5rem; }
+}
+
+@media (max-width: 480px) {
+  .hero h1 { font-size: 1.6rem; }
+  .hero-buttons { flex-direction: column; align-items: center; }
+  .btn-gold, .btn-ghost { width: 100%; text-align: center; max-width: 280px; }
+  .dash-stat-num { font-size: 1.1rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── NAV ── -->
+<nav class="nav" id="nav">
+  <a href="#" class="nav-logo">
+    <div class="nav-logo-mark">IO</div>
+    <span class="nav-logo-text">ImmOS</span>
+  </a>
+  <a href="mailto:contact@immos.tech" class="nav-cta">Demander une démo</a>
+</nav>
+
+<!-- ── HERO ── -->
+<section class="hero" id="hero">
+  <div class="container">
+    <div class="hero-badge">
+      <span class="hero-badge-dot"></span>
+      Pilote en cours &middot; Paris
+    </div>
+    <h1>L'agent dicte.<br><em>ImmOS fait le reste.</em></h1>
+    <p class="hero-sub">
+      Compte rendu automatique, CRM alimenté en temps réel,
+      relances personnalisées. Tout depuis WhatsApp.
+    </p>
+    <div class="hero-buttons">
+      <a href="mailto:contact@immos.tech" class="btn-gold">Demander une démo</a>
+      <a href="#vocal" class="btn-ghost">Voir comment ça marche</a>
+    </div>
+
+    <!-- Dashboard Mockup -->
+    <div class="browser-mockup">
+      <div class="browser-bar">
+        <span class="browser-dot"></span>
+        <span class="browser-dot"></span>
+        <span class="browser-dot"></span>
+        <span class="browser-url">app.immos.tech/dashboard</span>
+      </div>
+      <div class="dash-content">
+        <div class="dash-header">
+          Portefeuille acquéreurs <span>&mdash; Lundi 6 avril 2026</span>
+        </div>
+        <div class="dash-stats">
+          <div class="dash-stat">
+            <div class="dash-stat-num">12</div>
+            <div class="dash-stat-label">acquéreurs actifs</div>
+          </div>
+          <div class="dash-stat">
+            <div class="dash-stat-num">3</div>
+            <div class="dash-stat-label">visites cette semaine</div>
+          </div>
+          <div class="dash-stat">
+            <div class="dash-stat-num">2</div>
+            <div class="dash-stat-label">relances en attente</div>
+          </div>
+          <div class="dash-stat">
+            <div class="dash-stat-num">1</div>
+            <div class="dash-stat-label">offre en cours</div>
+          </div>
+        </div>
+        <table class="dash-table">
+          <thead>
+            <tr>
+              <th>Acquéreur</th>
+              <th>Bien</th>
+              <th>Score</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="name">Famille Bernard</div>
+                <div class="address">15 av. Montaigne 75016</div>
+              </td>
+              <td><div class="address">T5 &middot; 142 m&sup2;</div></td>
+              <td><span class="score-badge score-high">9/10 Coup de cœur</span></td>
+              <td><span class="action-text">Relance J+2 prête &middot; envoyer proposition contre-visite</span></td>
+            </tr>
+            <tr>
+              <td>
+                <div class="name">M. Rousseau</div>
+                <div class="address">8 rue de Passy 75016</div>
+              </td>
+              <td><div class="address">T4 &middot; 98 m&sup2;</div></td>
+              <td><span class="score-badge score-mid">6/10 Intéressé</span></td>
+              <td><span class="action-text">Frein : prix &middot; relance enrichie données marché</span></td>
+            </tr>
+            <tr>
+              <td>
+                <div class="name">Mme Chen</div>
+                <div class="address">22 bd Malesherbes 75008</div>
+              </td>
+              <td><div class="address">T3 &middot; 76 m&sup2;</div></td>
+              <td><span class="score-badge score-low">3/10 Hésitant</span></td>
+              <td><span class="action-text">CR vendeur rédigé &middot; informer propriétaire</span></td>
+            </tr>
+            <tr>
+              <td>
+                <div class="name">Famille Martin</div>
+                <div class="address">4 rue Spontini 75016</div>
+              </td>
+              <td><div class="address">T6 &middot; 185 m&sup2;</div></td>
+              <td><span class="score-badge score-nego">Négociation</span></td>
+              <td><span class="action-text">Offre 1 150 000 &euro; &middot; réponse vendeur avant 18h</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── VOCAL ── -->
+<section class="section section-vocal" id="vocal">
+  <div class="container">
+    <h2 class="section-title">Un vocal. Tout le reste est automatique.</h2>
+    <div class="vocal-grid">
+      <div class="vocal-text">
+        <h2>30 secondes<br><em>de dictée.</em></h2>
+        <p>
+          Deux comptes rendus générés. Le propriétaire informé.
+          Le dossier CRM mis à jour. Rien à taper.
+        </p>
+      </div>
+      <div class="phone-mock-wrap">
+        <div class="phone-mock">
+          <div class="phone-header">
+            <div class="phone-avatar">IO</div>
+            <div>
+              <div class="phone-contact">ImmOS</div>
+              <div class="phone-status">en ligne</div>
+            </div>
+          </div>
+          <div class="phone-chat">
+            <!-- Vocal message -->
+            <div class="wa-msg wa-msg-right">
+              <div class="wa-vocal">
+                <div class="wa-vocal-play">
+                  <svg viewBox="0 0 16 16"><polygon points="4,2 14,8 4,14"/></svg>
+                </div>
+                <div class="wa-vocal-wave">
+                  <span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <span class="wa-vocal-dur">0:28</span>
+              </div>
+              <div class="wa-time">14:32</div>
+            </div>
+
+            <!-- Processing -->
+            <div class="wa-msg wa-msg-left">
+              <span class="wa-italic">Génération du compte rendu en cours...</span>
+              <div class="wa-time">14:32</div>
+            </div>
+
+            <!-- CR -->
+            <div class="wa-msg wa-msg-left">
+              <span class="wa-cr-label">CR Propriétaire :</span>
+              Bonjour M.&nbsp;Bernard, la famille Rousseau a visité votre bien ce matin.
+              Très intéressée par la luminosité et la surface du séjour.
+              Elle étudie actuellement les conditions de financement.
+              Nous restons en contact étroit et reviendrons vers vous sous 48h.
+              <div class="wa-time">14:33</div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="wa-buttons">
+              <div class="wa-btn">↩ Envoyer au proprio</div>
+              <div class="wa-btn">↩ Régénérer</div>
+              <div class="wa-btn">↩ Voir notes internes</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── TIMELINE ── -->
+<section class="section section-steps" id="steps">
+  <div class="container">
+    <h2 class="section-title">De la visite à la relance. En moins de 2 minutes.</h2>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-time">14:32</div>
+        <div class="tl-text">Jean-Pierre sort d'une visite rue de Passy. Il dicte un vocal de 28 secondes sur WhatsApp.</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time">14:32</div>
+        <div class="tl-text">ImmOS transcrit, détecte le bien, l'acquéreur, son niveau d'intérêt et son frein principal : le prix.</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time">14:33</div>
+        <div class="tl-text">Le dossier Rousseau est mis à jour. CR propriétaire rédigé. Action recommandée : relance J+2 sur le prix.</div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-time">J+2, 10:15</div>
+        <div class="tl-text">ImmOS envoie la relance. Personnalisée. Avec les vrais prix de transaction du quartier.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── MODULES ── -->
+<section class="section section-modules" id="modules">
+  <div class="container">
+    <h2 class="section-title">3 modules. Un circuit fermé.</h2>
+    <div class="modules-grid">
+      <div class="module-card">
+        <span class="module-icon">&#127908;</span>
+        <h3>Compte rendu vocal</h3>
+        <p>L'agent dicte après la visite. ImmOS produit deux comptes rendus en 15 secondes : un pour le propriétaire, un pour le manager.</p>
+        <span class="module-tag">Interface WhatsApp</span>
+      </div>
+      <div class="module-card">
+        <span class="module-icon">&#128202;</span>
+        <h3>CRM intelligent</h3>
+        <p>Chaque dossier acquéreur s'alimente automatiquement. Score d'intention, freins psychologiques, historique des échanges. Le CRM se remplit seul.</p>
+        <span class="module-tag">Zéro saisie</span>
+      </div>
+      <div class="module-card">
+        <span class="module-icon">&#127919;</span>
+        <h3>Matchmaker IA</h3>
+        <p>ImmOS scanne le marché en temps réel et identifie les biens correspondant aux critères de chaque acquéreur. Actif même quand l'agent dort.</p>
+        <span class="module-tag">Bientôt disponible</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── POUR QUI ── -->
+<section class="section section-pour-qui" id="pour-qui">
+  <div class="container">
+    <h2 class="section-title">Pour qui ?</h2>
+    <div class="pour-qui-grid">
+      <div class="pour-qui-col pq-before">
+        <h3>Aujourd'hui</h3>
+        <ul class="pour-qui-list">
+          <li>Vous visitez 3 à 8 biens par semaine</li>
+          <li>Vous perdez 2h par jour en administratif post-visite</li>
+          <li>Vos relances sont manuelles et souvent tardives</li>
+          <li>Votre CRM n'est jamais à jour</li>
+        </ul>
+      </div>
+      <div class="pour-qui-col pq-after">
+        <h3>Avec ImmOS</h3>
+        <ul class="pour-qui-list pour-qui-right">
+          <li>CR rédigé avant que vous ayez quitté le parking</li>
+          <li>Dossier mis à jour en temps réel</li>
+          <li>Relance envoyée au bon moment, adaptée au frein détecté</li>
+          <li>CRM alimenté automatiquement à chaque visite</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── SOCIAL PROOF ── -->
+<section class="section-proof">
+  <div class="container">
+    <div class="proof-grid">
+      <div>
+        <div class="proof-item-main">Fondé à Paris</div>
+        <div class="proof-item-sub">2026</div>
+      </div>
+      <div>
+        <div class="proof-item-main">Pilote en cours</div>
+        <div class="proof-item-sub">Agences haut de gamme</div>
+      </div>
+      <div>
+        <div class="proof-item-main">Sur invitation</div>
+        <div class="proof-item-sub">Places limitées</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── PILOTE ── -->
+<section class="section section-pilote" id="pilote">
+  <div class="container">
+    <div class="pilote-box">
+      <p>
+        ImmOS est actuellement en pilote avec une agence immobilière
+        haut de gamme parisienne. Les premières places sont limitées.
+      </p>
+      <div class="pilote-badge">Accès limité &middot; Paris 2026</div>
+      <br>
+      <a href="mailto:contact@immos.tech" class="btn-gold">Demander une démo privée</a>
+      <div class="cta-sub">Réponse sous 24h &middot; Agences parisiennes uniquement</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer-logo">
+      <div class="nav-logo-mark">IO</div>
+      <span class="footer-tagline">ImmOS &mdash; Intelligence immobilière</span>
+    </div>
+    <div class="footer-contact">
+      <a href="mailto:contact@immos.tech">contact@immos.tech</a> &middot; Paris, France
+    </div>
+    <div class="footer-legal">&copy; 2026 Jolenoss &middot; Tous droits réservés</div>
+  </div>
+</footer>
+
+<script>
+// Nav scroll effect
+const nav = document.getElementById('nav');
+let ticking = false;
+window.addEventListener('scroll', function() {
+  if (!ticking) {
+    requestAnimationFrame(function() {
+      nav.classList.toggle('scrolled', window.scrollY > 40);
+      ticking = false;
+    });
+    ticking = true;
+  }
+});
+</script>
+
+</body>
+</html>

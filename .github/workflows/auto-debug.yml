@@ -1,0 +1,101 @@
+name: ImmOS Auto-Debug Agent
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'   # toutes les 4h
+  push:
+    branches: [mvp2]
+  workflow_dispatch:         # déclenchement manuel possible
+
+permissions:
+  contents: write            # commit + push sur fix/auto-*
+  pull-requests: write       # ouvrir la PR depuis la branche fix/auto-*
+
+jobs:
+  auto-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      APP_URL: ${{ secrets.APP_URL }}
+      AGENT_PHONE: ${{ secrets.AGENT_PHONE }}
+      WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
+      WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+
+    steps:
+      - name: Checkout mvp2
+        uses: actions/checkout@v4
+        with:
+          ref: mvp2
+          fetch-depth: 0      # nécessaire pour pouvoir pousser de nouvelles branches
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Start server
+        run: node server.js &
+        env:
+          PORT: 3000
+
+      - name: Wait for server
+        run: sleep 5
+
+      - name: Run Playwright tests
+        run: npx playwright test --reporter=line
+        continue-on-error: false
+
+      - name: Run tests (continue on failure)
+        run: npm test
+        continue-on-error: true
+
+      - name: Configure git identity
+        run: |
+          git config user.name "immos-auto-debug[bot]"
+          git config user.email "immos-auto-debug@users.noreply.github.com"
+
+      - name: Run ImmOS auto-debug agent
+        id: agent
+        run: node scripts/immos-agent.js
+        continue-on-error: true
+
+      - name: Upload latest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-debug-report
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Detect auto-fix branch
+        id: detect-branch
+        run: |
+          BRANCH=$(git branch --list 'fix/auto-*' | sed 's/^[ *]*//' | head -n 1)
+          if [ -n "$BRANCH" ]; then
+            echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open pull request for auto-fix branch
+        if: steps.detect-branch.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${{ steps.detect-branch.outputs.branch }}"
+          gh pr create \
+            --base mvp2 \
+            --head "$BRANCH" \
+            --title "fix(auto): ImmOS auto-debug agent — $BRANCH" \
+            --body "Pull request générée automatiquement par \`scripts/immos-agent.js\`.\n\nVoir \`reports/\` dans l'artifact \`auto-debug-report\` pour le détail des fixes appliqués, refusés, et les actions suggérées." \
+            || echo "PR déjà ouverte ou création ignorée"

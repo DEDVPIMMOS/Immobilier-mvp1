@@ -1,0 +1,37 @@
+{
+  "Load AI Context": {
+    "prefix": "ai-context",
+    "body": [
+      "// === CONTEXTE IMMOS MVP2 ===",
+      "// Dernière tâche: $(grep -m1 '## Task Description' .ai-current-task.md 2>/dev/null || echo 'Non définie')",
+      "// Dernière décision: $(grep -m1 '^###' .ai-decisions.md | tail -1 2>/dev/null || echo 'Aucune')",
+      "// Prochaine tâche: $(grep -m1 '^- \\[ \\]' .ai-todo.md 2>/dev/null || echo 'Vérifier .ai-todo.md')",
+      "",
+      "// RÈGLES:",
+      "// 1. Lire .ai-current-task.md avant de commencer",
+      "// 2. Ne pas casser le code existant",
+      "// 3. Faire des changements atomiques",
+      "// 4. Documenter dans .ai-changelog.md",
+      "",
+      "${0}"
+    ],
+    "description": "Charge le contexte AI pour ImmOS MVP2"
+  },
+  "Update AI Context": {
+    "prefix": "ai-update",
+    "body": [
+      "// === MISE À JOUR CONTEXTE ===",
+      "// Tâche: ${1:Qu'as-tu fait?}",
+      "// Fichiers: ${2:Quels fichiers modifiés?}",
+      "// Prochain: ${3:Prochaine étape?}",
+      "",
+      "// À FAIRE:",
+      "// 1. Mettre à jour .ai-changelog.md",
+      "// 2. Mettre à jour .ai-current-task.md",
+      "// 3. Si décision importante: .ai-decisions.md",
+      "// 4. Cocher dans .ai-todo.md si terminé",
+      ""
+    ],
+    "description": "Met à jour les fichiers de contexte AI"
+  }
+}

@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ImmOS — Migration CRM</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:#0f1923;color:#EBE6DC;font-family:Inter,system-ui,sans-serif;padding:24px 32px}
+    h1{font-size:26px;margin-bottom:4px}
+    .sub{color:rgba(235,230,220,.5);font-size:14px;margin-bottom:28px}
+    a{color:#C9B88C;text-decoration:none}
+    a:hover{text-decoration:underline}
+
+    /* stepper */
+    .stepper{display:flex;gap:4px;margin-bottom:32px}
+    .step-pill{flex:1;padding:10px 12px;background:rgba(235,230,220,.06);border:1px solid rgba(235,230,220,.1);border-radius:10px;text-align:center;font-size:13px;transition:.25s}
+    .step-pill.active{background:#C9B88C;color:#0f1923;font-weight:600;border-color:#C9B88C}
+    .step-pill.done{background:rgba(91,168,122,.18);border-color:#5BA87A;color:#5BA87A}
+
+    /* panels */
+    .panel{display:none}
+    .panel.visible{display:block}
+
+    /* dropzone */
+    .dropzone{border:2px dashed rgba(235,230,220,.2);border-radius:16px;padding:48px;text-align:center;cursor:pointer;transition:.25s}
+    .dropzone:hover,.dropzone.dragover{border-color:#C9B88C;background:rgba(201,184,140,.06)}
+    .dropzone p{margin-top:8px;color:rgba(235,230,220,.5);font-size:14px}
+    .file-list{margin-top:16px;font-size:14px}
+    .file-list .file-item{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:rgba(235,230,220,.04);border-radius:8px;margin-bottom:6px}
+    .file-item .remove{cursor:pointer;color:#C75050;font-size:12px}
+
+    /* table */
+    .preview-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+    .preview-table th{background:rgba(201,184,140,.12);color:#C9B88C;text-align:left;padding:8px 10px;font-weight:600}
+    .preview-table td{padding:6px 10px;border-bottom:1px solid rgba(235,230,220,.06)}
+
+    /* mapping */
+    .mapping-section{margin-bottom:24px;padding:20px;background:rgba(235,230,220,.03);border:1px solid rgba(235,230,220,.08);border-radius:14px}
+    .mapping-section h3{font-size:16px;margin-bottom:12px}
+    .mapping-row{display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:14px}
+    .mapping-row .col-name{min-width:160px;color:#C9B88C;font-weight:500}
+    .mapping-row select{background:#0f1923;color:#EBE6DC;border:1px solid rgba(235,230,220,.15);border-radius:8px;padding:6px 10px;font-size:13px;min-width:180px}
+    .badge{display:inline-block;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600}
+    .badge-biens{background:rgba(91,168,122,.18);color:#5BA87A}
+    .badge-acq{background:rgba(201,184,140,.18);color:#C9B88C}
+    .badge-visites{background:rgba(212,168,67,.18);color:#D4A843}
+
+    /* summary */
+    .summary-box{padding:20px 24px;background:rgba(235,230,220,.04);border:1px solid rgba(235,230,220,.1);border-radius:14px;font-size:15px;line-height:2}
+
+    /* buttons */
+    .btn{padding:12px 28px;border-radius:12px;border:none;cursor:pointer;font-size:14px;font-weight:600;transition:.2s}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-primary{background:#C9B88C;color:#0f1923}
+    .btn-primary:hover:not(:disabled){background:#d4c8a0}
+    .btn-secondary{background:rgba(235,230,220,.08);color:#EBE6DC;border:1px solid rgba(235,230,220,.15)}
+    .btn-row{display:flex;gap:12px;margin-top:24px}
+
+    /* log */
+    .log-box{margin-top:16px;background:rgba(235,230,220,.03);border:1px solid rgba(235,230,220,.08);border-radius:12px;padding:16px;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.8;max-height:400px;overflow-y:auto;white-space:pre-wrap}
+    .log-ok{color:#5BA87A}
+    .log-err{color:#C75050}
+    .log-warn{color:#D4A843}
+
+    /* progress */
+    .progress-bar{width:100%;height:8px;background:rgba(235,230,220,.08);border-radius:4px;margin:12px 0;overflow:hidden}
+    .progress-fill{height:100%;background:#C9B88C;border-radius:4px;transition:width .3s}
+  </style>
+</head>
+<body>
+
+<h1>Migration CRM</h1>
+<p class="sub">Importez vos données ImmoFacile / AC3 en 5 étapes. <a href="/mvp2">← Dashboard</a></p>
+
+<!-- Admin secret (requis pour lancer l'import) -->
+<div style="margin-bottom:24px;padding:16px 20px;background:rgba(212,175,55,.06);border:1px solid rgba(212,175,55,.25);border-radius:12px">
+  <label for="adminSecret" style="display:block;font-size:13px;color:#C9B88C;margin-bottom:6px;font-weight:600">Admin Secret</label>
+  <input id="adminSecret" type="text" autocomplete="off" placeholder="Saisir le secret admin" style="width:100%;padding:10px 12px;background:#0f1923;color:#EBE6DC;border:1px solid rgba(235,230,220,.15);border-radius:8px;font-size:14px;font-family:inherit" />
+  <p style="font-size:12px;color:rgba(235,230,220,.45);margin-top:6px">Requis pour autoriser l'import. Contactez l'admin si vous ne l'avez pas.</p>
+</div>
+
+<!-- Stepper -->
+<div class="stepper" id="stepper">
+  <div class="step-pill active" data-step="1">1. Upload</div>
+  <div class="step-pill" data-step="2">2. Mapping</div>
+  <div class="step-pill" data-step="3">3. Aperçu</div>
+  <div class="step-pill" data-step="4">4. Import</div>
+  <div class="step-pill" data-step="5">5. Enrichissement</div>
+</div>
+
+<!-- STEP 1 : Upload -->
+<div class="panel visible" id="panel-1">
+  <div class="dropzone" id="dropzone">
+    <div style="font-size:32px;margin-bottom:8px">📂</div>
+    <strong>Glissez vos fichiers CSV ici</strong>
+    <p>ou cliquez pour sélectionner (1 à 5 fichiers)</p>
+    <input type="file" id="fileInput" accept=".csv,.txt,.tsv" multiple hidden>
+  </div>
+  <div class="file-list" id="fileList"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnParse" disabled onclick="parseAllFiles()">Analyser les fichiers</button>
+  </div>
+</div>
+
+<!-- STEP 2 : Mapping -->
+<div class="panel" id="panel-2">
+  <div id="mappingSections"></div>
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goStep(1)">Retour</button>
+    <button class="btn btn-primary" onclick="buildPreview()">Valider le mapping</button>
+  </div>
+</div>
+
+<!-- STEP 3 : Preview -->
+<div class="panel" id="panel-3">
+  <div class="summary-box" id="summaryBox"></div>
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goStep(2)">Retour</button>
+    <button class="btn btn-primary" id="btnLaunch" onclick="launchImport()">Lancer la migration</button>
+  </div>
+</div>
+
+<!-- STEP 4 : Import -->
+<div class="panel" id="panel-4">
+  <h3 style="margin-bottom:8px">Import en cours...</h3>
+  <div class="progress-bar"><div class="progress-fill" id="importProgress" style="width:0%"></div></div>
+  <div class="log-box" id="importLog"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnEnrich" disabled onclick="goStep(5);launchEnrich()">Enrichir avec l'IA</button>
+  </div>
+</div>
+
+<!-- STEP 5 : Enrichissement -->
+<div class="panel" id="panel-5">
+  <h3 style="margin-bottom:8px">Enrichissement IA</h3>
+  <div class="progress-bar"><div class="progress-fill" id="enrichProgress" style="width:0%"></div></div>
+  <div class="log-box" id="enrichLog"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnDashboard" disabled onclick="window.location='/mvp2'">Voir le dashboard</button>
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+const TOKEN = localStorage.getItem('auth_token') || '';
+const getAdminSecret = () => (document.getElementById('adminSecret')?.value || '').trim();
+const headers = () => {
+  const h = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN };
+  const secret = getAdminSecret();
+  if (secret) h['x-admin-secret'] = secret;
+  return h;
+};
+
+/* ── State ─────────────────────────────────────────────── */
+const uploadedFiles = [];    // { name, raw, parsed, detected, mapping }
+let importedDossierIds = []; // for enrichment
+
+/* ── Column detection maps ─────────────────────────────── */
+const BIEN_COLS = {
+  adresse: ['adresse','address','adresse_bien','adresse du bien','localisation','lieu'],
+  prix: ['prix','price','prix de vente','prix_vente','montant'],
+  surface: ['surface','superficie','m2','m²','surface_habitable'],
+  nb_pieces: ['pieces','nb_pieces','nombre de pièces','nb_pièces','pièces','rooms'],
+  type_bien: ['type','type_bien','type de bien','nature'],
+  description: ['description','descriptif','commentaire_bien','détails'],
+  reference: ['reference','ref','réf','référence','ref_bien'],
+  mandat_type: ['mandat','mandat_type','type_mandat','type de mandat'],
+  mandat_date: ['date_mandat','mandat_date','date du mandat'],
+  DPE: ['dpe','DPE','classe_energie','diagnostic_energetique'],
+  classe_GES: ['ges','GES','classe_ges'],
+  etage: ['etage','étage','floor'],
+  parking: ['parking','stationnement','garage'],
+  cave: ['cave','cellier'],
+  gardien: ['gardien','concierge','gardiennage'],
+  charges: ['charges','charges_copro','charges mensuelles'],
+  copropriete: ['copropriete','copropriété','copro'],
+  nom_proprietaire: ['proprietaire','propriétaire','nom_proprietaire','vendeur','nom_vendeur'],
+  tel_proprietaire: ['tel_proprietaire','telephone_proprietaire','tel_vendeur','phone_vendeur'],
+};
+const ACQ_COLS = {
+  nom: ['nom','name','nom_contact','nom_acquereur','nom acquéreur','contact'],
+  prenom: ['prenom','prénom','first_name','firstname'],
+  civilite: ['civilite','civilité','titre','mr_mme'],
+  email: ['email','e-mail','mail','courriel'],
+  telephone: ['telephone','téléphone','tel','phone','fixe'],
+  mobile: ['mobile','portable','gsm','cell'],
+  budget_min: ['budget_min','budget minimum','prix_min'],
+  budget_max: ['budget_max','budget maximum','prix_max','budget'],
+  type_projet: ['type_projet','projet','type_recherche','type achat'],
+  secteur_recherche: ['secteur','secteur_recherche','zone','quartier','localisation'],
+  surface_min: ['surface_min','surface minimum','surface_souhaitee'],
+  nb_pieces_min: ['nb_pieces_min','pièces min','pieces_min'],
+  nb_pieces_max: ['nb_pieces_max','pièces max','pieces_max'],
+  commentaire: ['commentaire','notes','remarques','observation','remarque'],
+  date_creation: ['date_creation','créé le','date_inscription','date entrée'],
+  derniere_activite: ['derniere_activite','dernière activité','last_activity','dernier_contact'],
+  statut: ['statut','status','état','etat'],
+};
+const VISITE_COLS = {
+  date: ['date','date_visite','date de visite','date visite'],
+  heure: ['heure','horaire','time','heure_visite'],
+  bien_reference: ['ref_bien','reference_bien','bien_ref','ref'],
+  bien_adresse: ['adresse','adresse_bien','bien_adresse','lieu','adresse du bien'],
+  contact_nom: ['contact','nom_contact','nom_acquereur','acquéreur','nom acquéreur','acquereur'],
+  contact_reference: ['ref_contact','reference_contact','ref_acquereur'],
+  agent: ['agent','commercial','négociateur','negociateur'],
+  compte_rendu: ['compte_rendu','cr','compte rendu','résumé','resume','commentaire'],
+  resultat: ['resultat','résultat','issue','conclusion','avis'],
+  avis: ['avis','note','satisfaction','impression'],
+  note_satisfaction: ['note_satisfaction','score','note','rating'],
+};
+
+/* ── Upload / drag-drop ────────────────────────────────── */
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+
+const handleFiles = (files) => {
+  const arr = Array.from(files).slice(0, 5 - uploadedFiles.length);
+  for (const f of arr) {
+    if (uploadedFiles.length >= 5) break;
+    if (uploadedFiles.some(u => u.name === f.name)) continue;
+    uploadedFiles.push({ name: f.name, file: f, raw: null, parsed: null, detected: null, mapping: {} });
+  }
+  renderFileList();
+  document.getElementById('btnParse').disabled = uploadedFiles.length === 0;
+};
+
+const renderFileList = () => {
+  const el = document.getElementById('fileList');
+  if (!uploadedFiles.length) { el.innerHTML = ''; return; }
+  el.innerHTML = uploadedFiles.map((f, i) =>
+    `<div class="file-item"><span>${escHtml(f.name)}</span><span class="remove" onclick="removeFile(${i})">✕ Retirer</span></div>`
+  ).join('');
+};
+
+const removeFile = (i) => { uploadedFiles.splice(i, 1); renderFileList(); document.getElementById('btnParse').disabled = uploadedFiles.length === 0; };
+
+const escHtml = (s) => {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+};
+
+/* ── Parse ─────────────────────────────────────────────── */
+const parseAllFiles = async () => {
+  document.getElementById('btnParse').disabled = true;
+
+  for (const entry of uploadedFiles) {
+    const text = await readFileText(entry.file);
+    entry.raw = text;
+
+    // Auto-detect separator
+    const firstLine = text.split('\n')[0] || '';
+    let delimiter = ',';
+    if (firstLine.split(';').length > firstLine.split(',').length) delimiter = ';';
+    if (firstLine.split('\t').length > firstLine.split(delimiter).length) delimiter = '\t';
+
+    entry.parsed = Papa.parse(text, { header: true, delimiter, skipEmptyLines: true, encoding: 'UTF-8' });
+
+    // Detect file type
+    const cols = (entry.parsed.meta.fields || []).map(c => c.toLowerCase().trim());
+    entry.detected = detectFileType(cols);
+    entry.mapping = autoMap(cols, entry.detected);
+  }
+
+  goStep(2);
+  renderMappings();
+};
+
+const readFileText = (file) => new Promise((resolve) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  // Try UTF-8 first; PapaParse handles most encodings
+  reader.readAsText(file, 'UTF-8');
+});
+
+const detectFileType = (cols) => {
+  const joined = cols.join(' ');
+  const hasPrix = cols.some(c => /prix|price|montant/.test(c));
+  const hasSurface = cols.some(c => /surface|superficie|m2|m²/.test(c));
+  const hasAdresse = cols.some(c => /adresse|address|localisation/.test(c));
+  const hasNom = cols.some(c => /^nom|name|contact/.test(c));
+  const hasEmail = cols.some(c => /email|mail|courriel/.test(c));
+  const hasTel = cols.some(c => /tel|phone|mobile|portable/.test(c));
+  const hasVisite = cols.some(c => /visite|visit/.test(c));
+  const hasDate = cols.some(c => /^date/.test(c));
+
+  if (hasAdresse && (hasPrix || hasSurface)) return 'biens';
+  if (hasNom && (hasEmail || hasTel)) return 'acquereurs';
+  if (hasDate && (hasVisite || (hasAdresse && hasNom))) return 'visites';
+  if (hasAdresse && !hasNom) return 'biens';
+  if (hasNom && !hasAdresse) return 'acquereurs';
+  return 'acquereurs'; // fallback
+};
+
+const autoMap = (cols, type) => {
+  const colDefs = type === 'biens' ? BIEN_COLS : type === 'acquereurs' ? ACQ_COLS : VISITE_COLS;
+  const mapping = {};
+  for (const csvCol of cols) {
+    const lower = csvCol.toLowerCase().trim();
+    let matched = null;
+    for (const [target, aliases] of Object.entries(colDefs)) {
+      if (aliases.some(a => a === lower || lower.includes(a) || a.includes(lower))) {
+        matched = target;
+        break;
+      }
+    }
+    mapping[csvCol] = matched || '__ignore__';
+  }
+  return mapping;
+};
+
+/* ── Step 2: Mapping UI ────────────────────────────────── */
+const renderMappings = () => {
+  const container = document.getElementById('mappingSections');
+  container.innerHTML = '';
+
+  for (let i = 0; i < uploadedFiles.length; i++) {
+    const entry = uploadedFiles[i];
+    const fields = entry.parsed.meta.fields || [];
+    const colDefs = entry.detected === 'biens' ? BIEN_COLS : entry.detected === 'acquereurs' ? ACQ_COLS : VISITE_COLS;
+    const badgeClass = entry.detected === 'biens' ? 'badge-biens' : entry.detected === 'acquereurs' ? 'badge-acq' : 'badge-visites';
+    const label = entry.detected === 'biens' ? 'Biens' : entry.detected === 'acquereurs' ? 'Acquéreurs' : 'Visites';
+
+    let html = `<div class="mapping-section">
+      <h3>${escHtml(entry.name)} <span class="badge ${badgeClass}">${label}</span></h3>
+      <p style="color:rgba(235,230,220,.5);font-size:13px;margin-bottom:12px">${entry.parsed.data.length} lignes — ${fields.length} colonnes</p>`;
+
+    // Preview table (5 rows)
+    html += '<table class="preview-table"><tr>';
+    for (const f of fields) html += `<th>${escHtml(f)}</th>`;
+    html += '</tr>';
+    for (let r = 0; r < Math.min(3, entry.parsed.data.length); r++) {
+      html += '<tr>';
+      for (const f of fields) html += `<td>${escHtml(String(entry.parsed.data[r][f] || ''))}</td>`;
+      html += '</tr>';
+    }
+    html += '</table><br>';
+
+    // Mapping dropdowns
+    const targets = Object.keys(colDefs);
+    for (const csvCol of fields) {
+      const current = entry.mapping[csvCol] || '__ignore__';
+      html += `<div class="mapping-row">
+        <span class="col-name">${escHtml(csvCol)}</span>
+        <span style="color:rgba(235,230,220,.3)">→</span>
+        <select onchange="uploadedFiles[${i}].mapping['${csvCol.replace(/'/g, "\\'")}'] = this.value">
+          <option value="__ignore__" ${current === '__ignore__' ? 'selected' : ''}>Ignorer</option>`;
+      for (const t of targets) {
+        html += `<option value="${t}" ${current === t ? 'selected' : ''}>${t}</option>`;
+      }
+      html += '</select></div>';
+    }
+    html += '</div>';
+    container.innerHTML += html;
+  }
+};
+
+/* ── Step 3: Preview ───────────────────────────────────── */
+const buildPreview = () => {
+  goStep(3);
+
+  let bienCount = 0, acqCount = 0, visiteCount = 0;
+  let bienDupes = 0, acqSkip = 0;
+  const adresses = new Set();
+  const noms = new Set();
+
+  for (const entry of uploadedFiles) {
+    const rows = applyMapping(entry);
+    if (entry.detected === 'biens') {
+      for (const r of rows) {
+        if (!r.adresse) continue;
+        if (adresses.has(r.adresse.toLowerCase())) { bienDupes++; continue; }
+        adresses.add(r.adresse.toLowerCase());
+        bienCount++;
+      }
+    } else if (entry.detected === 'acquereurs') {
+      for (const r of rows) {
+        if (!r.nom) { acqSkip++; continue; }
+        noms.add(r.nom.toLowerCase());
+        acqCount++;
+      }
+    } else {
+      visiteCount += rows.length;
+    }
+  }
+
+  const dossierEstimate = Math.min(visiteCount, bienCount * acqCount > 0 ? visiteCount : 0);
+  const box = document.getElementById('summaryBox');
+  box.innerHTML = `<strong>Migration prête :</strong><br>
+    ${bienCount > 0 ? `<span class="log-ok">✅ ${bienCount} biens</span>${bienDupes ? ` (${bienDupes} doublons seront ignorés)` : ''}<br>` : ''}
+    ${acqCount > 0 ? `<span class="log-ok">✅ ${acqCount} acquéreurs</span>${acqSkip ? ` (${acqSkip} sans nom seront ignorés)` : ''}<br>` : ''}
+    ${visiteCount > 0 ? `<span class="log-ok">✅ ${visiteCount} visites</span> → dossiers Acquéreur × Bien<br>` : ''}
+    ${visiteCount > 0 ? `<span class="log-warn">⏳ Enrichissement IA prévu après import</span>` : ''}`;
+};
+
+const applyMapping = (entry) => {
+  const rows = [];
+  for (const row of entry.parsed.data) {
+    const mapped = {};
+    for (const [csvCol, target] of Object.entries(entry.mapping)) {
+      if (target === '__ignore__') continue;
+      mapped[target] = row[csvCol];
+    }
+    // Merge prenom into nom for acquéreurs
+    if (entry.detected === 'acquereurs' && mapped.prenom && mapped.nom) {
+      mapped.nom = (mapped.prenom + ' ' + mapped.nom).trim();
+    } else if (entry.detected === 'acquereurs' && mapped.prenom && !mapped.nom) {
+      mapped.nom = mapped.prenom;
+    }
+    rows.push(mapped);
+  }
+  return rows;
+};
+
+/* ── Step 4: Import ────────────────────────────────────── */
+const launchImport = async () => {
+  goStep(4);
+  const logEl = document.getElementById('importLog');
+  const progEl = document.getElementById('importProgress');
+  logEl.innerHTML = '';
+  importedDossierIds = [];
+
+  const log = (msg, cls) => { const s = document.createElement('span'); s.className = cls || ''; s.textContent = msg + '\n'; logEl.appendChild(s); logEl.scrollTop = logEl.scrollHeight; };
+
+  // Gather data by type
+  const biens = [], acquereurs = [], visites = [];
+  for (const entry of uploadedFiles) {
+    const rows = applyMapping(entry);
+    if (entry.detected === 'biens') biens.push(...rows);
+    else if (entry.detected === 'acquereurs') acquereurs.push(...rows);
+    else visites.push(...rows);
+  }
+
+  const totalSteps = (biens.length > 0 ? 1 : 0) + (acquereurs.length > 0 ? 1 : 0) + (visites.length > 0 ? 1 : 0);
+  let currentStep = 0;
+  const updateProg = () => { progEl.style.width = Math.round((currentStep / totalSteps) * 100) + '%'; };
+
+  // 1. Biens
+  if (biens.length) {
+    log(`[1/${totalSteps}] Import de ${biens.length} biens...`, 'log-warn');
+    try {
+      const res = await fetch(API + '/api/mvp2/import/biens', { method: 'POST', headers: headers(), body: JSON.stringify(biens) });
+      const data = await res.json();
+      log(`✅ Biens : ${data.created} créés, ${data.skipped} ignorés (doublons)`, 'log-ok');
+      if (data.errors?.length) log(`⚠️ ${data.errors.length} erreurs biens`, 'log-err');
+    } catch (err) { log(`❌ Erreur biens : ${err.message}`, 'log-err'); }
+    currentStep++;
+    updateProg();
+  }
+
+  // 2. Acquéreurs
+  if (acquereurs.length) {
+    log(`[${currentStep + 1}/${totalSteps}] Import de ${acquereurs.length} acquéreurs...`, 'log-warn');
+    try {
+      const res = await fetch(API + '/api/mvp2/import/acquereurs', { method: 'POST', headers: headers(), body: JSON.stringify(acquereurs) });
+      const data = await res.json();
+      log(`✅ Acquéreurs : ${data.created} créés, ${data.skipped} ignorés`, 'log-ok');
+      if (data.errors?.length) log(`⚠️ ${data.errors.length} erreurs acquéreurs`, 'log-err');
+    } catch (err) { log(`❌ Erreur acquéreurs : ${err.message}`, 'log-err'); }
+    currentStep++;
+    updateProg();
+  }
+
+  // 3. Visites
+  if (visites.length) {
+    log(`[${currentStep + 1}/${totalSteps}] Import de ${visites.length} visites...`, 'log-warn');
+    try {
+      const res = await fetch(API + '/api/mvp2/import/visites', { method: 'POST', headers: headers(), body: JSON.stringify(visites) });
+      const data = await res.json();
+      log(`✅ Visites : ${data.created} créées, ${data.dossiers_created} dossiers créés`, 'log-ok');
+      if (data.unmatched) log(`⚠️ ${data.unmatched} visites sans correspondance (bien ou acquéreur non trouvé)`, 'log-warn');
+    } catch (err) { log(`❌ Erreur visites : ${err.message}`, 'log-err'); }
+    currentStep++;
+    updateProg();
+  }
+
+  progEl.style.width = '100%';
+  log('\n✅ Import terminé !', 'log-ok');
+
+  // Fetch dossier IDs for enrichment
+  try {
+    const res = await fetch(API + '/api/mvp2/acquereurs?limit=500', { headers: headers() });
+    const data = await res.json();
+    // Get all dossier_ab IDs from imported data
+    const dosRes = await fetch(API + '/api/mvp2/search?q=visite_importee', { headers: headers() });
+    if (dosRes.ok) {
+      const dosData = await dosRes.json();
+      importedDossierIds = (dosData.dossiers || []).map(d => d.id);
+    }
+  } catch (e) { /* fallback: enrich manually */ }
+
+  // If we have dossiers, enable enrich button
+  if (visites.length > 0) {
+    log(`\n${importedDossierIds.length || '?'} dossiers prêts pour l'enrichissement IA.`, 'log-warn');
+  }
+  document.getElementById('btnEnrich').disabled = false;
+};
+
+/* ── Step 5: Enrichment ────────────────────────────────── */
+const launchEnrich = async () => {
+  const logEl = document.getElementById('enrichLog');
+  const progEl = document.getElementById('enrichProgress');
+  logEl.innerHTML = '';
+
+  const log = (msg, cls) => { const s = document.createElement('span'); s.className = cls || ''; s.textContent = msg + '\n'; logEl.appendChild(s); logEl.scrollTop = logEl.scrollHeight; };
+
+  // If no dossier IDs found from search, try to fetch all recent ones
+  if (!importedDossierIds.length) {
+    log('Recherche des dossiers importés...', 'log-warn');
+    try {
+      const res = await fetch(API + '/api/mvp2/activity', { headers: headers() });
+      if (res.ok) {
+        const data = await res.json();
+        const ids = new Set();
+        for (const ev of (data.events || data || [])) {
+          if (ev.dossier_ab_id) ids.add(ev.dossier_ab_id);
+        }
+        importedDossierIds = [...ids];
+      }
+    } catch (e) { /* continue */ }
+  }
+
+  if (!importedDossierIds.length) {
+    log('Aucun dossier trouvé pour l\'enrichissement. Vérifiez que des visites ont été importées.', 'log-err');
+    document.getElementById('btnDashboard').disabled = false;
+    return;
+  }
+
+  const total = importedDossierIds.length;
+  log(`Enrichissement de ${total} dossiers avec l'IA...\n`, 'log-warn');
+
+  let done = 0, ok = 0, fail = 0;
+
+  for (const id of importedDossierIds) {
+    try {
+      const res = await fetch(API + `/api/mvp2/dossier/${id}/enrich-import`, { method: 'POST', headers: headers() });
+      const data = await res.json();
+      if (data.success) {
+        ok++;
+        const pts = data.enrichment?.points_forts?.length || 0;
+        log(`✅ Dossier ${id.slice(0, 8)}... — ${pts} points forts, profil: ${data.enrichment?.profil_acheteur || '?'}`, 'log-ok');
+      } else {
+        fail++;
+        log(`⚠️ Dossier ${id.slice(0, 8)}... — ${data.error || 'erreur'}`, 'log-warn');
+      }
+    } catch (err) {
+      fail++;
+      log(`❌ Dossier ${id.slice(0, 8)}... — ${err.message}`, 'log-err');
+    }
+
+    done++;
+    progEl.style.width = Math.round((done / total) * 100) + '%';
+
+    // Rate limit: 500ms between calls
+    if (done < total) await new Promise(r => setTimeout(r, 500));
+  }
+
+  progEl.style.width = '100%';
+  log(`\n✅ Enrichissement terminé : ${ok} réussis, ${fail} échoués sur ${total}`, ok === total ? 'log-ok' : 'log-warn');
+  document.getElementById('btnDashboard').disabled = false;
+};
+
+/* ── Navigation ────────────────────────────────────────── */
+const goStep = (n) => {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('visible'));
+  document.getElementById('panel-' + n).classList.add('visible');
+  document.querySelectorAll('.step-pill').forEach(p => {
+    const s = Number(p.dataset.step);
+    p.classList.remove('active', 'done');
+    if (s === n) p.classList.add('active');
+    else if (s < n) p.classList.add('done');
+  });
+};
+</script>
+</body>
+</html>

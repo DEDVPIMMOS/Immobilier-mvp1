@@ -1,0 +1,434 @@
+/**
+ * routes/whatsapp.js
+ * Webhooks WhatsApp Business API (Meta)
+ */
+
+const express = require('express');
+const crypto = require('crypto');
+const router = express.Router();
+const { downloadMedia, sendTextMessage } = require('./client');
+const { handlePostVisitCR, handleButtonReply, handleTextMessage, getSession, routeByIntent } = require('./flows');
+const { supabase } = require('../../shared/supabase');
+
+// Keywords Deepgram — cache 1h, chargés depuis Supabase (noms propres + rues)
+let _kwCache = { data: null, expiry: 0 };
+const STATIC_KW = ['Exelmans:2', 'Faisanderie:2', 'Tocqueville:2', 'Spontini:2', 'Courcelles:2', 'Boissière:2', 'Guynemer:2', 'Marbeau:2', 'Ranelagh:2', 'Presbourg:2', 'Bourdonnais:2', 'Suffren:2'];
+async function getKeywords() {
+  if (Date.now() < _kwCache.expiry && _kwCache.data) return _kwCache.data;
+  const kw = [...STATIC_KW];
+  try {
+    if (supabase) {
+      const [acqRes, bienRes] = await Promise.all([
+        supabase.from('acquereurs').select('nom').limit(100),
+        supabase.from('biens').select('adresse').limit(100),
+      ]);
+      (acqRes.data || []).forEach(a => { if (a.nom) kw.push(`${a.nom}:2`); });
+      (bienRes.data || []).forEach(b => {
+        if (b.adresse) { const rue = b.adresse.replace(/^\d+\s*/, '').replace(/,.*$/, '').trim(); if (rue) kw.push(`${rue}:2`); }
+      });
+    }
+  } catch (err) { console.warn('[Keywords] fetch fail:', err.message); }
+  const result = [...new Set(kw)].slice(0, 100);
+  _kwCache = { data: result, expiry: Date.now() + 3600000 };
+  return result;
+}
+
+/**
+ * Vérifie la signature X-Hub-Signature-256 de Meta.
+ * Dev (pas de WHATSAPP_APP_SECRET) : skip pour faciliter les tests locaux.
+ * Prod (NODE_ENV=production) : secret obligatoire ET signature valide, sinon rejet.
+ */
+function verifyWebhookSignature(req) {
+  const signature = req.headers['x-hub-signature-256'];
+  const appSecret = process.env.WHATSAPP_APP_SECRET;
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!appSecret) {
+    if (isProd) {
+      console.error('[WhatsApp] ✗ WHATSAPP_APP_SECRET absent en production — webhook rejeté');
+      return false;
+    }
+    return true;
+  }
+  if (!signature || !req.rawBody) return false;
+
+  const expected = 'sha256=' + crypto
+    .createHmac('sha256', appSecret)
+    .update(req.rawBody)
+    .digest('hex');
+  try {
+    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  } catch { return false; }
+}
+
+const errorLog = require('../../shared/error-logger');
+const apiTracker = require('../../shared/api-tracker');
+
+// Anti-doublon message_id — empêche les doublons Meta webhook retry.
+// Persistant via table whatsapp_messages_processed (survit au restart Railway
+// et aux workers multiples). Fallback in-memory si Supabase est down.
+const DEDUP_TTL_HOURS = 24;
+const _dedupFallback = new Map();
+const DEDUP_FALLBACK_TTL_MS = 3600000; // 1h
+
+// Nettoyage DB : supprime toutes les 6h les rows > 24h
+setInterval(async () => {
+  if (!supabase) return;
+  const cutoff = new Date(Date.now() - DEDUP_TTL_HOURS * 3600000).toISOString();
+  const { error } = await supabase
+    .from('whatsapp_messages_processed')
+    .delete()
+    .lt('created_at', cutoff);
+  if (error) console.warn('[WhatsApp dedup] cleanup error:', error.message);
+}, 6 * 3600000);
+
+// Nettoyage fallback in-memory
+setInterval(() => {
+  const cutoff = Date.now() - DEDUP_FALLBACK_TTL_MS;
+  for (const [id, ts] of _dedupFallback) if (ts < cutoff) _dedupFallback.delete(id);
+}, 10 * 60 * 1000);
+
+/**
+ * Check + insert atomique d'un message_id.
+ * Retourne true si déjà vu (doublon), false si nouveau.
+ */
+async function isMessageDuplicate(messageId) {
+  if (!messageId) return false;
+  if (!supabase) {
+    if (_dedupFallback.has(messageId)) return true;
+    _dedupFallback.set(messageId, Date.now());
+    return false;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('whatsapp_messages_processed')
+      .upsert({ message_id: messageId }, { onConflict: 'message_id', ignoreDuplicates: true })
+      .select('message_id');
+    if (error) throw error;
+    // data = [] → conflit ignoré → doublon
+    return !data || data.length === 0;
+  } catch (err) {
+    console.warn('[WhatsApp dedup] Supabase indispo, fallback in-memory:', err.message);
+    if (_dedupFallback.has(messageId)) return true;
+    _dedupFallback.set(messageId, Date.now());
+    return false;
+  }
+}
+
+const fs = require('fs');
+const Groq = require('groq-sdk');
+
+/** Groq Whisper — transcription principale */
+async function transcribeWithWhisper(buffer) {
+  if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY manquant');
+  const tmpPath = `/tmp/audio_${Date.now()}.ogg`;
+  fs.writeFileSync(tmpPath, buffer);
+  try {
+    const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    const result = await groq.audio.transcriptions.create({
+      file: fs.createReadStream(tmpPath),
+      model: 'whisper-large-v3',
+      language: 'fr',
+      response_format: 'text',
+    });
+    apiTracker.track('groq', {});
+    return (typeof result === 'string' ? result : result.text || '').trim();
+  } finally {
+    try { fs.unlinkSync(tmpPath); } catch (_) {}
+  }
+}
+
+/** Deepgram Nova-2 — fallback avec keywords */
+async function transcribeWithDeepgram(buffer, mimeType) {
+  const apiKey = process.env.DEEPGRAM_API_KEY;
+  if (!apiKey) throw new Error('DEEPGRAM_API_KEY manquant');
+  const url = new URL('https://api.deepgram.com/v1/listen');
+  url.searchParams.set('language', 'fr');
+  url.searchParams.set('punctuate', 'true');
+  url.searchParams.set('smart_format', 'true');
+  url.searchParams.set('model', 'nova-2');
+  const kw = await getKeywords();
+  for (const k of kw) url.searchParams.append('keywords', k);
+  const res = await fetch(url.toString(), {
+    method: 'POST',
+    headers: { Authorization: `Token ${apiKey}`, 'Content-Type': mimeType || 'audio/ogg' },
+    body: buffer, signal: AbortSignal.timeout(60000),
+  });
+  if (!res.ok) throw new Error('Deepgram: ' + (await res.text()));
+  apiTracker.track('deepgram', {});
+  const data = await res.json();
+  return (data?.results?.channels?.[0]?.alternatives?.[0]?.transcript || '').trim();
+}
+
+/** Transcription : Whisper d'abord, Deepgram en fallback */
+async function transcribeBuffer(buffer, mimeType) {
+  try {
+    const transcript = await transcribeWithWhisper(buffer);
+    if (transcript) { console.log('[TRANSCRIBE] Whisper OK'); return transcript; }
+  } catch (err) {
+    console.warn('[TRANSCRIBE] Whisper failed, fallback Deepgram:', err.message);
+  }
+  console.log('[TRANSCRIBE] Fallback Deepgram');
+  return await transcribeWithDeepgram(buffer, mimeType);
+}
+
+/**
+ * Gère un message audio WhatsApp : download → transcription → réponse
+ * Vérifie l'état de la session pour savoir si le flow conversationnel est actif
+ */
+async function handleAudioMessage(msg) {
+  const from = msg.from;
+  const mediaId = msg.audio?.id;
+  const mimeType = msg.audio?.mime_type || 'audio/ogg';
+
+  if (!mediaId) {
+    console.error('[WhatsApp] Audio sans mediaId');
+    return;
+  }
+
+  const session = await getSession(from);
+  console.log(`[WhatsApp] 🎙️ Audio reçu de ${from} — mediaId: ${mediaId}, mime: ${mimeType}, state: ${session.state}`);
+
+  const t0 = Date.now();
+
+  let buffer;
+  try {
+    buffer = await downloadMedia(mediaId);
+    console.log(`[WhatsApp] ⏱️ Download audio: ${((Date.now() - t0) / 1000).toFixed(1)}s (${(buffer.length / 1024).toFixed(0)} KB)`);
+  } catch (err) {
+    console.error(`[WhatsApp] ✗ Téléchargement audio échoué après ${((Date.now() - t0) / 1000).toFixed(1)}s:`, err.message);
+    await sendTextMessage(from, "Échec du téléchargement du vocal. Réessaie.").catch((e) =>
+      console.error('[WhatsApp] ✗ Envoi message erreur échoué:', e.message),
+    );
+    return;
+  }
+
+  let transcript;
+  const t1 = Date.now();
+  try {
+    transcript = await transcribeBuffer(buffer, mimeType);
+    console.log(`[WhatsApp] ⏱️ Transcription Deepgram: ${((Date.now() - t1) / 1000).toFixed(1)}s — ${transcript.length} chars`);
+    console.log(`[WhatsApp] Transcription: ${transcript.slice(0, 200)}${transcript.length > 200 ? '...' : ''}`);
+  } catch (err) {
+    console.error(`[WhatsApp] ✗ Transcription échouée après ${((Date.now() - t1) / 1000).toFixed(1)}s:`, err.message);
+    await sendTextMessage(from, "La transcription a échoué. Réessaie.").catch((e) =>
+      console.error('[WhatsApp] ✗ Envoi message erreur échoué:', e.message),
+    );
+    return;
+  }
+
+  // Si en attente de confirmation et transcript vide → redemander
+  if (!transcript && session.state === 'attente_confirmation_commande') {
+    await sendTextMessage(from, "J'ai pas capté. Tu confirmes ou pas ?").catch(() => {});
+    return;
+  }
+  if (!transcript) {
+    await sendTextMessage(from, "Je n'ai pas capté ton vocal. Recommence ?").catch(() => {});
+    return;
+  }
+
+  // Qualification vocal — déclenchée par texte "/qualification" précédent
+  if (session.state === 'attente_qualification_vocal') {
+    session.state = 'idle';
+    const { handleQualificationVocal } = require('./qualification');
+    await handleQualificationVocal(from, transcript);
+    return;
+  }
+
+  // Confirmation commande destructive par vocal
+  if (session.state === 'attente_confirmation_commande') {
+    const lower = transcript.trim().toLowerCase();
+    const yes = /^(oui|ouais|ouai|ok|yes|vas.?y|confirme|go|d'accord|yep|yeah|carr[ée]ment|fais.le|absolument)\b/i.test(lower) || lower === 'oui' || lower === 'ouais';
+    const no = /^(non|nan|annule|oublie|laisse|stop|pas|surtout\s*pas)\b/i.test(lower);
+    const pending = session.pendingCommand;
+    if (yes && pending) {
+      session.state = 'idle';
+      session.pendingCommand = null;
+      const { detectAndHandleCommand } = require('./commands');
+      await detectAndHandleCommand(from, pending);
+    } else if (no) {
+      session.state = 'idle';
+      session.pendingCommand = null;
+      await sendTextMessage(from, "C'est annulé.").catch(() => {});
+    } else {
+      // Ni oui ni non clair → redemander
+      await sendTextMessage(from, "J'ai pas capté. Tu confirmes ou pas ?").catch(() => {});
+    }
+    return;
+  }
+
+  // Attente du ressenti pré-CR : le vocal ne doit pas lancer une nouvelle génération
+  if (session.state === 'attente_score_pre_cr') {
+    const { isExitCancel } = require('./cr-modification');
+    if (isExitCancel(transcript)) {
+      session.state = 'idle';
+      session.pendingCR = null;
+      await sendTextMessage(from, "Oublié.").catch(() => {});
+      return;
+    }
+    const { sendQuickReplyButtons } = require('./client');
+    await sendTextMessage(from, "Il me faut ton ressenti avant de rédiger. Coup de cœur, intéressé ou pas convaincu ?").catch(() => {});
+    await sendQuickReplyButtons(from, 'Quel est ton ressenti sur cet acquéreur ?', [
+      { id: 'prescore_9', title: '🎯 Coup de cœur' },
+      { id: 'prescore_6', title: '👍 Intéressé' },
+      { id: 'prescore_3', title: '😐 Pas convaincu' },
+    ]).catch(() => {});
+    return;
+  }
+
+  // État post_cr : classifier avant d'envoyer en modification
+  if (session.state === 'post_cr') {
+    const { handleCRModification, isPostCrExpired, isExitOk, isExitCancel, isAccidentalClick } = require('./cr-modification');
+    const { classifyIntent } = require('./intent-classifier');
+    if (isPostCrExpired(session)) {
+      session.state = 'idle'; session.lastCR = null;
+    } else if (isAccidentalClick(transcript)) {
+      session.lastCR = { ...session.lastCR, timestamp: Date.now() };
+      await sendTextMessage(from, "Pas de souci, on garde le CR tel quel.").catch(() => {}); return;
+    } else if (isExitOk(transcript)) {
+      session.state = 'idle'; session.lastCR = null;
+      await sendTextMessage(from, "C'est noté.").catch(() => {}); return;
+    } else if (isExitCancel(transcript)) {
+      session.state = 'idle'; session.lastCR = null;
+      await sendTextMessage(from, "Oublié.").catch(() => {}); return;
+    } else if (session.modificationExplicite) {
+      session.modificationExplicite = false;
+      await handleCRModification(from, transcript, session); return;
+    } else {
+      const { intent } = await classifyIntent(transcript, from);
+      console.log(`[ROUTE] post_cr vocal classifier: ${intent}`);
+      if (intent === 'modification_cr' || intent === 'correction_cr') {
+        await handleCRModification(from, transcript, session); return;
+      }
+      session.state = 'idle'; session.lastCR = null;
+    }
+  }
+
+  // Routing par intent (cr_visite, question_dossier, commande, question_generale, conversation)
+  await routeByIntent(from, transcript);
+}
+
+/**
+ * GET /webhook/whatsapp — Vérification Meta (challenge)
+ */
+router.get('/webhook/whatsapp', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (mode === 'subscribe' && token === process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) {
+    console.log('[WhatsApp] ✓ Webhook vérifié');
+    return res.status(200).type('text/plain').send(challenge);
+  }
+
+  console.warn('[WhatsApp] ✗ Vérification échouée — token invalide');
+  return res.status(403).json({ error: 'Forbidden' });
+});
+
+/**
+ * POST /webhook/whatsapp — Réception messages entrants
+ * Toujours répondre 200 (Meta rééssaie si non-200)
+ */
+router.post('/webhook/whatsapp', async (req, res) => {
+  if (!verifyWebhookSignature(req)) {
+    console.warn('[WhatsApp] ✗ Signature webhook invalide');
+    return res.status(403).json({ error: 'Invalid signature' });
+  }
+
+  const body = req.body;
+  console.log('[WhatsApp] 📩 Webhook reçu:\n' + JSON.stringify(body, null, 2));
+
+  // Répondre 200 immédiatement (Meta timeout à 15s)
+  res.sendStatus(200);
+
+  // Extraire le message si présent
+  const entry = body?.entry;
+  if (!entry || !Array.isArray(entry) || entry.length === 0) {
+    console.log('[WhatsApp] Ping vide (pas d\'entry)');
+    return;
+  }
+
+  const changes = entry[0]?.changes;
+  if (!changes || !Array.isArray(changes) || changes.length === 0) {
+    console.log('[WhatsApp] Entry sans changes');
+    return;
+  }
+
+  const value = changes[0]?.value;
+  const messages = value?.messages;
+  if (!messages || messages.length === 0) {
+    console.log('[WhatsApp] Pas de message (status update ou autre)');
+    return;
+  }
+
+  const msg = messages[0];
+  const messageId = msg.id;
+  const from = msg.from;
+  const type = msg.type;
+
+  apiTracker.track('whatsapp', { received: true });
+  // Anti-doublon persistant (Supabase upsert atomique, survit au restart Railway)
+  if (messageId && await isMessageDuplicate(messageId)) {
+    console.log(`[WhatsApp] Doublon ignoré: ${messageId}`);
+    return;
+  }
+
+  if (type === 'audio') {
+    handleAudioMessage(msg).catch((err) =>
+      errorLog.log('whatsapp', err),
+    );
+    return;
+  }
+
+  if (type === 'interactive') {
+    const buttonId = msg.interactive?.button_reply?.id;
+    if (buttonId) {
+      handleButtonReply(from, buttonId).catch((err) =>
+        errorLog.log('whatsapp', err),
+      );
+      return;
+    }
+    console.log(`[WhatsApp] Interactive non-bouton de ${from}:`, JSON.stringify(msg.interactive));
+    return;
+  }
+
+  // Messages texte — slash commands d'abord, pré-filtre déterministe, puis machine à états
+  if (type === 'text') {
+    const textBody = msg.text?.body;
+    if (textBody) {
+      (async () => {
+        const { getSession } = require('./flows');
+        const { tryHandleByRules } = require('./intent');
+        const cleaned = textBody.trim();
+        // /qualification → arme l'attente du vocal
+        if (/^\/qualification\b/i.test(cleaned)) {
+          const session = await getSession(from);
+          session.state = 'attente_qualification_vocal';
+          await sendTextMessage(from, "OK, envoie ton vocal de qualification.").catch(() => {});
+          return;
+        }
+        const session = await getSession(from);
+        // Si état actif → pas de pré-filtre, on respecte le flow
+        if (session.state && session.state !== 'idle') {
+          await handleTextMessage(from, textBody);
+          return;
+        }
+        const handled = await tryHandleByRules(from, textBody);
+        if (!handled) await handleTextMessage(from, textBody);
+      })().catch((err) => errorLog.log('whatsapp', err));
+    }
+    return;
+  }
+
+  // Autres types : log seulement
+  let content = null;
+  if (type === 'button') {
+    content = msg.button?.text || msg.button?.payload;
+  } else {
+    content = `[${type}] ${JSON.stringify(msg[type] || {})}`;
+  }
+
+  console.log(`[WhatsApp] Message de ${from} — type: ${type} — contenu: ${content}`);
+});
+
+module.exports = router;

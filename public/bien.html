@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ImmOS">
+  <title>Bien — ImmOS Immobilier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function() {});
+      });
+    }
+  </script>
+  <style>
+    :root {
+      --toit-bg: #0B0D10;
+      --toit-text: #E8E5DE;
+      --toit-text-muted: rgba(232,229,222,0.6);
+      --toit-border: rgba(232,229,222,0.12);
+      --toit-accent: #C9B88C;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-weight: 300;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0B0D10 0%, #0B0D10 50%, #0B0D10 100%);
+      color: var(--toit-text);
+    }
+
+    /* Sticky nav */
+    #stickyNav {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11,13,16,0.92);
+      border-bottom: 1px solid var(--toit-border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 0 16px;
+    }
+    #stickyNav .inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 640px;
+      margin: 0 auto;
+      height: 52px;
+    }
+
+    /* Header */
+    header {
+      border-bottom: 1px solid var(--toit-border);
+      padding: 16px 0 14px;
+      text-align: center;
+    }
+    header a { text-decoration: none; display: block; }
+    .logo-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 2rem;
+      font-weight: 300;
+      letter-spacing: 0.12em;
+      margin: 0;
+      color: var(--toit-accent);
+    }
+    .logo-title strong { font-weight: 700; color: var(--toit-text); }
+    .logo-sub {
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      margin-top: -4px;
+      color: var(--toit-text-muted);
+      text-transform: uppercase;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 0 20px 48px;
+    }
+
+    /* Back nav */
+    .back-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 18px 0 16px;
+    }
+    .back-nav a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--toit-accent);
+      text-decoration: none;
+      font-size: 14px;
+      min-height: 44px;
+    }
+    .back-nav a:hover { text-decoration: underline; }
+
+    /* Cards */
+    .card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(201,184,140,0.2);
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card-alt {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--toit-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    /* Section label */
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--toit-text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Hero info */
+    .hero-adresse {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 22px;
+      font-weight: 400;
+      color: var(--toit-text);
+      margin: 0 0 6px;
+      line-height: 1.3;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 14px;
+      color: var(--toit-text-muted);
+      margin-bottom: 12px;
+    }
+    .hero-meta .dot { opacity: 0.4; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .badge-actif    { background: rgba(91,168,122,0.15); color: #5BA87A; border: 1px solid rgba(91,168,122,0.3); }
+    .badge-compromis { background: rgba(212,168,67,0.15); color: #D4A843; border: 1px solid rgba(212,168,67,0.3); }
+    .badge-vendu    { background: rgba(107,114,128,0.15); color: #9CA3AF; border: 1px solid rgba(107,114,128,0.3); }
+    .badge-chaud    { background: rgba(91,168,122,0.15); color: #5BA87A; border: 1px solid rgba(91,168,122,0.3); }
+    .badge-tiede    { background: rgba(59,130,246,0.15);  color: #60A5FA; border: 1px solid rgba(59,130,246,0.3); }
+    .badge-froid    { background: rgba(107,114,128,0.12); color: #9CA3AF; border: 1px solid rgba(107,114,128,0.25); }
+
+    /* Score bar */
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .score-label {
+      font-size: 13px;
+      color: var(--toit-text-muted);
+      white-space: nowrap;
+    }
+    .score-num {
+      font-size: 20px;
+      font-weight: 600;
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+    .score-bar-wrap {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.1);
+      overflow: hidden;
+    }
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+
+    /* Tags */
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .tag {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 400;
+    }
+    .tag-green  { background: rgba(91,168,122,0.12); color: #34D399; border: 1px solid rgba(91,168,122,0.25); }
+    .tag-orange { background: rgba(212,168,67,0.12);  color: #FCD34D; border: 1px solid rgba(212,168,67,0.25); }
+
+    /* Actions */
+    .action-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(232,229,222,0.07);
+      font-size: 14px;
+      color: var(--toit-text);
+    }
+    .action-item:last-child { border-bottom: none; }
+    .action-bullet {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--toit-accent);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Acquéreur list item */
+    .acq-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(232,229,222,0.07);
+    }
+    .acq-item:last-child { border-bottom: none; }
+    .acq-info { flex: 1; min-width: 0; }
+    .acq-nom {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--toit-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .acq-score-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .acq-score-txt { font-size: 12px; color: var(--toit-text-muted); }
+    .btn-dossier {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      background: rgba(201,184,140,0.12);
+      border: 1px solid rgba(201,184,140,0.35);
+      color: var(--toit-accent);
+      font-size: 13px;
+      font-family: 'Inter', sans-serif;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+      min-height: 36px;
+    }
+    .btn-dossier:hover { background: rgba(201,184,140,0.22); }
+
+    /* Diagnostic text */
+    .diagnostic-text {
+      font-size: 14px;
+      line-height: 1.65;
+      color: rgba(232,229,222,0.85);
+    }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--toit-text-muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* Skeleton shimmer */
+    .skeleton {
+      background: linear-gradient(90deg,
+        rgba(255,255,255,0.04) 25%,
+        rgba(255,255,255,0.09) 50%,
+        rgba(255,255,255,0.04) 75%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 8px;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .skel-h { height: 16px; margin-bottom: 10px; }
+    .skel-sm { height: 12px; margin-bottom: 8px; }
+
+    /* Error */
+    #errorBox {
+      display: none;
+      background: rgba(199,80,80,0.1);
+      border: 1px solid rgba(199,80,80,0.3);
+      border-radius: 10px;
+      padding: 16px;
+      color: #FCA5A5;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sticky nav -->
+  <div id="stickyNav">
+    <div class="inner">
+      <a href="/biens.html" style="display:inline-flex;align-items:center;gap:6px;color:var(--toit-accent);text-decoration:none;font-size:14px;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+          <path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/>
+        </svg>
+        Biens
+      </a>
+      <span id="stickyAdresse" style="font-size:13px;color:var(--toit-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;"></span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header>
+    <a href="/dashboard-frontend.html">
+      <h1 class="logo-title">ImmOS</h1>
+      <p class="logo-sub">Immobilier</p>
+    </a>
+  </header>
+
+  <div class="container">
+
+    <!-- Back nav -->
+    <div class="back-nav">
+      <a href="/biens.html">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
+          <path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/>
+        </svg>
+        Biens
+      </a>
+    </div>
+
+    <!-- Error box -->
+    <div id="errorBox"></div>
+
+    <!-- Loading skeleton -->
+    <div id="loading">
+      <div class="card">
+        <div class="skeleton skel-h" style="width:60%;"></div>
+        <div class="skeleton skel-sm" style="width:40%;margin-bottom:14px;"></div>
+        <div class="skeleton skel-sm" style="width:80%;"></div>
+        <div class="skeleton skel-sm" style="width:70%;"></div>
+      </div>
+      <div class="card-alt">
+        <div class="skeleton skel-sm" style="width:30%;margin-bottom:14px;"></div>
+        <div class="skeleton skel-sm" style="width:100%;"></div>
+        <div class="skeleton skel-sm" style="width:90%;"></div>
+        <div class="skeleton skel-sm" style="width:80%;"></div>
+      </div>
+      <div class="card-alt">
+        <div class="skeleton skel-sm" style="width:30%;margin-bottom:14px;"></div>
+        <div class="skeleton skel-sm" style="width:55%;"></div>
+        <div class="skeleton skel-sm" style="width:45%;"></div>
+      </div>
+    </div>
+
+    <!-- Main content (hidden until loaded) -->
+    <div id="main" style="display:none;">
+
+      <!-- PHOTOS -->
+      <div id="photosSection" style="display:none;margin-bottom:12px;">
+        <div id="photoMain" style="width:100%;max-height:300px;overflow:hidden;border-radius:8px;margin-bottom:8px;"></div>
+        <div id="photoThumbs" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;"></div>
+      </div>
+
+      <!-- HERO: Bien identité -->
+      <div class="card" id="heroCard">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div style="flex:1;min-width:0;">
+            <h2 id="heroType" style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:500;color:var(--toit-text);margin-bottom:4px;">—</h2>
+            <div class="hero-adresse" id="heroAdresse" style="font-family:'Inter',sans-serif;font-size:13px;color:rgba(235,230,220,0.5);">—</div>
+            <div class="hero-meta" id="heroMeta"></div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div id="heroPrix" style="font-size:20px;font-weight:600;color:var(--toit-accent);"></div>
+            <div id="heroPrixM2" style="font-size:12px;color:var(--toit-text-muted);margin-top:2px;"></div>
+            <div id="heroStatutBadge" style="margin-top:6px;"></div>
+            <div id="heroMandatBadge" style="margin-top:4px;"></div>
+            <div id="heroUrlLink" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CARACTÉRISTIQUES -->
+      <div id="caracSection" class="card" style="display:none;">
+        <div id="caracTags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+
+      <!-- DIAGNOSTIC IA -->
+      <div class="card" id="diagCard">
+        <div class="section-label">Diagnostic IA</div>
+        <div class="diagnostic-text" id="diagText"></div>
+        <div class="score-row" id="scoreRow" style="display:none;">
+          <span class="score-label">Score</span>
+          <span class="score-num" id="scoreNum">—</span>
+          <span class="score-label">/10</span>
+          <div class="score-bar-wrap">
+            <div class="score-bar-fill" id="scoreBarFill" style="width:0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SIGNAUX DÉTECTÉS -->
+      <div class="card-alt" id="signauxCard">
+        <div class="section-label">Signaux détectés</div>
+        <div id="pointsForts" style="margin-bottom:12px;"></div>
+        <div id="pointsVigilance"></div>
+      </div>
+
+      <!-- ACTIONS SUGGÉRÉES -->
+      <div class="card-alt" id="actionsCard">
+        <div class="section-label">Actions suggérées</div>
+        <div id="actionsList"></div>
+      </div>
+
+      <!-- DOSSIERS ACQUÉREURS LIÉS -->
+      <div class="card" id="acqCard">
+        <div class="section-label">Acquéreurs liés</div>
+        <div id="acqList"></div>
+      </div>
+
+    </div><!-- /main -->
+
+  </div><!-- /container -->
+
+  <script>
+    /* ── helpers ─────────────────────────────────────────── */
+    function escHtml(s) {
+      if (!s) return '';
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function authHeaders() {
+      const token = localStorage.getItem('token');
+      return token
+        ? { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+        : { 'Content-Type': 'application/json' };
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('errorBox');
+      box.textContent = msg;
+      box.style.display = 'block';
+      document.getElementById('loading').style.display = 'none';
+    }
+
+    function apiFetch(url) {
+      return fetch(url, { headers: authHeaders() }).then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' — ' + url);
+        return r.json();
+      });
+    }
+
+    /* ── badge statut bien ───────────────────────────────── */
+    const STATUT_BIEN = {
+      'actif':          { cls: 'badge-actif',     label: 'Actif' },
+      'sous_compromis': { cls: 'badge-compromis',  label: 'Sous compromis' },
+      'vendu':          { cls: 'badge-vendu',      label: 'Vendu' },
+    };
+
+    function statutBienBadge(statut) {
+      const s = statut ? statut.toLowerCase() : '';
+      const cfg = STATUT_BIEN[s] || { cls: 'badge-froid', label: statut || 'Inconnu' };
+      return `<span class="badge ${cfg.cls}">${cfg.label}</span>`;
+    }
+
+    /* ── badge acquéreur score ───────────────────────────── */
+    function scoreAcqBadge(score) {
+      if (score == null) return '';
+      if (score >= 7) return `<span class="badge badge-chaud">Chaud</span>`;
+      if (score >= 4) return `<span class="badge badge-tiede">Tiède</span>`;
+      return `<span class="badge badge-froid">Froid</span>`;
+    }
+
+    /* ── score bar color ─────────────────────────────────── */
+    function scoreColor(score) {
+      if (score >= 7) return '#5BA87A';
+      if (score >= 4) return '#D4A843';
+      return '#C75050';
+    }
+
+    /* ── deduplicate array of strings ───────────────────── */
+    function dedupe(arr) {
+      const seen = new Set();
+      return arr.filter(v => {
+        const k = (v || '').trim().toLowerCase();
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+
+    /* ── render helpers ──────────────────────────────────── */
+    function renderSignaux(forts, vigilances) {
+      const el = document.getElementById('signauxCard');
+      const pf = document.getElementById('pointsForts');
+      const pv = document.getElementById('pointsVigilance');
+
+      if (forts.length === 0 && vigilances.length === 0) {
+        el.style.display = 'none';
+        return;
+      }
+
+      if (forts.length > 0) {
+        pf.innerHTML = `<div style="font-size:12px;color:var(--toit-text-muted);margin-bottom:6px;">Points forts</div>
+          <div class="tags-row">${forts.map(t => `<span class="tag tag-green">${escHtml(t)}</span>`).join('')}</div>`;
+      } else {
+        pf.style.display = 'none';
+      }
+
+      if (vigilances.length > 0) {
+        pv.innerHTML = `<div style="font-size:12px;color:var(--toit-text-muted);margin-bottom:6px;margin-top:${forts.length?'12px':'0'}">Points de vigilance</div>
+          <div class="tags-row">${vigilances.map(t => `<span class="tag tag-orange">${escHtml(t)}</span>`).join('')}</div>`;
+      } else {
+        pv.style.display = 'none';
+      }
+    }
+
+    function renderActions(actions) {
+      const el = document.getElementById('actionsCard');
+      const list = document.getElementById('actionsList');
+      if (!actions || actions.length === 0) {
+        el.style.display = 'none';
+        return;
+      }
+      list.innerHTML = actions.map(a =>
+        `<div class="action-item"><span class="action-bullet"></span><span>${escHtml(a)}</span></div>`
+      ).join('');
+    }
+
+    function renderAcquereurs(acqs) {
+      const list = document.getElementById('acqList');
+      if (!acqs || acqs.length === 0) {
+        list.innerHTML = `<div class="empty-state">Aucun acquéreur lié à ce bien pour le moment.</div>`;
+        return;
+      }
+      list.innerHTML = acqs.map(acq => {
+        const nom = [acq.prenom, acq.nom].filter(Boolean).join(' ') || `Acquéreur #${acq.id}`;
+        const score = acq.score_matching != null ? acq.score_matching : acq.score;
+        const scoreTxt = score != null ? `Score ${score}/10` : '';
+        const badge = scoreAcqBadge(score);
+        return `<div class="acq-item">
+          <div class="acq-info">
+            <div class="acq-nom">${escHtml(nom)}</div>
+            <div class="acq-score-line">
+              ${scoreTxt ? `<span class="acq-score-txt">${scoreTxt}</span>` : ''}
+              ${badge}
+            </div>
+          </div>
+          <a href="/dossier-ab.html?id=${acq.id}" class="btn-dossier">
+            Dossier
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
+              <path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/>
+            </svg>
+          </a>
+        </div>`;
+      }).join('');
+    }
+
+    /* ── sticky nav on scroll ────────────────────────────── */
+    window.addEventListener('scroll', () => {
+      const nav = document.getElementById('stickyNav');
+      nav.style.display = window.scrollY > 80 ? 'block' : 'none';
+    }, { passive: true });
+
+    /* ── main init ───────────────────────────────────────── */
+    (async function init() {
+      const bienId = new URLSearchParams(location.search).get('id');
+      if (!bienId) {
+        showError('Aucun bien sélectionné. Revenez à la liste des biens.');
+        return;
+      }
+
+      try {
+        /* 1. Fetch bien */
+        let bien;
+        let dossiersFromApi = [];
+        try {
+          const rawResp = await apiFetch(`/api/mvp2/bien/${bienId}`);
+          // L'API retourne { bien: {...}, dossiers_ab: [...] }
+          bien = rawResp.bien || rawResp;
+          dossiersFromApi = rawResp.dossiers_ab || [];
+        } catch(e) {
+          /* Fallback: cherche dans la liste */
+          const list = await apiFetch('/api/mvp2/biens');
+          const arr = Array.isArray(list) ? list : (list.biens || []);
+          bien = arr.find(b => String(b.id) === String(bienId));
+          if (!bien) throw new Error('Bien introuvable (id=' + bienId + ')');
+        }
+
+        /* 2. Render hero */
+        var adresse = bien.adresse || bien.titre || 'Bien #' + bienId;
+        document.title = adresse + ' — ImmOS';
+        document.getElementById('heroAdresse').textContent = adresse;
+        document.getElementById('stickyAdresse').textContent = adresse;
+
+        // Titre uniforme
+        var arrondissement = (bien.adresse || '').match(/75(\d{3})/) ? parseInt((bien.adresse.match(/75(\d{3})/))[1]).toString() : null;
+        var titreParts = [bien.nb_pieces ? 'T' + bien.nb_pieces : 'Appartement', bien.surface ? bien.surface + 'm²' : null, arrondissement ? 'Paris ' + arrondissement + 'e' : null].filter(Boolean);
+        document.getElementById('heroType').textContent = titreParts.join(' · ');
+
+        var metaParts = [];
+        if (bien.surface) metaParts.push(bien.surface + ' m²');
+        if (bien.nb_pieces) metaParts.push(bien.nb_pieces + ' pièces');
+        document.getElementById('heroMeta').innerHTML = metaParts.map(function(p, i) {
+          return i < metaParts.length - 1 ? '<span>' + escHtml(p) + '</span><span class="dot">·</span>' : '<span>' + escHtml(p) + '</span>';
+        }).join('');
+
+        // Prix
+        if (bien.prix) {
+          document.getElementById('heroPrix').textContent = Number(bien.prix).toLocaleString('fr-FR') + ' €';
+          if (bien.surface) document.getElementById('heroPrixM2').textContent = Math.round(bien.prix / bien.surface).toLocaleString('fr-FR') + ' €/m²';
+        }
+
+        document.getElementById('heroStatutBadge').innerHTML = statutBienBadge(bien.statut);
+
+        // Mandat badge
+        if (bien.statut_mandat) {
+          var mandatColors = { exclusif: 'background:rgba(201,184,140,0.15);color:#C9B88C;border:1px solid rgba(201,184,140,0.3)', simple: 'background:rgba(232,229,222,0.08);color:rgba(232,229,222,0.6);border:1px solid rgba(232,229,222,0.15)', vendu: 'background:rgba(239,68,68,0.15);color:#EF4444;border:1px solid rgba(239,68,68,0.3)' };
+          document.getElementById('heroMandatBadge').innerHTML = '<span style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;' + (mandatColors[bien.statut_mandat] || mandatColors.simple) + '">' + escHtml(bien.statut_mandat) + '</span>';
+        }
+
+        // Lien annonce
+        if (bien.url) {
+          document.getElementById('heroUrlLink').innerHTML = '<a href="' + escHtml(bien.url) + '" target="_blank" rel="noopener" style="color:#C9B88C;font-size:13px;text-decoration:none;" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">Voir l\'annonce →</a>';
+        }
+
+        // Photos
+        var photos = Array.isArray(bien.photos_urls) ? bien.photos_urls.filter(Boolean) : (Array.isArray(bien.photos) ? bien.photos.filter(Boolean) : []);
+        photos = photos.filter(function(u) { return u && u.indexOf('share.png') === -1 && u.indexOf('no_photo') === -1 && u.indexOf('logo') === -1; });
+        if (photos.length) {
+          document.getElementById('photosSection').style.display = '';
+          document.getElementById('photoMain').innerHTML = '<img src="' + escHtml(photos[0]) + '" loading="lazy" onerror="this.parentElement.style.display=\'none\'" style="width:100%;max-height:300px;object-fit:cover;border-radius:8px;">';
+          if (photos.length > 1) {
+            document.getElementById('photoThumbs').innerHTML = photos.slice(1).map(function(u) {
+              return '<img src="' + escHtml(u) + '" loading="lazy" onerror="this.style.display=\'none\'" style="width:80px;height:60px;object-fit:cover;border-radius:6px;flex-shrink:0;cursor:pointer;" onclick="document.querySelector(\'#photoMain img\').src=this.src">';
+            }).join('');
+          }
+        }
+
+        // Caractéristiques
+        var carac = [];
+        if (bien.surface) carac.push(bien.surface + ' m²');
+        if (bien.nb_chambres) carac.push(bien.nb_chambres + ' chambre' + (bien.nb_chambres > 1 ? 's' : ''));
+        if (bien.nb_pieces) carac.push(bien.nb_pieces + ' pièces');
+        if (bien.etage != null && bien.nb_etages_immeuble) carac.push(bien.etage + 'e/' + bien.nb_etages_immeuble + 'e étage');
+        else if (bien.etage != null) carac.push(bien.etage + 'e étage');
+        if (bien.dpe) {
+          var dpeColors = { A: '#166534', B: '#15803d', C: '#65a30d', D: '#ca8a04', E: '#ea580c', F: '#dc2626', G: '#991b1b' };
+          carac.push('<span style="background:' + (dpeColors[bien.dpe] || '#6B7280') + ';color:#fff;padding:3px 10px;border-radius:12px;">DPE ' + escHtml(bien.dpe) + '</span>');
+        }
+        if (bien.ascenseur) carac.push('✓ Ascenseur');
+        if (bien.parking) carac.push('✓ Parking');
+        if (bien.balcon) carac.push('✓ Balcon');
+        if (bien.terrasse) carac.push('✓ Terrasse');
+        if (bien.cave) carac.push('✓ Cave');
+        if (bien.charges_copro) carac.push(bien.charges_copro + ' €/mois charges');
+        if (bien.exposition) carac.push('Exposition ' + escHtml(bien.exposition));
+        if (bien.annee_construction) carac.push('Construit en ' + bien.annee_construction);
+        if (carac.length) {
+          document.getElementById('caracSection').style.display = '';
+          document.getElementById('caracTags').innerHTML = carac.map(function(c) {
+            if (c.indexOf('<span') === 0) return c;
+            return '<span class="tag" style="background:rgba(232,229,222,0.06);color:rgba(232,229,222,0.8);border:1px solid rgba(232,229,222,0.1);">' + c + '</span>';
+          }).join('');
+        }
+
+        /* 3. Fetch diagnostic / dossiers / jobs */
+        let dossiers = dossiersFromApi; // déjà récupérés avec le bien
+        let jobs = [];
+        let diagBrut = null;
+
+        /* Essai 1: endpoint diagnostic dédié (enrichit les données) */
+        try {
+          const diagResp = await apiFetch(`/api/mvp2/bien/${bienId}/diagnostic`);
+          if (diagResp) {
+            if (diagResp.dossiers && diagResp.dossiers.length > 0) dossiers = diagResp.dossiers;
+            if (diagResp.jobs)     jobs     = diagResp.jobs;
+            if (diagResp.diagnostic) diagBrut = diagResp.diagnostic;
+          }
+        } catch(_) { /* non disponible */ }
+
+        /* Toutes les sources d'analyse disponibles */
+        const sources = [...jobs, ...dossiers];
+
+        /* 4. Agréger */
+        let pointsForts     = [];
+        let pointsVigilance = [];
+        let scores          = [];
+        let actionsSuggerees = [];
+
+        sources.forEach(src => {
+          /* points_forts peut être array ou string JSON */
+          const pf = src.points_forts || src.pointsForts;
+          if (pf) {
+            const arr = Array.isArray(pf) ? pf
+              : (typeof pf === 'string' ? tryParseArray(pf) : []);
+            pointsForts = pointsForts.concat(arr);
+          }
+
+          const pv = src.points_vigilance || src.pointsVigilance;
+          if (pv) {
+            const arr = Array.isArray(pv) ? pv
+              : (typeof pv === 'string' ? tryParseArray(pv) : []);
+            pointsVigilance = pointsVigilance.concat(arr);
+          }
+
+          const sc = src.score_matching || src.score || src.score_ia;
+          if (sc != null && !isNaN(sc) && Number(sc) > 0) scores.push(Number(sc));
+
+          if (!actionsSuggerees.length) {
+            const as = src.actions_suggerees || src.actions;
+            if (as) {
+              actionsSuggerees = Array.isArray(as) ? as
+                : (typeof as === 'string' ? tryParseArray(as) : []);
+            }
+          }
+        });
+
+        /* Bien lui-même peut avoir des données */
+        if (bien.points_forts) {
+          const arr = Array.isArray(bien.points_forts) ? bien.points_forts : tryParseArray(bien.points_forts);
+          pointsForts = pointsForts.concat(arr);
+        }
+        if (bien.points_vigilance) {
+          const arr = Array.isArray(bien.points_vigilance) ? bien.points_vigilance : tryParseArray(bien.points_vigilance);
+          pointsVigilance = pointsVigilance.concat(arr);
+        }
+
+        pointsForts     = dedupe(pointsForts);
+        pointsVigilance = dedupe(pointsVigilance);
+
+        const scoreMoyen = scores.length
+          ? Math.round(scores.reduce((a,b) => a+b, 0) / scores.length * 10) / 10
+          : null;
+
+        /* 5. Diagnostic texte */
+        const diagEl   = document.getElementById('diagText');
+        const scoreRow = document.getElementById('scoreRow');
+
+        let diagTexte = diagBrut
+          || bien.diagnostic
+          || bien.description_ia
+          || null;
+
+        /* Cherche aussi dans les jobs */
+        if (!diagTexte) {
+          for (const src of sources) {
+            const t = src.diagnostic || src.analyse || src.resume || src.notes;
+            if (t && typeof t === 'string' && t.length > 20) { diagTexte = t; break; }
+          }
+        }
+
+        if (diagTexte) {
+          diagEl.textContent = diagTexte;
+        } else {
+          diagEl.innerHTML = `<div class="empty-state" style="padding:8px 0;">Aucun diagnostic disponible. Enregistrez une visite pour générer l'analyse IA.</div>`;
+        }
+
+        if (scoreMoyen != null) {
+          document.getElementById('scoreNum').textContent = scoreMoyen;
+          const fill = document.getElementById('scoreBarFill');
+          fill.style.width = (scoreMoyen * 10) + '%';
+          fill.style.background = scoreColor(scoreMoyen);
+          scoreRow.style.display = 'flex';
+        }
+
+        /* 6. Signaux */
+        renderSignaux(pointsForts, pointsVigilance);
+
+        /* 7. Actions */
+        renderActions(actionsSuggerees);
+
+        /* 8. Acquéreurs liés */
+        /* Extraire acquereur_id uniques depuis jobs/dossiers */
+        const acqIds = [...new Set(
+          sources
+            .map(s => s.acquereur_id || s.acq_id)
+            .filter(Boolean)
+            .map(String)
+        )];
+
+        /* top_acquereur du bien lui-même */
+        if (bien.top_acquereur) {
+          const ta = typeof bien.top_acquereur === 'string'
+            ? tryParseObj(bien.top_acquereur)
+            : bien.top_acquereur;
+          if (ta && ta.id && !acqIds.includes(String(ta.id))) {
+            acqIds.unshift(String(ta.id));
+          }
+        }
+
+        let acquereurs = [];
+        if (acqIds.length > 0) {
+          const fetches = acqIds.map(id =>
+            apiFetch(`/api/mvp2/acquereur/${id}`).catch(() => null)
+          );
+          const results = await Promise.all(fetches);
+          acquereurs = results
+            .filter(Boolean)
+            .map(r => r.acquereur || r);
+        }
+
+        /* Trier par score décroissant */
+        acquereurs.sort((a, b) => {
+          const sa = a.score_matching ?? a.score ?? 0;
+          const sb = b.score_matching ?? b.score ?? 0;
+          return sb - sa;
+        });
+
+        renderAcquereurs(acquereurs);
+
+        /* Afficher */
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('main').style.display = 'block';
+
+      } catch (err) {
+        showError('Erreur lors du chargement du bien : ' + err.message);
+        console.error(err);
+      }
+    })();
+
+    /* ── utils ───────────────────────────────────────────── */
+    function tryParseArray(str) {
+      try {
+        const v = JSON.parse(str);
+        return Array.isArray(v) ? v : [str];
+      } catch(_) {
+        /* Tenter split virgule / point-virgule */
+        if (str.includes(';')) return str.split(';').map(s => s.trim()).filter(Boolean);
+        if (str.includes(',')) return str.split(',').map(s => s.trim()).filter(Boolean);
+        return str ? [str] : [];
+      }
+    }
+
+    function tryParseObj(str) {
+      try { return JSON.parse(str); } catch(_) { return null; }
+    }
+  </script>
+
+</body>
+</html>

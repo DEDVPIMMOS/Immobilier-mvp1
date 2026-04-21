@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>LEX — Cabinet Dufour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#101D38;
+    --navy-2:#1B2B4B;
+    --navy-3:#2A3C60;
+    --navy-line:rgba(16,29,56,.10);
+    --navy-line-2:rgba(16,29,56,.06);
+    --cream:#F5F0E8;
+    --cream-2:#EFE9DD;
+    --cream-3:#E5DCC9;
+    --paper:#FDFBF6;
+    --paper-2:#FAF6EE;
+    --copper:#C4813A;
+    --copper-2:#A66B2C;
+    --copper-soft:#E8C99A;
+    --copper-bg:rgba(196,129,58,.08);
+    --red:#A93434;
+    --red-bg:#F4DCDC;
+    --orange:#B26A1A;
+    --orange-bg:#F6E6CC;
+    --green:#2F6B43;
+    --green-bg:#DCE8DF;
+    --muted:#6B6457;
+    --muted-2:#8E867A;
+    --shadow-sm:0 1px 2px rgba(16,29,56,.04);
+    --shadow-md:0 4px 14px rgba(16,29,56,.06),0 1px 3px rgba(16,29,56,.04);
+    --shadow-lg:0 18px 48px rgba(16,29,56,.14),0 4px 12px rgba(16,29,56,.06);
+    --r:4px;
+    --r-lg:6px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--cream);color:var(--navy);font-family:'Inter',sans-serif;font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  body{overflow-x:hidden}
+  h1,h2,h3,h4,h5{font-family:'Playfair Display',serif;font-weight:600;color:var(--navy);letter-spacing:-.012em}
+  button{font-family:inherit;cursor:pointer}
+  ::selection{background:var(--copper);color:#fff}
+
+  /* ============ APP LAYOUT ============ */
+  .app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+
+  /* ============ SIDEBAR ============ */
+  .sidebar{background:var(--navy);color:var(--cream);padding:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;border-right:1px solid rgba(255,255,255,.04)}
+  .brand{padding:26px 26px 22px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between}
+  .brand-id{display:flex;flex-direction:column;gap:2px}
+  .brand .logo{font-family:'Playfair Display',serif;font-size:24px;font-weight:700;letter-spacing:.18em;color:var(--cream)}
+  .brand .tag{font-size:9.5px;letter-spacing:.24em;text-transform:uppercase;color:rgba(245,240,232,.45);font-weight:500}
+  .brand-status{width:8px;height:8px;border-radius:50%;background:#7DC58F;box-shadow:0 0 0 3px rgba(125,197,143,.18);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+  .firm-card{margin:18px 22px 8px;padding:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.05);border-radius:var(--r-lg)}
+  .firm-card .label{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:rgba(245,240,232,.45);font-weight:500;margin-bottom:6px}
+  .firm-card .name{font-family:'Playfair Display',serif;font-size:14px;color:var(--cream);font-weight:600;line-height:1.25}
+  .firm-card .meta{font-size:11px;color:rgba(245,240,232,.55);margin-top:4px}
+
+  .nav{padding:18px 14px 8px;display:flex;flex-direction:column;gap:1px;flex:1;overflow-y:auto}
+  .nav-section{font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:rgba(245,240,232,.32);font-weight:600;padding:14px 14px 8px}
+  .nav button{display:flex;align-items:center;gap:11px;padding:10px 13px;color:rgba(245,240,232,.7);background:none;border:none;border-radius:var(--r);font-weight:500;font-size:13px;text-align:left;width:100%;transition:all .15s;position:relative;font-family:inherit}
+  .nav button:hover{background:rgba(255,255,255,.04);color:var(--cream)}
+  .nav button.active{background:rgba(196,129,58,.12);color:var(--cream)}
+  .nav button.active::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:2px;background:var(--copper);border-radius:0 2px 2px 0}
+  .nav .badge{margin-left:auto;font-size:10.5px;font-weight:600;background:rgba(255,255,255,.08);padding:1px 7px;border-radius:40px;color:var(--cream)}
+  .nav .badge.alert{background:var(--copper);color:#fff}
+  .nav-icon{width:15px;height:15px;opacity:.75;flex-shrink:0}
+
+  .sidebar-foot{padding:16px 22px 22px;border-top:1px solid rgba(255,255,255,.06);font-size:11px;color:rgba(245,240,232,.5)}
+  .sf-row{display:flex;align-items:center;gap:8px;padding:5px 0}
+  .sf-row svg{opacity:.55}
+  .sf-row b{color:var(--cream);font-weight:500}
+  .sf-storage{margin-top:10px;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+  .sf-storage div{height:100%;width:34%;background:linear-gradient(90deg,var(--copper) 0%,var(--copper-soft) 100%);border-radius:2px}
+
+  /* ============ MAIN ============ */
+  .main{padding:0;min-width:0}
+  .topbar{position:sticky;top:0;z-index:50;background:rgba(245,240,232,.85);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--navy-line);padding:14px 40px;display:flex;align-items:center;gap:18px}
+  .crumbs{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+  .crumbs b{color:var(--navy);font-weight:600}
+  .crumbs svg{opacity:.4}
+
+  .global-search{flex:1;max-width:480px;margin-left:auto;position:relative}
+  .global-search input{width:100%;padding:10px 14px 10px 38px;background:var(--paper);border:1px solid var(--navy-line);border-radius:var(--r);font-family:inherit;font-size:13px;color:var(--navy);transition:all .15s;outline:none}
+  .global-search input:focus{border-color:var(--copper);background:#fff;box-shadow:0 0 0 3px var(--copper-bg)}
+  .global-search input::placeholder{color:var(--muted-2)}
+  .global-search .ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted-2)}
+  .global-search .kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted-2);background:var(--cream-2);padding:2px 6px;border-radius:3px;border:1px solid var(--navy-line)}
+
+  .top-actions{display:flex;align-items:center;gap:8px}
+  .icon-btn{width:36px;height:36px;border-radius:var(--r);border:1px solid var(--navy-line);background:var(--paper);display:grid;place-items:center;color:var(--navy);transition:all .15s;position:relative}
+  .icon-btn:hover{border-color:var(--navy-2);background:#fff}
+  .icon-btn.has-dot::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;background:var(--copper);border-radius:50%;border:2px solid var(--paper)}
+
+  .mic-btn{display:inline-flex;align-items:center;gap:10px;padding:7px 14px 7px 7px;border:1px solid var(--navy-line);background:var(--paper);border-radius:40px;transition:all .2s;color:var(--navy)}
+  .mic-btn:hover{border-color:var(--copper);background:#fff;box-shadow:var(--shadow-sm)}
+  .mic-ring{width:24px;height:24px;border-radius:50%;background:var(--navy);display:grid;place-items:center;color:var(--cream);transition:all .2s}
+  .mic-btn:hover .mic-ring{background:var(--copper)}
+  .mic-btn .label{font-size:12px;font-weight:500}
+  .mic-btn .sub{font-size:9.5px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-top:1px}
+
+  .btn{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;padding:8px 14px;border:1px solid var(--navy-line);background:var(--paper);color:var(--navy);border-radius:var(--r);transition:all .15s}
+  .btn:hover{border-color:var(--navy-2);background:#fff}
+  .btn-primary{background:var(--copper);border-color:var(--copper);color:#fff}
+  .btn-primary:hover{background:var(--copper-2);border-color:var(--copper-2);color:#fff}
+  .btn-dark{background:var(--navy);border-color:var(--navy);color:var(--cream)}
+  .btn-dark:hover{background:var(--navy-2);border-color:var(--navy-2);color:#fff}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{color:var(--navy);background:var(--cream-2);border-color:transparent}
+  .btn-sm{padding:6px 12px;font-size:11.5px}
+  .btn-block{width:100%;justify-content:center}
+
+  /* ============ CONTENT ============ */
+  .content{padding:30px 40px 60px;max-width:1480px}
+  .greet-row{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px}
+  .greet h1{font-size:30px;line-height:1.1;letter-spacing:-.018em;font-weight:600}
+  .greet .meta{color:var(--muted);font-size:13px;margin-top:6px;display:flex;gap:14px;align-items:center}
+  .greet .meta b{color:var(--navy);font-weight:600}
+  .greet .meta .sep{width:3px;height:3px;background:var(--muted-2);border-radius:50%}
+
+  .day-snapshot{display:flex;align-items:center;gap:18px;padding:14px 20px;background:linear-gradient(135deg,var(--paper) 0%,var(--cream-2) 100%);border:1px solid var(--navy-line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm)}
+  .ds-stat{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .ds-stat .num{font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--navy);line-height:1}
+  .ds-stat .num.copper{color:var(--copper)}
+  .ds-stat .num.red{color:var(--red)}
+  .ds-stat .lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);font-weight:500}
+  .ds-sep{width:1px;height:30px;background:var(--navy-line)}
+
+  /* ============ ALERTES BANDEAU ============ */
+  .alert-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px}
+  .alert-card{background:var(--paper);border:1px solid var(--navy-line);border-radius:var(--r-lg);padding:18px 20px;position:relative;overflow:hidden;transition:all .2s;cursor:pointer}
+  .alert-card:hover{transform:translateY(-1px);box-shadow:var(--shadow-md);border-color:var(--navy-line)}
+  .alert-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}
+  .alert-card.red::before{background:var(--red)}
+  .alert-card.orange::before{background:var(--orange)}
+  .alert-card.green::before{background:var(--green)}
+  .ac-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+  .ac-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:600;padding:3px 9px;border-radius:40px;letter-spacing:.06em;text-transform:uppercase}
+  .ac-pill.red{background:var(--red-bg);color:var(--red)}
+  .ac-pill.orange{background:var(--orange-bg);color:var(--orange)}
+  .ac-pill.green{background:var(--green-bg);color:var(--green)}
+  .ac-days{font-family:'Playfair Display',serif;font-size:24px;font-weight:700;line-height:1}
+  .ac-days.red{color:var(--red)}
+  .ac-days.orange{color:var(--orange)}
+  .ac-days.green{color:var(--green)}
+  .ac-title{font-family:'Playfair Display',serif;font-size:16px;font-weight:600;color:var(--navy);line-height:1.3;margin-bottom:4px}
+  .ac-meta{font-size:11.5px;color:var(--muted);line-height:1.5}
+  .ac-meta b{color:var(--navy-3);font-weight:600}
+  .ac-foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--navy-line-2)}
+  .ac-progress{flex:1;height:3px;background:var(--cream-2);border-radius:2px;overflow:hidden;margin-right:12px}
+  .ac-progress div{height:100%;border-radius:2px}
+  .ac-progress.red div{background:var(--red);width:88%}
+  .ac-progress.orange div{background:var(--orange);width:55%}
+  .ac-progress.green div{background:var(--green);width:18%}
+  .ac-link{font-size:11px;color:var(--copper);font-weight:600;display:flex;align-items:center;gap:4px}
+
+  /* ============ MAIN GRID ============ */
+  .main-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;margin-bottom:28px}
+  .panel{background:var(--paper);border:1px solid var(--navy-line);border-radius:var(--r-lg);overflow:hidden}
+  .panel-head{padding:18px 22px 14px;display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--navy-line-2)}
+  .panel-head h2{font-size:17px;line-height:1.2}
+  .panel-head .sub{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:5px}
+  .panel-head-actions{display:flex;gap:6px;align-items:center}
+  .seg{display:inline-flex;background:var(--cream-2);border-radius:var(--r);padding:2px;border:1px solid var(--navy-line-2)}
+  .seg button{padding:5px 11px;font-size:11px;font-weight:500;color:var(--muted);background:none;border:none;border-radius:3px;transition:all .15s}
+  .seg button.on{background:var(--paper);color:var(--navy);box-shadow:var(--shadow-sm)}
+
+  /* ============ DOCS ============ */
+  .doc{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--navy-line-2);transition:background .12s;cursor:pointer}
+  .doc:last-child{border-bottom:none}
+  .doc:hover{background:var(--cream-2)}
+  .doc-ico{width:38px;height:46px;background:#fff;border:1px solid var(--navy-line);border-radius:3px;position:relative;display:grid;place-items:center;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--navy);flex-shrink:0}
+  .doc-ico::after{content:"";position:absolute;top:0;right:0;border-width:0 9px 9px 0;border-style:solid;border-color:transparent var(--cream) transparent transparent}
+  .doc-ico .corner{position:absolute;bottom:4px;right:4px;width:8px;height:1.5px;background:var(--copper);border-radius:1px}
+  .doc-ico .corner::before{content:"";position:absolute;top:3px;left:0;width:8px;height:1.5px;background:var(--copper);border-radius:1px}
+  .doc-info .name{font-weight:600;font-size:13px;color:var(--navy);margin-bottom:3px}
+  .doc-info .meta{font-size:11px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .doc-info .meta .dot{width:2px;height:2px;background:var(--muted-2);border-radius:50%}
+  .stamp{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px dashed var(--copper);color:var(--copper);font-size:9.5px;font-weight:700;letter-spacing:.12em;border-radius:2px;text-transform:uppercase;background:var(--copper-bg)}
+  .stamp.ai::before{content:"";display:inline-block;width:5px;height:5px;background:var(--copper);border-radius:50%;animation:pulse 2.4s infinite}
+  .doc-actions{display:flex;align-items:center;gap:6px}
+
+  /* ============ ACTIONS RAPIDES ============ */
+  .quick-list{padding:8px}
+  .quick{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:14px;padding:13px 14px;border-radius:var(--r);transition:all .15s;cursor:pointer;background:none;border:none;width:100%;text-align:left;font-family:inherit;color:var(--navy)}
+  .quick:hover{background:var(--cream-2)}
+  .quick-ico{width:38px;height:38px;border-radius:var(--r);background:var(--navy);color:var(--cream);display:grid;place-items:center;transition:all .15s;flex-shrink:0}
+  .quick:hover .quick-ico{background:var(--copper)}
+  .quick-body .title{font-size:13px;font-weight:600;color:var(--navy);margin-bottom:2px}
+  .quick-body .sub{font-size:11px;color:var(--muted);line-height:1.4}
+  .quick .arrow{color:var(--muted-2);transition:transform .15s}
+  .quick:hover .arrow{transform:translateX(3px);color:var(--copper)}
+  .quick-shortcut{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted-2);background:var(--cream-2);padding:2px 6px;border-radius:3px;border:1px solid var(--navy-line)}
+
+  /* ============ INDEMNITÉS WIDGET ============ */
+  .indem-widget{padding:18px 22px}
+  .iw-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .iw-field{display:flex;flex-direction:column;gap:4px}
+  .iw-field label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .iw-field input,.iw-field select{padding:8px 10px;border:1px solid var(--navy-line);background:#fff;border-radius:var(--r);font-family:inherit;font-size:12.5px;color:var(--navy);outline:none;transition:all .15s}
+  .iw-field input:focus,.iw-field select:focus{border-color:var(--copper);box-shadow:0 0 0 3px var(--copper-bg)}
+  .iw-result{margin-top:14px;padding:14px 16px;background:linear-gradient(135deg,var(--navy) 0%,var(--navy-2) 100%);border-radius:var(--r);color:var(--cream)}
+  .iw-result .lbl{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:rgba(245,240,232,.55);font-weight:600;margin-bottom:4px}
+  .iw-result .amount{font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--cream);line-height:1}
+  .iw-result .amount .cents{font-size:14px;color:rgba(245,240,232,.55);font-weight:500;margin-left:2px}
+  .iw-result .breakdown{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:rgba(245,240,232,.7)}
+  .iw-result .breakdown b{color:var(--copper-soft);font-weight:600}
+
+  /* ============ ACTIVITÉ ============ */
+  .activity{padding:8px 22px 14px}
+  .act{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--navy-line-2)}
+  .act:last-child{border-bottom:none}
+  .act-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0}
+  .act-dot.copper{background:var(--copper)}
+  .act-dot.green{background:var(--green)}
+  .act-dot.navy{background:var(--navy-3)}
+  .act-body{font-size:12px;color:var(--navy);line-height:1.5}
+  .act-body b{font-weight:600}
+  .act-body .ref{color:var(--copper);font-weight:600}
+  .act-time{font-size:10.5px;color:var(--muted-2);font-family:'JetBrains Mono',monospace;flex-shrink:0;margin-top:2px}
+
+  /* ============ DOSSIERS ============ */
+  .dossiers-section{margin-top:8px}
+  .ds-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .ds-tabs{display:flex;gap:2px}
+  .ds-tab{padding:9px 16px;font-size:12.5px;font-weight:500;color:var(--muted);background:none;border:1px solid transparent;border-radius:var(--r);transition:all .15s}
+  .ds-tab:hover{color:var(--navy)}
+  .ds-tab.on{color:var(--navy);background:var(--paper);border-color:var(--navy-line);font-weight:600}
+  .ds-tab .count{margin-left:6px;font-size:11px;color:var(--muted-2);font-weight:500}
+  .ds-tab.on .count{color:var(--copper)}
+
+  .table-wrap{background:var(--paper);border:1px solid var(--navy-line);border-radius:var(--r-lg);overflow:hidden}
+  table.dossiers-table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .dossiers-table th{text-align:left;padding:12px 18px;font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);font-weight:600;background:var(--cream-2);border-bottom:1px solid var(--navy-line)}
+  .dossiers-table td{padding:16px 18px;border-bottom:1px solid var(--navy-line-2);vertical-align:middle}
+  .dossiers-table tr:last-child td{border-bottom:none}
+  .dossiers-table tr{cursor:pointer;transition:background .12s}
+  .dossiers-table tr:hover td{background:var(--cream-2)}
+  .entity{font-family:'Playfair Display',serif;font-weight:600;font-size:14.5px;color:var(--navy);display:flex;align-items:center;gap:10px}
+  .entity .avatar{width:32px;height:32px;background:var(--navy);color:var(--cream);border-radius:50%;display:grid;place-items:center;font-family:'Inter',sans-serif;font-size:11px;font-weight:600;letter-spacing:.04em}
+  .salarie{font-weight:600;color:var(--navy);font-size:13px}
+  .litige{color:var(--muted);font-size:11.5px;margin-top:2px}
+  .juridiction{font-size:12px;color:var(--navy-3)}
+  .juridiction .city{font-weight:600}
+  .ech{display:flex;flex-direction:column;gap:3px}
+  .ech-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:600;padding:2px 8px;border-radius:40px;letter-spacing:.04em;text-transform:uppercase;align-self:flex-start}
+  .ech-pill.red{background:var(--red-bg);color:var(--red)}
+  .ech-pill.orange{background:var(--orange-bg);color:var(--orange)}
+  .ech-pill.green{background:var(--green-bg);color:var(--green)}
+  .ech-date{font-size:11.5px;color:var(--navy);font-weight:500}
+  .pieces{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+  .pieces b{color:var(--navy);font-weight:600}
+  .status{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--navy)}
+  .status::before{content:"";width:6px;height:6px;border-radius:50%}
+  .status.open::before{background:var(--green)}
+  .status.progress::before{background:var(--copper);box-shadow:0 0 0 2px var(--copper-bg)}
+  .status.urgent::before{background:var(--red);animation:pulse 1.6s infinite}
+  .status.closed::before{background:var(--muted-2)}
+
+  /* ============ FOOT NOTE ============ */
+  .foot{margin-top:30px;padding:18px 22px;border:1px dashed var(--navy-line);border-radius:var(--r-lg);font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:14px;background:transparent}
+  .foot svg{color:var(--copper);flex-shrink:0}
+  .foot b{color:var(--navy)}
+  .foot .lock{color:var(--copper);font-weight:600}
+
+  /* ============ MODAL ============ */
+  .modal-bg{position:fixed;inset:0;background:rgba(16,29,56,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:200;display:none;align-items:center;justify-content:center;padding:40px;animation:fadeIn .18s ease}
+  .modal-bg.on{display:flex}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes slideUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+  .modal{background:var(--paper);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);max-width:880px;width:100%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;animation:slideUp .22s ease}
+  .modal.sm{max-width:520px}
+  .modal.lg{max-width:1040px}
+  .m-head{padding:20px 26px;border-bottom:1px solid var(--navy-line);display:flex;justify-content:space-between;align-items:flex-start}
+  .m-head h3{font-size:18px;line-height:1.2}
+  .m-head .sub{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:5px;font-weight:600}
+  .m-close{width:30px;height:30px;background:var(--cream-2);border:1px solid var(--navy-line);color:var(--navy);border-radius:var(--r);display:grid;place-items:center;transition:all .15s}
+  .m-close:hover{background:var(--navy);color:var(--cream)}
+  .m-body{padding:24px 26px;overflow-y:auto;flex:1}
+  .m-foot{padding:14px 26px;border-top:1px solid var(--navy-line);display:flex;justify-content:space-between;align-items:center;background:var(--cream-2)}
+  .m-foot .info{font-size:11.5px;color:var(--muted)}
+  .m-foot .actions{display:flex;gap:8px}
+
+  /* ============ DOC PREVIEW ============ */
+  .doc-preview{display:grid;grid-template-columns:1fr 280px;gap:20px}
+  .doc-page{background:#fff;border:1px solid var(--navy-line);border-radius:3px;padding:34px 38px;font-family:'Times New Roman',serif;font-size:11.5px;line-height:1.7;color:#1a1a1a;min-height:520px;box-shadow:var(--shadow-sm);position:relative;overflow:hidden}
+  .doc-page::before{content:"BROUILLON";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-family:'Inter',sans-serif;font-size:96px;font-weight:800;color:rgba(196,129,58,.08);letter-spacing:.1em;pointer-events:none}
+  .doc-page .header-block{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:18px}
+  .doc-page .firm{font-family:'Playfair Display',serif;font-size:14px;font-weight:600;letter-spacing:.04em}
+  .doc-page .firm small{display:block;font-family:'Times New Roman',serif;font-size:9.5px;color:#666;font-weight:400;letter-spacing:0;margin-top:2px}
+  .doc-page .ref-block{text-align:right;font-size:10px;color:#444}
+  .doc-page h4{font-family:'Times New Roman',serif;font-size:13px;text-align:center;text-transform:uppercase;letter-spacing:.12em;margin:18px 0;font-weight:700;color:#000}
+  .doc-page p{margin-bottom:10px;text-align:justify}
+  .doc-page .recipient{margin:14px 0 22px;padding-left:50%}
+  .doc-page .signature{margin-top:30px;text-align:right}
+  .doc-page .signature small{display:block;color:#666;font-size:10px}
+
+  .doc-meta-side{display:flex;flex-direction:column;gap:14px}
+  .meta-card{padding:14px;background:var(--cream-2);border:1px solid var(--navy-line-2);border-radius:var(--r)}
+  .meta-card .lbl{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px}
+  .meta-row{display:flex;justify-content:space-between;font-size:11.5px;padding:4px 0;color:var(--navy)}
+  .meta-row .k{color:var(--muted)}
+  .meta-row .v{font-weight:600}
+  .ai-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:10px;background:var(--copper-bg);color:var(--copper);border-radius:40px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  .ai-chip::before{content:"";width:5px;height:5px;background:var(--copper);border-radius:50%;animation:pulse 2s infinite}
+
+  .check-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .check-list li{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--navy);line-height:1.5}
+  .check-list li .ck{width:14px;height:14px;border-radius:3px;background:var(--green);color:#fff;display:grid;place-items:center;flex-shrink:0;margin-top:1px}
+  .check-list li .warn{width:14px;height:14px;border-radius:3px;background:var(--orange);color:#fff;display:grid;place-items:center;flex-shrink:0;margin-top:1px;font-size:9px;font-weight:700}
+
+  /* ============ ANONYMIZE MODAL ============ */
+  .anon-zone{border:2px dashed var(--navy-line);border-radius:var(--r-lg);padding:38px;text-align:center;background:var(--cream-2);transition:all .2s;cursor:pointer}
+  .anon-zone:hover{border-color:var(--copper);background:var(--copper-bg)}
+  .anon-zone .ico-big{width:54px;height:54px;background:var(--navy);color:var(--cream);border-radius:50%;display:grid;place-items:center;margin:0 auto 14px}
+  .anon-zone .title{font-family:'Playfair Display',serif;font-size:16px;font-weight:600;margin-bottom:5px}
+  .anon-zone .sub{font-size:12px;color:var(--muted)}
+  .anon-zone .formats{margin-top:14px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+  .anon-zone .fmt{font-size:9.5px;padding:3px 9px;background:#fff;border:1px solid var(--navy-line);border-radius:40px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+
+  .anon-rules{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .rule-toggle{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--cream-2);border:1px solid var(--navy-line-2);border-radius:var(--r);font-size:12px}
+  .rule-toggle .label{display:flex;align-items:center;gap:8px;color:var(--navy);font-weight:500}
+  .rule-toggle .label svg{color:var(--copper)}
+  .toggle{position:relative;width:32px;height:18px;background:var(--navy-line);border-radius:40px;cursor:pointer;transition:background .15s}
+  .toggle.on{background:var(--copper)}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .toggle.on::after{transform:translateX(14px)}
+
+  .anon-preview{margin-top:18px;display:grid;grid-template-columns:1fr 24px 1fr;gap:14px;align-items:center}
+  .anon-page{padding:14px;background:#fff;border:1px solid var(--navy-line);border-radius:var(--r);font-family:'Times New Roman',serif;font-size:10.5px;line-height:1.5;min-height:140px}
+  .anon-page .head{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:6px;margin-bottom:8px;font-size:9.5px}
+  .anon-page .label-side{font-family:'Inter',sans-serif;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px}
+  .anon-page mark{background:var(--copper-bg);color:var(--copper-2);padding:1px 3px;border-radius:2px;font-weight:600}
+  .anon-page .blur{background:#444;color:transparent;padding:1px 3px;border-radius:2px;user-select:none}
+  .anon-arrow{color:var(--copper);display:grid;place-items:center}
+
+  /* ============ MIC MODAL ============ */
+  .mic-modal-body{padding:30px;text-align:center}
+  .mic-orb{width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,var(--copper) 0%,var(--copper-2) 100%);margin:0 auto 18px;display:grid;place-items:center;color:#fff;position:relative;animation:pulseOrb 1.6s infinite}
+  @keyframes pulseOrb{0%,100%{box-shadow:0 0 0 0 rgba(196,129,58,.4)}50%{box-shadow:0 0 0 18px rgba(196,129,58,0)}}
+  .mic-state{font-family:'Playfair Display',serif;font-size:18px;color:var(--navy);margin-bottom:8px}
+  .mic-sub{font-size:12px;color:var(--muted);margin-bottom:20px}
+  .mic-transcript{padding:18px 22px;background:var(--cream-2);border:1px solid var(--navy-line-2);border-radius:var(--r);text-align:left;font-size:12.5px;color:var(--navy);line-height:1.7}
+  .mic-transcript .speaker{font-weight:600;color:var(--copper);font-size:10px;text-transform:uppercase;letter-spacing:.14em;margin-bottom:6px;display:block}
+  .mic-transcript .word{opacity:.4;animation:fadeWord .3s forwards}
+  .mic-transcript .word.done{opacity:1}
+  @keyframes fadeWord{to{opacity:1}}
+
+  /* ============ COMMAND PALETTE ============ */
+  .cmdk{position:fixed;inset:0;background:rgba(16,29,56,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:300;display:none;align-items:flex-start;justify-content:center;padding-top:120px;animation:fadeIn .15s ease}
+  .cmdk.on{display:flex}
+  .cmdk-box{width:560px;background:var(--paper);border:1px solid var(--navy-line);border-radius:var(--r-lg);box-shadow:var(--shadow-lg);overflow:hidden;animation:slideUp .18s ease}
+  .cmdk-input{padding:18px 22px;border-bottom:1px solid var(--navy-line);display:flex;align-items:center;gap:12px}
+  .cmdk-input svg{color:var(--muted)}
+  .cmdk-input input{flex:1;border:none;background:none;outline:none;font-size:15px;color:var(--navy);font-family:inherit}
+  .cmdk-input input::placeholder{color:var(--muted-2)}
+  .cmdk-input .esc{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted-2);background:var(--cream-2);padding:2px 6px;border-radius:3px;border:1px solid var(--navy-line)}
+  .cmdk-list{max-height:400px;overflow-y:auto;padding:8px}
+  .cmdk-section{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:10px 14px 6px}
+  .cmdk-item{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--r);cursor:pointer;font-size:13px;color:var(--navy)}
+  .cmdk-item:hover,.cmdk-item.sel{background:var(--cream-2)}
+  .cmdk-item .ico{width:24px;height:24px;background:var(--navy);color:var(--cream);border-radius:3px;display:grid;place-items:center;flex-shrink:0}
+  .cmdk-item .body{flex:1}
+  .cmdk-item .body .t{font-weight:500}
+  .cmdk-item .body .s{font-size:11px;color:var(--muted)}
+  .cmdk-item .key{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);background:var(--cream-2);padding:2px 6px;border-radius:3px;border:1px solid var(--navy-line)}
+
+  /* ============ TOAST ============ */
+  .toast{position:fixed;bottom:30px;right:30px;background:var(--navy);color:var(--cream);padding:14px 18px;border-radius:var(--r);box-shadow:var(--shadow-lg);display:none;align-items:center;gap:12px;z-index:400;font-size:12.5px;animation:slideUp .25s ease;max-width:380px}
+  .toast.on{display:flex}
+  .toast svg{color:var(--copper);flex-shrink:0}
+  .toast .body{flex:1;line-height:1.45}
+  .toast .body b{color:#fff;font-weight:600}
+  .toast .undo{font-size:11.5px;color:var(--copper-soft);font-weight:600;background:none;border:none;padding:4px 8px}
+
+  /* ============ AUDIENCE PREP ============ */
+  .audience-prep{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .ap-section h5{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:10px;font-family:'Inter',sans-serif}
+  .ap-card{background:var(--cream-2);border:1px solid var(--navy-line-2);border-radius:var(--r);padding:14px}
+  .ap-row{display:flex;justify-content:space-between;padding:6px 0;font-size:12px;border-bottom:1px solid var(--navy-line-2)}
+  .ap-row:last-child{border-bottom:none}
+  .ap-row .k{color:var(--muted)}
+  .ap-row .v{font-weight:600;color:var(--navy)}
+  .ap-timeline{margin-top:10px;padding-left:14px;border-left:2px solid var(--navy-line);position:relative}
+  .ap-tl-item{position:relative;padding:6px 0;font-size:11.5px}
+  .ap-tl-item::before{content:"";position:absolute;left:-19px;top:11px;width:8px;height:8px;background:var(--copper);border-radius:50%;border:2px solid var(--paper)}
+  .ap-tl-item .date{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+  .ap-tl-item .ev{color:var(--navy);font-weight:500;margin-top:1px}
+
+  /* responsive guard */
+  @media (max-width:1100px){.main-grid{grid-template-columns:1fr}.alert-strip{grid-template-columns:1fr}}
+
+  /* utility */
+  .hidden{display:none !important}
+  .row-flex{display:flex;align-items:center;gap:8px}
+  .spacer{flex:1}
+
+  svg{display:block;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-id">
+        <div class="logo">LEX</div>
+        <div class="tag">Cabinet · Local</div>
+      </div>
+      <div class="brand-status" title="Système opérationnel"></div>
+    </div>
+
+    <div class="firm-card">
+      <div class="label">Cabinet</div>
+      <div class="name">Dufour & Associés</div>
+      <div class="meta">Droit social · Paris 8e</div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-section">Espace de travail</div>
+      <button class="active" data-view="dashboard">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+        Tableau de bord
+      </button>
+      <button data-view="dossiers">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4"/><path d="M8 13h8M8 17h6"/></svg>
+        Dossiers actifs
+        <span class="badge">14</span>
+      </button>
+      <button data-view="echeances">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        Échéances
+        <span class="badge alert">3</span>
+      </button>
+      <button data-view="docs">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H6v18h12V9z"/><path d="M14 3v6h4"/><path d="M9 14h6M9 18h4"/></svg>
+        Documents
+        <span class="badge">3</span>
+      </button>
+      <button data-view="pieces">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="14" height="18" rx="1"/><path d="M7 3v18M11 8h3M11 12h3M11 16h3"/></svg>
+        Pièces &amp; panels
+      </button>
+
+      <div class="nav-section">Outils</div>
+      <button>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v4M16 3v4M4 11h16M8 15h2M14 15h2M8 19h2"/></svg>
+        Calculateur d'indemnités
+      </button>
+      <button>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+        Recherche transversale
+      </button>
+      <button>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        Historique
+      </button>
+      <button>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8 2 2 0 1 1-2.8 2.8 1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5 2 2 0 0 1-4 0 1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3 2 2 0 1 1-2.8-2.8 1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4 1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8 2 2 0 1 1 2.8-2.8 1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0 1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3 2 2 0 1 1 2.8 2.8 1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4 1.7 1.7 0 0 0-1.5 1z"/></svg>
+        Réglages
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="sf-row">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="1"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span><b>100%</b> local · Mac Studio</span>
+      </div>
+      <div class="sf-row">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12c2-3 6-5 9-5s7 2 9 5c-2 3-6 5-9 5s-7-2-9-5z"/><circle cx="12" cy="12" r="2"/><path d="M3 3l18 18" stroke-linecap="round"/></svg>
+        <span>Aucune donnée transmise</span>
+      </div>
+      <div class="sf-row" style="margin-top:6px">
+        <span style="color:rgba(245,240,232,.5)">Stockage chiffré</span>
+        <span class="spacer"></span>
+        <b style="color:var(--cream)">412 Go / 1.2 To</b>
+      </div>
+      <div class="sf-storage"><div></div></div>
+      <div class="sf-row" style="margin-top:14px;color:var(--cream);font-weight:600;font-size:12px">
+        <div style="width:24px;height:24px;background:var(--copper);border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10px;letter-spacing:.04em">OD</div>
+        <div>
+          <div>Me Olivia Dufour</div>
+          <div style="font-size:10px;color:rgba(245,240,232,.5);font-weight:400">Collaboratrice</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+
+    <!-- ============ TOPBAR ============ -->
+    <div class="topbar">
+      <div class="crumbs">
+        <b>Tableau de bord</b>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+        <span>20 avril 2026</span>
+      </div>
+
+      <div class="global-search">
+        <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+        <input id="globalSearch" placeholder="Rechercher dans tous les dossiers, pièces, conclusions…" />
+        <span class="kbd">⌘ K</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="mic-btn" id="micTrigger" title="Lecture vocale des alertes du jour">
+          <span class="mic-ring">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+          </span>
+          <span>
+            <div class="label">Écouter mes alertes</div>
+            <div class="sub">3 échéances · 2 min</div>
+          </span>
+        </button>
+        <button class="icon-btn has-dot" title="Notifications">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+        </button>
+        <button class="icon-btn" id="themeToggle" title="Mode focus">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <button class="btn btn-dark" id="newDossierBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+          Nouveau dossier
+        </button>
+      </div>
+    </div>
+
+    <!-- ============ CONTENT ============ -->
+    <div class="content">
+
+      <!-- ===== Salutation ===== -->
+      <div class="greet-row">
+        <div class="greet">
+          <h1>Bonjour, Olivia.</h1>
+          <div class="meta">
+            <span>Lundi 20 avril 2026</span>
+            <span class="sep"></span>
+            <span>3 échéances cette semaine</span>
+            <span class="sep"></span>
+            <b>14 dossiers actifs</b>
+          </div>
+        </div>
+        <div class="day-snapshot">
+          <div class="ds-stat"><div class="num red">1</div><div class="lbl">Urgent</div></div>
+          <div class="ds-sep"></div>
+          <div class="ds-stat"><div class="num copper">3</div><div class="lbl">À valider</div></div>
+          <div class="ds-sep"></div>
+          <div class="ds-stat"><div class="num">7</div><div class="lbl">Pièces traitées</div></div>
+          <div class="ds-sep"></div>
+          <div class="ds-stat"><div class="num">2h14</div><div class="lbl">Gagnées</div></div>
+        </div>
+      </div>
+
+      <!-- ===== ALERTES BANDEAU ===== -->
+      <div class="alert-strip">
+
+        <div class="alert-card red" data-modal="audiencePrep">
+          <div class="ac-head">
+            <div>
+              <span class="ac-pill red">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+                Conclusions à rendre
+              </span>
+            </div>
+            <div class="ac-days red">J-8</div>
+          </div>
+          <div class="ac-title">MediCare Services / BENALI Karim</div>
+          <div class="ac-meta">Discrimination — état de santé · <b>CPH Lyon</b><br>À déposer avant le <b>mardi 28 avril 2026</b></div>
+          <div class="ac-foot">
+            <div class="ac-progress red"><div></div></div>
+            <span class="ac-link">Préparer
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <div class="alert-card orange">
+          <div class="ac-head">
+            <div>
+              <span class="ac-pill orange">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 21l3-3 6 6"/><path d="M14 4h7v7"/><path d="M3 21L21 3"/></svg>
+                Audience plénière
+              </span>
+            </div>
+            <div class="ac-days orange">J-24</div>
+          </div>
+          <div class="ac-title">Novatel SAS / LEFEBVRE Claire</div>
+          <div class="ac-meta">Discrimination salariale · <b>CPH Paris · Section Encadrement</b><br>Audience le <b>jeudi 14 mai 2026 — 14h</b></div>
+          <div class="ac-foot">
+            <div class="ac-progress orange"><div></div></div>
+            <span class="ac-link">Voir dossier
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <div class="alert-card green">
+          <div class="ac-head">
+            <div>
+              <span class="ac-pill green">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 9h16M9 5V3M15 5V3"/></svg>
+                Délibéré attendu
+              </span>
+            </div>
+            <div class="ac-days green">J-43</div>
+          </div>
+          <div class="ac-title">Corsica Air / MANSOT Marion</div>
+          <div class="ac-meta">Licenciement sans cause · <b>CPH Versailles</b><br>Délibéré le <b>mardi 2 juin 2026</b></div>
+          <div class="ac-foot">
+            <div class="ac-progress green"><div></div></div>
+            <span class="ac-link">Voir dossier
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>
+            </span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== MAIN GRID ===== -->
+      <div class="main-grid">
+
+        <!-- ===== Documents en attente ===== -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="sub">À valider avant signature de Me Dufour</div>
+              <h2>Brouillons en attente</h2>
+            </div>
+            <div class="panel-head-actions">
+              <div class="seg">
+                <button class="on">Tous (3)</button>
+                <button>Courriers</button>
+                <button>Conclusions</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="doc" data-modal="docPreview">
+            <div class="doc-ico">DOCX<div class="corner"></div></div>
+            <div class="doc-info">
+              <div class="name">Constitution_CPH_Paris_LEFEBVRE.docx</div>
+              <div class="meta">
+                <span class="stamp ai">Brouillon IA</span>
+                <span class="dot"></span>
+                <span>Novatel / LEFEBVRE</span>
+                <span class="dot"></span>
+                <span>Aujourd'hui · 08:42</span>
+                <span class="dot"></span>
+                <span>3 pages · 14 référence(s)</span>
+              </div>
+            </div>
+            <div class="doc-actions">
+              <button class="btn btn-sm btn-ghost" title="Aperçu rapide">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/></svg>
+              </button>
+              <button class="btn btn-sm btn-primary">Ouvrir &amp; valider</button>
+            </div>
+          </div>
+
+          <div class="doc">
+            <div class="doc-ico">DOCX<div class="corner"></div></div>
+            <div class="doc-info">
+              <div class="name">Confrere_MaitreRossi_BENALI.docx</div>
+              <div class="meta">
+                <span class="stamp ai">Brouillon IA</span>
+                <span class="dot"></span>
+                <span>MediCare / BENALI</span>
+                <span class="dot"></span>
+                <span>Hier · 17:15</span>
+                <span class="dot"></span>
+                <span>1 page · Réponse à courrier adverse 18/04</span>
+              </div>
+            </div>
+            <div class="doc-actions">
+              <button class="btn btn-sm btn-ghost"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/></svg></button>
+              <button class="btn btn-sm btn-primary">Ouvrir &amp; valider</button>
+            </div>
+          </div>
+
+          <div class="doc">
+            <div class="doc-ico">DOCX<div class="corner"></div></div>
+            <div class="doc-info">
+              <div class="name">Courrier_accompagnement_conclusions_MANSOT.docx</div>
+              <div class="meta">
+                <span class="stamp ai">Brouillon IA</span>
+                <span class="dot"></span>
+                <span>Corsica Air / MANSOT</span>
+                <span class="dot"></span>
+                <span>Il y a 2 jours</span>
+                <span class="dot"></span>
+                <span>Bordereau de pièces joint</span>
+              </div>
+            </div>
+            <div class="doc-actions">
+              <button class="btn btn-sm btn-ghost"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/></svg></button>
+              <button class="btn btn-sm btn-primary">Ouvrir &amp; valider</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Actions rapides ===== -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="sub">Tâches récurrentes</div>
+              <h2>Actions rapides</h2>
+            </div>
+          </div>
+
+          <div class="quick-list">
+            <button class="quick" data-modal="anonymize">
+              <div class="quick-ico">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a5 5 0 0 1 5 5v3H7V7a5 5 0 0 1 5-5z"/><rect x="4" y="10" width="16" height="11" rx="1"/><path d="M11 15v3M13 15v3"/></svg>
+              </div>
+              <div class="quick-body">
+                <div class="title">Anonymiser un panel de fiches de paie</div>
+                <div class="sub">Détecte noms, NIR, adresses · Conserve les écarts salariaux</div>
+              </div>
+              <span class="quick-shortcut">⌘ A</span>
+            </button>
+
+            <button class="quick">
+              <div class="quick-ico">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 4v16M4 12h16"/></svg>
+              </div>
+              <div class="quick-body">
+                <div class="title">Tamponner &amp; numéroter des pièces</div>
+                <div class="sub">Tampon cabinet page 1 + Pièce n°X · Lot ou unitaire</div>
+              </div>
+              <span class="quick-shortcut">⌘ T</span>
+            </button>
+
+            <button class="quick">
+              <div class="quick-ico">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5l8 6 8-6"/><rect x="4" y="5" width="16" height="14" rx="1"/></svg>
+              </div>
+              <div class="quick-body">
+                <div class="title">Générer un courrier d'accompagnement</div>
+                <div class="sub">Conclusions au CPH · Bordereau pièces auto</div>
+              </div>
+              <span class="quick-shortcut">⌘ G</span>
+            </button>
+
+            <button class="quick">
+              <div class="quick-ico">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 14l3 3-3 3"/></svg>
+              </div>
+              <div class="quick-body">
+                <div class="title">Renommer pièces (format CA)</div>
+                <div class="sub">Versailles · Paris · Lyon — convention auto-détectée</div>
+              </div>
+              <span class="quick-shortcut">⌘ R</span>
+            </button>
+
+            <button class="quick">
+              <div class="quick-ico">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>
+              </div>
+              <div class="quick-body">
+                <div class="title">Construire la chronologie d'un dossier</div>
+                <div class="sub">Extrait dates &amp; faits depuis pièces et e-mails</div>
+              </div>
+              <span class="quick-shortcut">⌘ C</span>
+            </button>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ===== SECONDE LIGNE : Calc indemnités + Activité ===== -->
+      <div class="main-grid" style="grid-template-columns:1fr 1.4fr">
+
+        <!-- Calc indemnités -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="sub">Estimation rapide</div>
+              <h2>Calculateur d'indemnités</h2>
+            </div>
+            <span class="ai-chip">Barème 2026</span>
+          </div>
+          <div class="indem-widget">
+            <div class="iw-row">
+              <div class="iw-field">
+                <label>Salaire mensuel brut</label>
+                <input id="iSalary" type="number" value="3850" />
+              </div>
+              <div class="iw-field">
+                <label>Ancienneté (années)</label>
+                <input id="iAnc" type="number" value="6" />
+              </div>
+            </div>
+            <div class="iw-row">
+              <div class="iw-field">
+                <label>Effectif entreprise</label>
+                <select id="iEff">
+                  <option>≥ 11 salariés</option>
+                  <option>&lt; 11 salariés</option>
+                </select>
+              </div>
+              <div class="iw-field">
+                <label>Type de licenciement</label>
+                <select id="iType">
+                  <option>Sans cause réelle &amp; sérieuse</option>
+                  <option>Nul (discrimination)</option>
+                  <option>Économique</option>
+                </select>
+              </div>
+            </div>
+            <div class="iw-result">
+              <div class="lbl">Indemnité barémée Macron — fourchette</div>
+              <div class="amount" id="iAmount">11 550 € <span class="cents">— 23 100 €</span></div>
+              <div class="breakdown">
+                <span>Min : <b id="iMin">3 mois</b></span>
+                <span>Max : <b id="iMax">7 mois</b></span>
+                <span>Préavis : <b id="iPreavis">7 700 €</b></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Activité -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="sub">Mouvements récents</div>
+              <h2>Activité du cabinet</h2>
+            </div>
+            <button class="btn btn-sm btn-ghost">Voir tout</button>
+          </div>
+          <div class="activity">
+            <div class="act">
+              <div class="act-dot copper"></div>
+              <div class="act-body">LEX a généré <b>Constitution_CPH_Paris_LEFEBVRE.docx</b> — basé sur 3 pièces et le modèle CPH Paris.<br><span style="color:var(--muted)">14 références juridiques citées · prêt à valider</span></div>
+              <div class="act-time">08:42</div>
+            </div>
+            <div class="act">
+              <div class="act-dot green"></div>
+              <div class="act-body">Vous avez validé <b>Conclusions_BENALI_v3.pdf</b> · transféré vers <span class="ref">RPVA</span>.</div>
+              <div class="act-time">Hier 18:30</div>
+            </div>
+            <div class="act">
+              <div class="act-dot navy"></div>
+              <div class="act-body">Anonymisation panel <b>LEFEBVRE</b> — 18 fiches de paie traitées en 2 min 14.</div>
+              <div class="act-time">Hier 16:02</div>
+            </div>
+            <div class="act">
+              <div class="act-dot copper"></div>
+              <div class="act-body">Conflit de calendrier détecté : audience <b>MANSOT</b> et délibéré <b>VINCENT</b> le même après-midi.</div>
+              <div class="act-time">Hier 11:18</div>
+            </div>
+            <div class="act">
+              <div class="act-dot green"></div>
+              <div class="act-body">Tampon &amp; numérotation appliqués — <b>22 pièces</b> dossier <span class="ref">MANSOT</span>.</div>
+              <div class="act-time">Vendredi</div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ============ DOSSIERS ACTIFS ============ -->
+      <section class="dossiers-section">
+        <div class="ds-head">
+          <div>
+            <div class="panel-head" style="padding:0;border:none;background:none">
+              <div>
+                <div class="sub">Vue secondaire</div>
+                <h2 style="font-size:20px">Dossiers actifs</h2>
+              </div>
+            </div>
+          </div>
+          <div class="ds-tabs">
+            <button class="ds-tab on">Tous <span class="count">14</span></button>
+            <button class="ds-tab">Conclusions <span class="count">3</span></button>
+            <button class="ds-tab">Audience <span class="count">5</span></button>
+            <button class="ds-tab">Délibéré <span class="count">2</span></button>
+            <button class="ds-tab">Clôturés <span class="count">38</span></button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="dossiers-table">
+            <thead>
+              <tr>
+                <th style="width:24%">Entité cliente</th>
+                <th style="width:24%">Salarié · Litige</th>
+                <th style="width:14%">Juridiction</th>
+                <th style="width:18%">Prochaine échéance</th>
+                <th style="width:10%">Pièces</th>
+                <th style="width:10%">Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><div class="entity"><span class="avatar">MS</span>MediCare Services</div></td>
+                <td>
+                  <div class="salarie">BENALI Karim</div>
+                  <div class="litige">Discrimination — état de santé</div>
+                </td>
+                <td><div class="juridiction"><div class="city">CPH Lyon</div><div style="color:var(--muted);font-size:11px">Section Industrie</div></div></td>
+                <td>
+                  <div class="ech">
+                    <span class="ech-pill red">Conclusions · J-8</span>
+                    <span class="ech-date">28 avril 2026</span>
+                  </div>
+                </td>
+                <td><div class="pieces"><b>34</b> · 2 nouv.</div></td>
+                <td><span class="status urgent">Urgent</span></td>
+              </tr>
+              <tr>
+                <td><div class="entity"><span class="avatar">N</span>Novatel SAS</div></td>
+                <td>
+                  <div class="salarie">LEFEBVRE Claire</div>
+                  <div class="litige">Discrimination salariale — H/F</div>
+                </td>
+                <td><div class="juridiction"><div class="city">CPH Paris</div><div style="color:var(--muted);font-size:11px">Section Encadrement</div></div></td>
+                <td>
+                  <div class="ech">
+                    <span class="ech-pill orange">Audience · J-24</span>
+                    <span class="ech-date">14 mai 2026 — 14h</span>
+                  </div>
+                </td>
+                <td><div class="pieces"><b>57</b> · panel</div></td>
+                <td><span class="status progress">En cours</span></td>
+              </tr>
+              <tr>
+                <td><div class="entity"><span class="avatar">CA</span>Corsica Air</div></td>
+                <td>
+                  <div class="salarie">MANSOT Marion</div>
+                  <div class="litige">Licenciement sans cause réelle</div>
+                </td>
+                <td><div class="juridiction"><div class="city">CPH Versailles</div><div style="color:var(--muted);font-size:11px">Section Commerce</div></div></td>
+                <td>
+                  <div class="ech">
+                    <span class="ech-pill green">Délibéré · J-43</span>
+                    <span class="ech-date">2 juin 2026</span>
+                  </div>
+                </td>
+                <td><div class="pieces"><b>22</b></div></td>
+                <td><span class="status open">Ouvert</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===== Foot ===== -->
+      <div class="foot">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="1"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span><span class="lock">Traitement 100 % local</span> — Aucune donnée ne quitte le cabinet. Tous les documents générés portent la mention <b>Brouillon</b> et sont signés par <b>Me Philippe Dufour</b> après validation.</span>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+
+<!-- ===================== MODAL : Document Preview ===================== -->
+<div class="modal-bg" id="modal-docPreview">
+  <div class="modal lg">
+    <div class="m-head">
+      <div>
+        <div class="sub">Brouillon — à valider</div>
+        <h3>Constitution_CPH_Paris_LEFEBVRE.docx</h3>
+      </div>
+      <button class="m-close" data-close>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-body">
+      <div class="doc-preview">
+
+        <!-- Page document -->
+        <div class="doc-page">
+          <div class="header-block">
+            <div class="firm">
+              CABINET DUFOUR &amp; ASSOCIÉS
+              <small>Avocats au Barreau de Paris<br>22 avenue de Wagram — 75008 Paris<br>Tél. 01 45 63 78 90 — toque P 142</small>
+            </div>
+            <div class="ref-block">
+              Paris, le 20 avril 2026<br>
+              <b>N/Réf. : 2026/0114-LEF</b>
+            </div>
+          </div>
+
+          <div class="recipient">
+            <b>Conseil de Prud'hommes de Paris</b><br>
+            27 rue Louis Blanc<br>
+            75010 Paris<br><br>
+            <i>Section Encadrement</i>
+          </div>
+
+          <h4>Constitution d'Avocat</h4>
+
+          <p>Maître Philippe DUFOUR, Avocat au Barreau de Paris, exerçant en qualité d'associé du Cabinet Dufour &amp; Associés, déclare se constituer dans la cause divisant&nbsp;:</p>
+
+          <p style="padding-left:30px"><b>Madame Claire LEFEBVRE</b><br>née le 14 mars 1981 à Tours<br>demeurant 14 rue de la Bienfaisance — 75008 Paris</p>
+
+          <p style="text-align:center;margin:8px 0">— Demanderesse —</p>
+
+          <p style="padding-left:30px;color:#666">contre</p>
+
+          <p style="padding-left:30px"><b>La société NOVATEL SAS</b><br>RCS Paris 487 209 314<br>siège social : 18 rue La Boétie — 75008 Paris</p>
+
+          <p style="text-align:center;margin:8px 0">— Défenderesse —</p>
+
+          <p>L'audience de conciliation et d'orientation est fixée au <b>jeudi 14 mai 2026 à 14 heures</b>.</p>
+
+          <p>Le Cabinet sollicite communication, par voie électronique via le RPVA, de l'ensemble des écritures et pièces de la partie adverse.</p>
+
+          <div class="signature">
+            <i>Pour le Cabinet,</i><br>
+            <b>Me Philippe DUFOUR</b>
+            <small>Avocat associé</small>
+          </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="doc-meta-side">
+          <div class="meta-card">
+            <div class="lbl">Métadonnées</div>
+            <div class="meta-row"><span class="k">Dossier</span><span class="v">Novatel / LEFEBVRE</span></div>
+            <div class="meta-row"><span class="k">Type</span><span class="v">Constitution CPH</span></div>
+            <div class="meta-row"><span class="k">Pages</span><span class="v">3</span></div>
+            <div class="meta-row"><span class="k">Généré</span><span class="v">Aujourd'hui 08:42</span></div>
+            <div class="meta-row"><span class="k">Modèle</span><span class="v">CPH Paris v4</span></div>
+            <div class="meta-row"><span class="k">Signature</span><span class="v" style="color:var(--copper)">Me P. Dufour</span></div>
+          </div>
+
+          <div class="meta-card">
+            <div class="lbl">Vérifications automatiques</div>
+            <ul class="check-list">
+              <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>Identité demanderesse cohérente</li>
+              <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>RCS défenderesse vérifié</li>
+              <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>Date d'audience exacte</li>
+              <li><span class="warn">!</span>Vérifier toque adverse — non communiquée</li>
+              <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>14 références juridiques pertinentes</li>
+            </ul>
+          </div>
+
+          <div class="meta-card">
+            <div class="lbl">Sources utilisées</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.6">
+              · Convocation CPH Paris du 02/04/2026<br>
+              · Fiche client Novatel SAS<br>
+              · Modèle constitution v4 (cabinet)
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    <div class="m-foot">
+      <div class="info">
+        <span class="ai-chip">Brouillon IA</span>
+        &nbsp;Sera converti en PDF final après validation
+      </div>
+      <div class="actions">
+        <button class="btn">Modifier dans Word</button>
+        <button class="btn btn-ghost">Régénérer</button>
+        <button class="btn btn-primary" data-close-toast>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5L20 7"/></svg>
+          Valider &amp; signer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===================== MODAL : Anonymize panel ===================== -->
+<div class="modal-bg" id="modal-anonymize">
+  <div class="modal">
+    <div class="m-head">
+      <div>
+        <div class="sub">Action rapide</div>
+        <h3>Anonymiser un panel de fiches de paie</h3>
+      </div>
+      <button class="m-close" data-close><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="m-body">
+
+      <div class="anon-zone">
+        <div class="ico-big">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v14M5 9l7-7 7 7"/><path d="M5 22h14"/></svg>
+        </div>
+        <div class="title">Glissez le panel reçu du client</div>
+        <div class="sub">ou cliquez pour parcourir — traitement 100 % local sur votre Mac</div>
+        <div class="formats">
+          <span class="fmt">PDF</span>
+          <span class="fmt">DOCX</span>
+          <span class="fmt">PNG/JPG</span>
+          <span class="fmt">ZIP</span>
+        </div>
+      </div>
+
+      <div style="margin-top:22px">
+        <div style="font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px">Règles d'anonymisation</div>
+        <div class="anon-rules">
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 22a8 8 0 0 1 16 0"/></svg>Noms &amp; prénoms</span>
+            <div class="toggle on"></div>
+          </div>
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>NIR &amp; Nº de sécurité sociale</span>
+            <div class="toggle on"></div>
+          </div>
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Adresses postales</span>
+            <div class="toggle on"></div>
+          </div>
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/></svg>IBAN &amp; coord. bancaires</span>
+            <div class="toggle on"></div>
+          </div>
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Dates de naissance</span>
+            <div class="toggle on"></div>
+          </div>
+          <div class="rule-toggle">
+            <span class="label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h18M3 6h18M3 18h18"/></svg>Conserver les <b style="color:var(--copper);font-weight:700">écarts de salaires</b></span>
+            <div class="toggle on"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="anon-preview">
+        <div>
+          <div class="label-side">Original</div>
+          <div class="anon-page">
+            <div class="head"><b>BULLETIN DE SALAIRE</b><span>Mars 2026</span></div>
+            <div><b>LEFEBVRE Claire</b><br>14 rue de la Bienfaisance, 75008 Paris<br>NIR : 2 81 03 75 116 042 87<br><br>Salaire de base : <b>3 850,00 €</b><br>Net imposable : 3 012,40 €</div>
+          </div>
+        </div>
+        <div class="anon-arrow">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </div>
+        <div>
+          <div class="label-side">Anonymisé</div>
+          <div class="anon-page">
+            <div class="head"><b>BULLETIN DE SALAIRE</b><span>Mars 2026</span></div>
+            <div><span class="blur">LEFEBVRE Claire</span><br><span class="blur">14 rue de la Bienfaisance</span><br>NIR : <span class="blur">2 81 03 75 116 042 87</span><br><br>Salaire de base : <mark>3 850,00 €</mark><br>Net imposable : <mark>3 012,40 €</mark></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="m-foot">
+      <div class="info">Format <b>PDF/A-1b</b> · Audit trail conservé localement</div>
+      <div class="actions">
+        <button class="btn" data-close>Annuler</button>
+        <button class="btn btn-primary">Lancer l'anonymisation</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===================== MODAL : Mic / Vocal ===================== -->
+<div class="modal-bg" id="modal-mic">
+  <div class="modal sm">
+    <div class="m-head">
+      <div>
+        <div class="sub">Lecture audio · 2 min 14</div>
+        <h3>Vos alertes du matin</h3>
+      </div>
+      <button class="m-close" data-close><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="mic-modal-body">
+      <div class="mic-orb">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+      </div>
+      <div class="mic-state">Lecture en cours…</div>
+      <div class="mic-sub">Idéal en transport ou en voiture vers le CPH</div>
+
+      <div class="mic-transcript">
+        <span class="speaker">LEX</span>
+        Bonjour Olivia. Vous avez trois échéances cette semaine. La plus urgente concerne le dossier <b>BENALI contre MediCare Services</b> : les conclusions doivent être rendues au CPH de Lyon dans huit jours, soit le mardi 28 avril. Vous avez une audience le jeudi 14 mai pour <b>LEFEBVRE contre Novatel</b>, et un délibéré attendu le 2 juin pour <b>MANSOT contre Corsica Air</b>. Trois brouillons attendent votre validation, dont la constitution CPH générée ce matin.
+      </div>
+    </div>
+    <div class="m-foot">
+      <div class="info">Voix française · Lecture locale</div>
+      <div class="actions">
+        <button class="btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="5" width="3" height="14"/><rect x="15" y="5" width="3" height="14"/></svg>Pause</button>
+        <button class="btn btn-primary">Réécouter</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===================== MODAL : Audience prep ===================== -->
+<div class="modal-bg" id="modal-audiencePrep">
+  <div class="modal lg">
+    <div class="m-head">
+      <div>
+        <div class="sub">Préparation conclusions · J-8</div>
+        <h3>MediCare Services / BENALI Karim</h3>
+      </div>
+      <button class="m-close" data-close><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="m-body">
+
+      <div class="audience-prep">
+
+        <div class="ap-section">
+          <h5>Synthèse du dossier</h5>
+          <div class="ap-card">
+            <div class="ap-row"><span class="k">Salarié</span><span class="v">BENALI Karim — 47 ans</span></div>
+            <div class="ap-row"><span class="k">Poste</span><span class="v">Technicien supérieur · 11 ans</span></div>
+            <div class="ap-row"><span class="k">Salaire brut</span><span class="v">2 940 € / mois</span></div>
+            <div class="ap-row"><span class="k">Motif licenciement</span><span class="v">Insuffisance prof.</span></div>
+            <div class="ap-row"><span class="k">Notre fondement</span><span class="v" style="color:var(--copper)">Discrimination état de santé (L. 1132-1)</span></div>
+            <div class="ap-row"><span class="k">Demandes</span><span class="v">Réintégration + 12 mois salaire</span></div>
+          </div>
+          <div style="margin-top:14px">
+            <h5>Conclusions adverses</h5>
+            <div class="ap-card" style="font-size:11.5px;color:var(--navy);line-height:1.6">
+              Reçues le <b>15 avril 2026</b> · 24 pages · 9 pièces<br>
+              <span style="color:var(--muted)">Argument principal : insuffisance professionnelle objective documentée par 3 entretiens annuels négatifs (2023, 2024, 2025).</span><br><br>
+              <span class="ai-chip">Analyse IA</span><br>
+              <span style="margin-top:6px;display:block;color:var(--muted)">Faiblesse identifiée : les entretiens 2023 et 2024 sont antérieurs à l'arrêt maladie de juin 2024. Renvoi possible vers <b>Cass. soc. 7 nov. 2018, n°17-19.314</b>.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ap-section">
+          <h5>Chronologie reconstituée</h5>
+          <div class="ap-card">
+            <div class="ap-timeline">
+              <div class="ap-tl-item">
+                <div class="date">15 mars 2014</div>
+                <div class="ev">Embauche CDI · Technicien</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date">3 juin 2024</div>
+                <div class="ev"><b>Arrêt maladie</b> — diagnostic affection longue durée</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date">8 sept. 2024</div>
+                <div class="ev">Reprise à mi-temps thérapeutique</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date">22 janv. 2025</div>
+                <div class="ev">Entretien préalable au licenciement</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date">14 févr. 2025</div>
+                <div class="ev">Notification du licenciement</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date">2 sept. 2025</div>
+                <div class="ev">Saisine CPH Lyon</div>
+              </div>
+              <div class="ap-tl-item">
+                <div class="date" style="color:var(--red)">28 avril 2026</div>
+                <div class="ev" style="color:var(--red);font-weight:600">Dépôt conclusions — J-8</div>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:14px">
+            <h5>Checklist préparation</h5>
+            <div class="ap-card">
+              <ul class="check-list">
+                <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>Pièces numérotées (34/34)</li>
+                <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>Bordereau pièces généré</li>
+                <li><span class="warn">!</span>Calcul indemnités à confirmer</li>
+                <li><span class="warn">!</span>Réponse arg. adverse n°4 manquante</li>
+                <li><span class="ck"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 7"/></svg></span>Jurisprudences vérifiées (×7)</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+    <div class="m-foot">
+      <div class="info"><span class="ai-chip">Mode préparation</span>&nbsp;Synthèse construite depuis 34 pièces et 12 e-mails</div>
+      <div class="actions">
+        <button class="btn">Exporter dossier complet</button>
+        <button class="btn btn-primary">Démarrer la rédaction</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===================== COMMAND PALETTE (⌘K) ===================== -->
+<div class="cmdk" id="cmdk">
+  <div class="cmdk-box">
+    <div class="cmdk-input">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+      <input id="cmdkInput" placeholder="Rechercher un dossier, une pièce, une action…" />
+      <span class="esc">esc</span>
+    </div>
+    <div class="cmdk-list">
+      <div class="cmdk-section">Dossiers récents</div>
+      <div class="cmdk-item sel">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h12l4 4v12H4z"/></svg></div>
+        <div class="body"><div class="t">MediCare Services / BENALI Karim</div><div class="s">CPH Lyon · Conclusions J-8</div></div>
+        <span class="key">↵</span>
+      </div>
+      <div class="cmdk-item">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h12l4 4v12H4z"/></svg></div>
+        <div class="body"><div class="t">Novatel SAS / LEFEBVRE Claire</div><div class="s">CPH Paris · Audience 14 mai</div></div>
+      </div>
+
+      <div class="cmdk-section">Actions</div>
+      <div class="cmdk-item">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a5 5 0 0 1 5 5v3H7V7a5 5 0 0 1 5-5z"/><rect x="4" y="10" width="16" height="11" rx="1"/></svg></div>
+        <div class="body"><div class="t">Anonymiser un panel</div><div class="s">Action rapide</div></div>
+        <span class="key">⌘ A</span>
+      </div>
+      <div class="cmdk-item">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 4v16M4 12h16"/></svg></div>
+        <div class="body"><div class="t">Tamponner &amp; numéroter</div><div class="s">Action rapide</div></div>
+        <span class="key">⌘ T</span>
+      </div>
+      <div class="cmdk-item">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></div>
+        <div class="body"><div class="t">Nouveau dossier</div><div class="s">Créer</div></div>
+        <span class="key">⌘ N</span>
+      </div>
+
+      <div class="cmdk-section">Naviguer</div>
+      <div class="cmdk-item">
+        <div class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18"/></svg></div>
+        <div class="body"><div class="t">Toutes les échéances</div><div class="s">Calendrier</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ===================== TOAST ===================== -->
+<div class="toast" id="toast">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+  <div class="body"><b>Document validé.</b> Converti en PDF final et envoyé pour signature à Me Dufour.</div>
+  <button class="undo">Annuler</button>
+</div>
+
+
+<script>
+  // ===== Modals =====
+  const openModal=(id)=>document.getElementById('modal-'+id)?.classList.add('on');
+  const closeAllModals=()=>document.querySelectorAll('.modal-bg').forEach(m=>m.classList.remove('on'));
+
+  document.querySelectorAll('[data-modal]').forEach(el=>{
+    el.addEventListener('click',e=>{
+      if(e.target.closest('button')&&!e.target.closest('[data-modal]').isSameNode(e.target.closest('button')))return;
+      openModal(el.dataset.modal);
+    });
+  });
+  document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAllModals));
+  document.querySelectorAll('.modal-bg').forEach(m=>{
+    m.addEventListener('click',e=>{if(e.target===m)closeAllModals()});
+  });
+
+  // Mic trigger → mic modal
+  document.getElementById('micTrigger').addEventListener('click',()=>openModal('mic'));
+
+  // ===== Toggles (anonymisation rules) =====
+  document.querySelectorAll('.toggle').forEach(t=>{
+    t.addEventListener('click',()=>t.classList.toggle('on'));
+  });
+
+  // ===== Tabs (dossiers) =====
+  document.querySelectorAll('.ds-tab').forEach(t=>{
+    t.addEventListener('click',()=>{
+      document.querySelectorAll('.ds-tab').forEach(x=>x.classList.remove('on'));
+      t.classList.add('on');
+    });
+  });
+  document.querySelectorAll('.seg button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
+
+  // ===== Sidebar nav =====
+  document.querySelectorAll('.nav button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+    });
+  });
+
+  // ===== Indemnités calculator (live) =====
+  const fmt=(n)=>n.toLocaleString('fr-FR')+' €';
+  function calcIndem(){
+    const sal=parseFloat(document.getElementById('iSalary').value)||0;
+    const anc=parseFloat(document.getElementById('iAnc').value)||0;
+    const eff=document.getElementById('iEff').value;
+    const type=document.getElementById('iType').value;
+    let min=Math.min(anc,3),max=anc<2?Math.max(anc,1):anc+1;
+    if(type.includes('Nul')){min=6;max=Math.max(12,anc*1.2)}
+    if(eff.includes('<')){max=Math.max(max*0.5,1)}
+    const minE=Math.round(sal*min),maxE=Math.round(sal*max);
+    document.getElementById('iAmount').innerHTML=fmt(minE)+' <span class="cents">— '+fmt(maxE)+'</span>';
+    document.getElementById('iMin').textContent=Math.round(min)+' mois';
+    document.getElementById('iMax').textContent=Math.round(max)+' mois';
+    document.getElementById('iPreavis').textContent=fmt(Math.round(sal*2));
+  }
+  ['iSalary','iAnc','iEff','iType'].forEach(id=>{
+    document.getElementById(id).addEventListener('input',calcIndem);
+    document.getElementById(id).addEventListener('change',calcIndem);
+  });
+  calcIndem();
+
+  // ===== Toast on validation =====
+  document.querySelectorAll('[data-close-toast]').forEach(b=>{
+    b.addEventListener('click',()=>{
+      closeAllModals();
+      const t=document.getElementById('toast');
+      t.classList.add('on');
+      setTimeout(()=>t.classList.remove('on'),4500);
+    });
+  });
+
+  // ===== Command palette ⌘K =====
+  const cmdk=document.getElementById('cmdk');
+  document.addEventListener('keydown',e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();cmdk.classList.add('on');setTimeout(()=>document.getElementById('cmdkInput').focus(),50)}
+    if(e.key==='Escape'){cmdk.classList.remove('on');closeAllModals()}
+  });
+  cmdk.addEventListener('click',e=>{if(e.target===cmdk)cmdk.classList.remove('on')});
+  document.getElementById('globalSearch').addEventListener('focus',()=>{cmdk.classList.add('on');setTimeout(()=>{document.getElementById('globalSearch').blur();document.getElementById('cmdkInput').focus()},10)});
+
+  // ===== Theme toggle (focus mode = darker cream) =====
+  document.getElementById('themeToggle').addEventListener('click',()=>{
+    document.body.style.setProperty('--cream', document.body.style.getPropertyValue('--cream')==='#1B2B4B'?'#F5F0E8':'#1B2B4B');
+  });
+
+  // ===== Mic button micro-anim on hover =====
+  document.querySelector('#micTrigger').addEventListener('mouseenter',function(){
+    this.querySelector('.mic-ring').style.transform='scale(1.08)';
+  });
+  document.querySelector('#micTrigger').addEventListener('mouseleave',function(){
+    this.querySelector('.mic-ring').style.transform='';
+  });
+</script>
+</body>
+</html>
