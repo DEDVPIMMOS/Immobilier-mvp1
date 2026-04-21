@@ -235,6 +235,14 @@ async function handleAudioMessage(msg) {
     return;
   }
 
+  // Lead vocal — déclenché par texte "/lead" précédent
+  if (session.state === 'attente_lead_vocal') {
+    session.state = 'idle';
+    const { handleLeadVocal } = require('../leads/vocal-flow');
+    await handleLeadVocal(from, transcript);
+    return;
+  }
+
   // Confirmation commande destructive par vocal
   if (session.state === 'attente_confirmation_commande') {
     const lower = transcript.trim().toLowerCase();
@@ -405,6 +413,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
           const session = await getSession(from);
           session.state = 'attente_qualification_vocal';
           await sendTextMessage(from, "OK, envoie ton vocal de qualification.").catch(() => {});
+          return;
+        }
+        // /lead → arme l'attente du vocal Lead Intake
+        if (/^\/lead\b/i.test(cleaned)) {
+          const session = await getSession(from);
+          session.state = 'attente_lead_vocal';
+          await sendTextMessage(from, "OK envoie ton vocal de qualification du lead entrant.").catch(() => {});
           return;
         }
         const session = await getSession(from);
