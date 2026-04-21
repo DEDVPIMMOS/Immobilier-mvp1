@@ -153,8 +153,17 @@ router.get('/api/mvp2/dossier/:acqId/:bienId/timeline', async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Supabase non configuré.' });
   const { acqId, bienId } = req.params;
   try {
-    const { data, error } = await supabase.from('timeline_events').select('*').eq('acquereur_id', acqId).eq('bien_id', bienId).order('date_event', { ascending: false });
+    let { data, error } = await supabase.from('timeline_events').select('*').eq('acquereur_id', acqId).eq('bien_id', bienId).order('date_event', { ascending: false });
     if (error) throw error;
+    if (!data || data.length === 0) {
+      const { data: dos, error: dosErr } = await supabase.from('dossiers_ab').select('id').eq('acquereur_id', acqId).eq('bien_id', bienId).maybeSingle();
+      if (dosErr) throw dosErr;
+      if (dos?.id) {
+        const { data: tlDos, error: tlErr } = await supabase.from('timeline_events').select('*').eq('dossier_ab_id', dos.id).order('date_event', { ascending: false });
+        if (tlErr) throw tlErr;
+        data = tlDos || [];
+      }
+    }
     const normalized = (data || []).map(function(e) {
       return { ...e, type_event: e.type_event || e.type || 'event', date_event: e.date_event || e.date || e.created_at, note: e.note || e.contenu || '' };
     });
