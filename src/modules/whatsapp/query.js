@@ -38,12 +38,61 @@ function detectMatchQuery(text) {
   return null;
 }
 
+// Un nom propre : au moins 2 mots, chacun commençant par une majuscule, pas de "rue/avenue/bd/..."
+const NAME_PATTERN = /^[A-ZÀ-Ü][a-zà-ü]+(\s+[A-ZÀ-Ü][a-zà-ü]+)+$/;
+const ADDRESS_KEYWORDS = /\b(rue|avenue|boulevard|bd|villa|impasse|place|allée|chemin|quai|cours|route)\b/i;
+
+function looksLikeName(s) {
+  if (!s) return false;
+  if (ADDRESS_KEYWORDS.test(s)) return false;
+  return NAME_PATTERN.test(s.trim());
+}
+
+async function handleMatchByAcquereurName(from, nom, agentId) {
+  const { findBiensForAcquereur } = require('../matchmaker/matcher');
+  // Lookup acquéreur par nom (fuzzy, scope agent + acq orphelins)
+  let q = supabase.from('acquereurs')
+    .select('id, nom, prix_ideal, prix_max, intention_score, statut_suivi, dealbreakers, objections, points_forts, profil_social, date_prochaine_relance, agent_id')
+    .ilike('nom', `%${nom}%`)
+    .limit(1);
+  if (agentId) q = q.or(`agent_id.eq.${agentId},agent_id.is.null`);
+  const { data: acqs } = await q;
+  const acq = acqs?.[0];
+  if (!acq) {
+    await sendTextMessage(from, `Acquéreur « ${nom} » introuvable dans le CRM.`).catch(() => {});
+    return;
+  }
+  const { fort, moyen } = await findBiensForAcquereur(acq, agentId);
+  const all = [...(fort || []), ...(moyen || [])].slice(0, 5);
+  if (all.length === 0) {
+    await sendTextMessage(from, `Aucun bien correspondant pour ${acq.nom}.`).catch(() => {});
+    return;
+  }
+  const header = `🎯 Biens compatibles pour ${acq.nom} (${all.length}) :`;
+  const body = all.map(r => {
+    const icon = r.score >= 70 ? '🔴' : '🟡';
+    const prix = r.bien?.prix ? `${Number(r.bien.prix).toLocaleString()}€` : '–';
+    const pieces = r.bien?.nb_pieces ? `${r.bien.nb_pieces}P` : '';
+    const bits = [prix, pieces].filter(Boolean).join(' · ');
+    return `${icon} ${r.bien?.adresse || '?'} — ${bits}\n   score ${r.score}/100`;
+  }).join('\n\n');
+  await sendTextMessage(from, `${header}\n\n${body}`).catch(() => {});
+}
+
 async function handleMatchQuery(from, adresse) {
   try {
     const { findMatchesForBienByAdresse } = require('../matchmaker/matcher');
     const { notifyMatchs } = require('../matchmaker/notifier');
     const agent = await getAgentByPhone(from);
-    const result = await findMatchesForBienByAdresse(adresse, agent?.id || null);
+    const agentId = agent?.id || null;
+
+    // Si la capture ressemble à un nom propre → routage vers findBiensForAcquereur
+    if (looksLikeName(adresse)) {
+      await handleMatchByAcquereurName(from, adresse, agentId);
+      return;
+    }
+
+    const result = await findMatchesForBienByAdresse(adresse, agentId);
     if (!result) {
       await sendTextMessage(from, `Aucun bien trouvé pour « ${adresse} ».`).catch(() => {});
       return;
