@@ -109,7 +109,7 @@ router.patch('/api/mvp2/acquereur/:id', async (req, res) => {
       .eq('id', req.params.id)
       .eq('agent_id', req.agentId)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Acquéreur introuvable.' });
     return res.json(data);
@@ -126,7 +126,7 @@ router.get('/api/mvp2/acquereur/:id/tags', async (req, res) => {
   try {
     let acqCheck = supabase.from('acquereurs').select('id').eq('id', acqId);
     if (req.agentId) acqCheck = acqCheck.eq('agent_id', req.agentId);
-    const { data: acqExists } = await acqCheck.single();
+    const { data: acqExists } = await acqCheck.maybeSingle();
     if (!acqExists) return res.status(404).json({ error: 'Acquéreur introuvable.' });
     const { data, error } = await supabase.from('acquereur_tags').select('tag_id').eq('acquereur_id', acqId);
     if (error) {
@@ -155,7 +155,7 @@ router.post('/api/mvp2/acquereur/:id/tags', async (req, res) => {
   try {
     let acqCheck = supabase.from('acquereurs').select('id').eq('id', acqId);
     if (req.agentId) acqCheck = acqCheck.eq('agent_id', req.agentId);
-    const { data: acq, error: acqErr } = await acqCheck.single();
+    const { data: acq, error: acqErr } = await acqCheck.maybeSingle();
     if (acqErr || !acq) return res.status(404).json({ error: 'Acquéreur introuvable.' });
     const { error } = await supabase.from('acquereur_tags').insert({ acquereur_id: acqId, tag_id });
     if (error) {
@@ -178,10 +178,12 @@ router.get('/api/mvp2/acquereur/:id', async (req, res) => {
   try {
     let acqQ = supabase.from('acquereurs').select('*').eq('id', acqId);
     let jobsQ = supabase.from('jobs').select('id, acquereur_id, bien_id, status, agent_status, created_at, input_meta_json, structured_output, output_vendor, output_internal').eq('acquereur_id', acqId).order('created_at', { ascending: false });
+    const tlQ = supabase.from('timeline_events').select('*').eq('acquereur_id', acqId).order('date_event', { ascending: false }).limit(20);
     if (req.agentId) { acqQ = acqQ.eq('agent_id', req.agentId); jobsQ = jobsQ.eq('agent_id', req.agentId); }
-    const [acqResult, jobsResult] = await Promise.all([acqQ.single(), jobsQ]);
+    const [acqResult, jobsResult, tlResult] = await Promise.all([acqQ.maybeSingle(), jobsQ, tlQ]);
     if (acqResult.error) throw acqResult.error;
     if (!acqResult.data) return res.status(404).json({ error: 'Acquéreur introuvable.' });
+    const timeline = (tlResult.data || []).map(e => ({ ...e, type_event: e.type_event || e.type || 'event', date_event: e.date_event || e.date || e.created_at, note: e.note || e.contenu || '' }));
 
     let actionsData = [];
     try {
@@ -225,7 +227,7 @@ router.get('/api/mvp2/acquereur/:id', async (req, res) => {
           const adj = getAdjustedScore({ score_brut: d.intention_score, statut: d.statut, derniere_activite: d.date_derniere_visite || lastAct?.date_prevue || null });
           return { ...d, bien_adresse: dabBienMap2[d.bien_id] || null, ...adj };
         });
-        return res.json({ acquereur: acqResult.data, historique_visites: historique, dossiers_ab: dossiersAb, actions: actionsData });
+        return res.json({ acquereur: acqResult.data, historique_visites: historique, dossiers_ab: dossiersAb, actions: actionsData, timeline });
       }
       const dabBienIds = [...new Set((dabData || []).map(d => d.bien_id).filter(Boolean))];
       let dabBienMap = {};
@@ -244,7 +246,7 @@ router.get('/api/mvp2/acquereur/:id', async (req, res) => {
       return { ...d, ...adj };
     });
 
-    return res.json({ acquereur: acqResult.data, historique_visites: historique, dossiers_ab: dossiersEnrichis, actions: actionsData });
+    return res.json({ acquereur: acqResult.data, historique_visites: historique, dossiers_ab: dossiersEnrichis, actions: actionsData, timeline });
   } catch (err) {
     console.error('❌ [MVP2] GET acquereur:', err);
     return res.status(500).json({ error: 'Erreur interne. Contactez le support.' });
