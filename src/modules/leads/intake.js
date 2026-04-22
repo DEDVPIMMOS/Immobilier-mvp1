@@ -22,6 +22,39 @@ const { supabase } = require('../../shared/supabase');
 const errorLog = require('../../shared/error-logger');
 const { extractLead, isPortalNoReply, isValidEmail } = require('./parser');
 const { sendReplyEmail } = require('./reply');
+const { scoreLead } = require('./scoring');
+const { notifyAgentOfNewLead } = require('./notify-agent');
+const { findBiensForAcquereur } = require('../matchmaker/matcher');
+
+/**
+ * Pipeline post-persist : score lead, matchmaker biens, notif agent.
+ * Isolé dans un try/catch pour ne jamais bloquer le reply email.
+ */
+async function runPostPersistPipeline(fiche, persist, canal) {
+  let scoreInfo = null;
+  let matches = { fort: [], moyen: [] };
+  try {
+    scoreInfo = scoreLead(fiche);
+  } catch (err) { console.warn('[LEADS] scoreLead:', err.message); }
+
+  try {
+    const acqForMatch = {
+      id: persist.acquereur_id,
+      prix_max: fiche.budget_estime,
+      prix_ideal: null,
+      profil_social: {},
+      dealbreakers: fiche.frein_principal ? [fiche.frein_principal] : [],
+      intention_score: scoreInfo?.score ?? null,
+    };
+    matches = await findBiensForAcquereur(acqForMatch, null);
+  } catch (err) { console.warn('[LEADS] matchmaker:', err.message); }
+
+  try {
+    await notifyAgentOfNewLead({ fiche, persist, scoreInfo, matches, canal });
+  } catch (err) { console.warn('[LEADS] notifyAgent:', err.message); }
+
+  return { scoreInfo, matches };
+}
 
 const rawBodyJson = express.json({
   limit: '2mb',
@@ -85,35 +118,73 @@ async function findDuplicate(fiche, subject) {
   return data && data.length > 0 ? data[0].id : null;
 }
 
+async function findExistingAcquereur(fiche) {
+  if (!supabase) return null;
+  const ors = [];
+  if (fiche.email) ors.push(`email.eq.${fiche.email}`);
+  if (fiche.telephone) ors.push(`telephone.eq.${fiche.telephone}`);
+  if (ors.length === 0) return null;
+
+  const { data, error } = await supabase
+    .from('acquereurs')
+    .select('id, nom, email, telephone')
+    .or(ors.join(','))
+    .limit(1);
+  if (error) { console.warn('[LEADS] findExisting:', error.message); return null; }
+  return data && data.length > 0 ? data[0] : null;
+}
+
+async function mergeAcquereur(existingId, fiche) {
+  const patch = {};
+  if (fiche.nom) patch.nom = fiche.nom;
+  if (fiche.email) patch.email = fiche.email;
+  if (fiche.telephone) patch.telephone = fiche.telephone;
+  if (fiche.budget_estime) patch.prix_max = fiche.budget_estime;
+  if (fiche.message) patch.verbatim_prix = fiche.message.slice(0, 2000);
+  if (Object.keys(patch).length === 0) return;
+  const { error } = await supabase.from('acquereurs').update(patch).eq('id', existingId);
+  if (error) console.warn('[LEADS] merge update:', error.message);
+}
+
 async function persistLead(fiche, subject, rawEmailText) {
   if (!supabase) throw new Error('Supabase non configuré');
 
-  const acqPayload = {
-    nom: fiche.nom,
-    email: fiche.email,
-    telephone: fiche.telephone,
-    prix_max: fiche.budget_estime,
-    statut_suivi: 'nouveau',
-    agent_id: null,
-    verbatim_prix: fiche.message ? fiche.message.slice(0, 2000) : null,
-  };
+  const existing = await findExistingAcquereur(fiche);
+  const merged = !!existing;
+  let acqId;
 
-  const { data: acq, error: acqErr } = await supabase
-    .from('acquereurs')
-    .insert(acqPayload)
-    .select('id')
-    .single();
-
-  if (acqErr) throw new Error('INSERT acquereur: ' + acqErr.message);
+  if (existing) {
+    acqId = existing.id;
+    await mergeAcquereur(acqId, fiche);
+  } else {
+    const acqPayload = {
+      nom: fiche.nom,
+      email: fiche.email,
+      telephone: fiche.telephone,
+      prix_max: fiche.budget_estime,
+      statut_suivi: 'nouveau',
+      agent_id: null,
+      verbatim_prix: fiche.message ? fiche.message.slice(0, 2000) : null,
+    };
+    const { data: acq, error: acqErr } = await supabase
+      .from('acquereurs')
+      .insert(acqPayload)
+      .select('id')
+      .single();
+    if (acqErr) throw new Error('INSERT acquereur: ' + acqErr.message);
+    acqId = acq.id;
+  }
 
   const eventPayload = {
     type: 'lead_intake',
-    acquereur_id: acq.id,
+    acquereur_id: acqId,
     agent_id: null,
     source: fiche.portail_source || 'email',
     contenu: String(rawEmailText || '').slice(0, 4000),
-    ia_analyse: { ...fiche, subject: subject || null },
-    note: `Lead ${fiche.portail_source || 'email'}${fiche.bien_adresse ? ' — ' + fiche.bien_adresse : ''}`,
+    ia_analyse: { ...fiche, subject: subject || null, merged },
+    note: merged
+      ? `Lead ${fiche.portail_source || 'email'} — dossier mis à jour (existait sous "${existing.nom || '?'}")`
+      : `Lead ${fiche.portail_source || 'email'}${fiche.bien_adresse ? ' — ' + fiche.bien_adresse : ''}`,
   };
 
   const { error: evErr } = await supabase.from('timeline_events').insert(eventPayload);
@@ -121,7 +192,7 @@ async function persistLead(fiche, subject, rawEmailText) {
     errorLog.log('leads-intake', new Error('timeline_event INSERT: ' + evErr.message));
   }
 
-  return acq.id;
+  return { acquereur_id: acqId, merged, existing_nom: existing?.nom || null };
 }
 
 router.get('/leads/intake/health', (_req, res) => {
@@ -197,7 +268,8 @@ router.get('/leads/intake/test', async (req, res) => {
       });
     }
 
-    const acquereur_id = await persistLead(fiche, subject, rawEmailText);
+    const persist = await persistLead(fiche, subject, rawEmailText);
+    const { scoreInfo, matches } = await runPostPersistPipeline(fiche, persist, 'email');
 
     let reply = { sent: false, reason: 'skipped (pass ?reply=1 pour envoyer)' };
     if (doReply) {
@@ -209,7 +281,11 @@ router.get('/leads/intake/test', async (req, res) => {
     }
 
     res.json({
-      ok: true, mode: 'full', acquereur_id, fiche, reply,
+      ok: true, mode: 'full',
+      acquereur_id: persist.acquereur_id, merged: persist.merged, existing_nom: persist.existing_nom,
+      score: scoreInfo,
+      matches: { fort: matches.fort.length, moyen: matches.moyen.length },
+      fiche, reply,
       elapsed_ms: Date.now() - t0,
     });
   } catch (err) {
@@ -272,14 +348,17 @@ router.post('/leads/intake', rawBodyJson, async (req, res) => {
       console.warn('[LEADS] dedup check fail:', err.message);
     }
 
-    let acqId;
+    let persist;
     try {
-      acqId = await persistLead(fiche, subject, rawEmailText);
-      console.log(`[LEADS] ✓ Acquéreur ${acqId} — ${fiche.nom || '?'} (${fiche.portail_source || '?'}) en ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      persist = await persistLead(fiche, subject, rawEmailText);
+      const tag = persist.merged ? 'Merge' : 'Acquéreur';
+      console.log(`[LEADS] ✓ ${tag} ${persist.acquereur_id} — ${fiche.nom || '?'} (${fiche.portail_source || '?'}) en ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     } catch (err) {
       errorLog.log('leads-intake', new Error('persist: ' + err.message));
       return;
     }
+
+    await runPostPersistPipeline(fiche, persist, 'email');
 
     try {
       const result = await sendReplyEmail(fiche);
