@@ -1234,120 +1234,16 @@ const PHOTOS = {
   cuisine:   'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&auto=format&fit=crop',
 };
 
-// === DATA ===
-const ACQ = [
-  { id:'hoffman',  name:'Jean-Marc Hoffman',   sub:'couple · 58 ans · patrimonial',           score:8, prevScore:7, temp:'hot',  delta:'+1', budget:2400, budgetS:'2,4 M€', zones:'Passy · 16e',           bienCur:'41 bd Exelmans',       bienPhoto:PHOTOS.terrasse,  bienMeta:'156 m² · 5P · terrasse · 2,38 M€', fit:92, trend:[5,6,7,7,8,8,8,8], visited:1, silence:7, matchCount:4, phone:'33607112233',
-    summary: 'Investisseur pur, cash confirmé notaire. Décide sur le rendement locatif, pas sur l\'émotionnel. Veut une contre-visite seul demain matin.',
-    waMessage:'Bonjour Jean-Marc, j\'ai deux nouveaux biens avec vue Seine sur Passy qui correspondent à votre recherche. Voulez-vous que je vous les envoie ?',
-    timeline:[
-      { date:'HIER',          label:'Visite · 85 rue de la Pompe',  note:'Très intéressé. Veut revoir le bien seul.',     dot:'brass' },
-      { date:'IL Y A 3 J',    label:'Score recalculé · 8/10',       note:'Signal fort détecté.',                          dot:'open'  },
-      { date:'IL Y A 10 J',   label:'Dossier AB créé',              note:'Recommandation confrère notaire.',              dot:'gold'  },
-    ],
-    cr_interne: 'Investisseur pur, cash disponible confirmé notaire. Visite rapide 20min, questions uniquement sur le rendement locatif et les charges. Pas d\'émotionnel. A demandé simulation 3,5% net. Veut contre-visite seul demain matin. Signal d\'achat très fort.' },
-  { id:'philippe', name:'Philippe & Nathalie Martinet', sub:'couple · 42 ans · 2 enfants',     score:7, prevScore:8, temp:'hot',  delta:'-1', budget:1900, budgetS:'1,9 M€', zones:'Monceau · 17e',         bienCur:'34 rue de Tocqueville', bienPhoto:PHOTOS.haussmann, bienMeta:'124 m² · 4P · étage 4 · 1,89 M€',  fit:94, trend:[5,5,6,6,7,8,8,7], visited:2, silence:6, matchCount:3, phone:'33698223344',
-    summary: 'Couple décisionnaire. Nathalie décide sur l\'émotionnel — a flashé sur le salon traversant. Philippe valide sur le rationnel — a mesuré les pièces. Ont raté une offre en janvier, ne veulent pas rater à nouveau. Cuisine ouverte = critère éliminatoire. Financement BNP validé 1,9 M.',
-    waMessage:'Bonjour Philippe, je repense à votre visite de mardi — Nathalie avait flashé sur le salon traversant. Êtes-vous toujours dans la course ? J\'ai un retour vendeur ce soir.',
-    timeline:[
-      { date:'AUJOURD\'HUI',  label:'Score recalculé · 7/10',                       note:'Silence de 6 jours.',                          dot:'brass' },
-      { date:'IL Y A 6 J',    label:'Visite · 34 rue de Tocqueville',               note:'Nathalie a flashé sur le salon traversant.',   dot:'open'  },
-      { date:'IL Y A 14 J',   label:'Dossier AB créé',                              note:'Lead entrant SeLoger.',                        dot:'gold'  },
-    ],
-    dossiers_ab:[{
-      bien:'34 rue de Tocqueville, 75017',
-      date:'il y a 6 jours',
-      score_match:87,
-      statut:'Relance J+7 en attente',
-      cr_interne:'Visite 45min. Philippe méthodique, a mesuré les pièces. Nathalie a flashé sur le salon traversant et la hauteur sous plafond 3,20m. Frein principal : cuisine fermée sur salon — "on ne peut pas la modifier facilement". Copropriété ancienne sans travaux récents, syndic à vérifier. Budget confirmé 1,9M ferme, financement validé BNP. Signal d\'achat fort : ont raté une offre sur le 12e en janvier.',
-      cr_vendeur:'Visite sérieuse d\'un couple avec projet établi. Très intéressés par le bien, quelques réserves sur la configuration de la cuisine. Demandent les PV d\'AG des 3 dernières années et le carnet d\'entretien. Retour attendu sous 8 jours.',
-      freins:['Cuisine fermée','Copropriété ancienne'],
-      points_forts:['Salon traversant','Hauteur sous plafond 3,20m','Luminosité','Étage élevé']
-    }] },
-  { id:'elena',    name:'Elena Sorokin',       sub:'entrepreneure · cash disponible',          score:6, prevScore:5, temp:'warm', delta:'+1', budget:2800, budgetS:'2,8 M€', zones:'Étoile · 16e',           bienCur:'11 rue de Presbourg', bienPhoto:PHOTOS.haussmann, bienMeta:'168 m² · 5P · hsp 3,40m · 2,75 M€', fit:94, trend:[4,4,5,5,6,6,6,6], visited:1, silence:5, matchCount:3, phone:'33677334455',
-    summary: '8ème bien visité en 3 mois. Exigeante sur la lumière et les volumes. Décide uniquement sur coup de cœur. Cash disponible 2,8 M, pas de délai contraignant. Cherche un bien dont personne ne veut voir le prix.',
-    waMessage:'Bonjour Elena, trois nouveaux biens Étoile correspondent à votre recherche, dont un 168 m² avec plafonds 3,40 m. Je vous envoie les annonces ce soir ?',
-    timeline:[
-      { date:'IL Y A 2 J',    label:'Visite · 7 rue Daru',                          note:'Coup de cœur partiel — volumes oui, adresse non.', dot:'open'  },
-      { date:'IL Y A 8 J',    label:'Visite · 12 rue de Courcelles',                note:'Trop sombre selon elle.',                          dot:'open'  },
-      { date:'IL Y A 21 J',   label:'Premier contact',                              note:'Recommandation Sotheby\'s.',                       dot:'gold'  },
-    ],
-    cr_interne: '8ème bien visité en 3 mois. Exigeante sur la lumière et les volumes. Décide uniquement sur coup de cœur. Cash disponible, pas de délai contraignant. Cherche quelque chose de rare — "un bien dont personne ne veut voir le prix".' },
-  { id:'delaunay', name:'Sophie & Marc Delaunay', sub:'couple · 3 enfants · Janson',           score:6, prevScore:6, temp:'warm', delta:'0',  budget:2000, budgetS:'2,0 M€', zones:'Passy famille',         bienCur:'52 rue Boissière',     bienPhoto:PHOTOS.lumineux, bienMeta:'142 m² · 5P · 2 sdb · 2,05 M€',    fit:81, trend:[5,5,6,6,6,6,6,6], visited:2, silence:7, matchCount:2, phone:'33606445566',
-    summary: 'Cherchent un 4P familial calme. Deux salles de bain impératives. Décision partagée, longue à mûrir.',
-    waMessage:'Bonjour Sophie, petit point sur votre recherche : deux biens Passy avec 2 sdb viennent de sortir. On en parle cette semaine ?' },
-  { id:'benali',   name:'Alexandre Benali',    sub:'médecin · recherche patrimoniale',         score:6, prevScore:6, temp:'warm', delta:'0',  budget:3100, budgetS:'3,1 M€', zones:'Passy · Auteuil',       bienCur:'39 rue de Passy',      bienPhoto:PHOTOS.facade,   bienMeta:'128 m² · 4P · standing · 3,05 M€', fit:74, trend:[4,5,5,6,6,6,6,6], visited:1, silence:11, matchCount:3, phone:'33607556677',
-    summary: 'Patrimonial, pas pressé. Très sensible au standing de la copropriété et à la qualité des parties communes.',
-    waMessage:'Bonjour Alexandre, trois nouveaux biens Passy-Auteuil correspondent à votre profil patrimonial. Je vous propose un point cette semaine ?' },
-  { id:'meunier',  name:'M. et Mme Meunier',   sub:'famille · 2 enfants · Janson',             score:6, prevScore:7, temp:'warm', delta:'-1', budget:2200, budgetS:'2,2 M€', zones:'16e famille',           bienCur:'85 rue de la Pompe',   bienPhoto:PHOTOS.cuisine,  bienMeta:'136 m² · 4P · cuisine · 2,18 M€',  fit:81, trend:[5,5,6,6,6,6,6,6], visited:2, silence:5, matchCount:2, phone:'33698667788',
-    summary: 'Famille avec 2 enfants, scolarisation Janson-de-Sailly impérative. Dossier en retard de notre côté.',
-    waMessage:'Bonjour, le dossier AB vous parvient ce soir avec mes excuses pour le délai. Le 85 rue de la Pompe est toujours disponible.' },
-  { id:'sur',      name:'Bernard Surroca',     sub:'retraité · 68 ans · revend Montparnasse',  score:5, prevScore:6, temp:'warm', delta:'-1', budget:1500, budgetS:'1,5 M€', zones:'15e',                   bienCur:'rue de la Convention', bienPhoto:PHOTOS.facade,   bienMeta:'68 m² · 3P · étage 3 · 580 k€',    fit:68, trend:[6,6,6,6,6,6,6,5], visited:1, silence:4, matchCount:1, phone:'33607778899',
-    summary: 'Revend un bien à Montparnasse, cherche plus petit mais mieux placé. Pragmatique, peu émotionnel.',
-    waMessage:'Bonjour Bernard, un bien rue de la Convention correspond à votre cahier des charges. Disponible pour une visite cette semaine ?' },
-  { id:'ferraz',   name:'Nadia Ferraz',        sub:'cadre sup · 38 ans · primo',               score:5, prevScore:6, temp:'warm', delta:'-1', budget:1300, budgetS:'1,3 M€', zones:'17e',                   bienCur:'8 rue Lebouteux',      bienPhoto:PHOTOS.lumineux, bienMeta:'62 m² · 3P · balcon · 780 k€',     fit:62, trend:[6,6,6,5,5,5,5,5], visited:1, silence:9, matchCount:2, phone:'33677889900',
-    summary: 'Primo-accédante. Cherche un 3P lumineux avec extérieur si possible. Budget serré.',
-    waMessage:'Bonjour Nadia, un 3P lumineux avec balcon vient de sortir au 17e dans votre budget. Je vous envoie l\'annonce ?' },
-  { id:'castagne', name:'Olivier Castagné',    sub:'contact froid · 0 visite',                 score:4, prevScore:6, temp:'cold', delta:'-2', budget:1100, budgetS:'1,1 M€', zones:'15e · 14e',             bienCur:'—',                    bienPhoto:null,            bienMeta:'',                                  fit:48, trend:[6,6,5,5,4,4,4,4], visited:0, silence:11, matchCount:0, phone:'33606990011',
-    summary: 'A annulé deux visites. À relancer une dernière fois avant de sortir du pipeline.',
-    waMessage:'Bonjour Olivier, je voulais prendre de vos nouvelles — toujours en recherche ou le projet est décalé ?' },
-  { id:'arvey',    name:'Léonie Arvey',        sub:'créative · 34 ans · charme',               score:4, prevScore:4, temp:'cold', delta:'0',  budget:900,  budgetS:'900 k€', zones:'Batignolles',           bienCur:'22 rue des Dames',     bienPhoto:PHOTOS.lumineux, bienMeta:'48 m² · 2P · charme · 540 k€',     fit:55, trend:[5,5,4,4,4,4,4,4], visited:1, silence:12, matchCount:1, phone:'33607001122',
-    summary: 'Budget limité, critères romantiques : charme, parquet, cheminée. Compliqué à matcher.',
-    waMessage:'Bonjour Léonie, un 2P avec cheminée et parquet d\'époque vient de sortir aux Batignolles. Envie de le voir ?' },
-  { id:'morandi',  name:'Théo Morandi',        sub:'couple · primo-accédants',                 score:3, prevScore:4, temp:'cold', delta:'-1', budget:780,  budgetS:'780 k€', zones:'11e · 20e',             bienCur:'—',                    bienPhoto:null,            bienMeta:'',                                  fit:38, trend:[5,4,4,4,3,3,3,3], visited:0, silence:15, matchCount:0, phone:'33698112233',
-    summary: 'Budget serré, exigences élevées. À éduquer sur la réalité du marché.',
-    waMessage:'Bonjour Théo, petit point marché : qu\'est-ce qui est le plus important pour vous — le quartier ou la surface ?' },
-  { id:'esteve',   name:'Claire Estève',       sub:'divorce en cours · priorité basse',        score:3, prevScore:3, temp:'cold', delta:'0',  budget:1200, budgetS:'1,2 M€', zones:'9e',                    bienCur:'rue des Martyrs',      bienPhoto:null,            bienMeta:'',                                  fit:44, trend:[4,4,3,3,3,3,3,3], visited:1, silence:18, matchCount:0, phone:'33677223344',
-    summary: 'Attend la fin de la procédure pour avancer. Ré-engager dans 2 mois.',
-    waMessage:'Bonjour Claire, je vous recontacte comme convenu dans deux mois — tenez-moi au courant quand vous serez prête.' },
-];
+// === DATA (loaded from API via LiveCtx) ===
+const ACQ = []; // Populated from /api/mvp2/acquereurs
 
-// Matches per acquéreur (+ photos)
-const MATCHES = {
-  philippe: [
-    { addr:'12 rue de Courcelles', m:'124 m² · 4P · étage 4 · DPE C', price:'1,89 M€', fit:94, why:'Cuisine ouverte, budget exact, cœur Monceau — trois signaux alignés.', fresh:true,  photo:PHOTOS.haussmann },
-    { addr:'7 rue Daru',           m:'131 m² · 4P · étage 3 · DPE C', price:'1,85 M€', fit:89, why:'Adresse cœur Monceau, volumes généreux, copropriété saine.',         fresh:true,  photo:PHOTOS.facade },
-    { addr:'22 rue Legendre',      m:'126 m² · 4P · étage 3 · DPE D', price:'1,95 M€', fit:82, why:'Calme, vue dégagée, cuisine récente — réserve DPE.',                fresh:false, photo:PHOTOS.lumineux },
-  ],
-  hoffman: [
-    { addr:'41 bd Exelmans',       m:'156 m² · 5P · étage 6 · terrasse', price:'2,38 M€', fit:92, why:'Terrasse plein sud, vue Seine, prestige Passy confirmé.',            fresh:false, photo:PHOTOS.terrasse },
-    { addr:'3 rue des Vignes',     m:'142 m² · 4P · étage 5 · DPE B',     price:'2,42 M€', fit:88, why:'Volumes exceptionnels, DPE B, copro d\'exception.',                fresh:true,  photo:PHOTOS.haussmann },
-    { addr:'18 av. Paul-Doumer',   m:'135 m² · 4P · étage 7 · vue',       price:'2,35 M€', fit:86, why:'Dernier étage, vue Tour Eiffel, adresse de premier plan.',         fresh:true,  photo:PHOTOS.facade },
-  ],
-  elena: [
-    { addr:'11 rue de Presbourg',  m:'168 m² · 5P · étage 2 · hsp 3,40m', price:'2,75 M€', fit:96, why:'Adresse Étoile, plafonds haussmanniens, cash convient au vendeur.', fresh:true,  photo:PHOTOS.haussmann },
-    { addr:'8 rue Lauriston',      m:'152 m² · 4P · étage 4 · DPE C',     price:'2,68 M€', fit:91, why:'Volumes généreux, parfait état, livraison rapide.',                fresh:true,  photo:PHOTOS.lumineux },
-    { addr:'24 rue Copernic',      m:'144 m² · 4P · étage 5 · DPE D',     price:'2,60 M€', fit:85, why:'Adresse premium, belle hauteur sous plafond.',                    fresh:false, photo:PHOTOS.facade },
-  ],
-  delaunay: [
-    { addr:'52 rue Boissière',     m:'142 m² · 5P · étage 3 · 2 sdb',     price:'2,05 M€', fit:84, why:'Deux salles de bain, proche écoles, calme sur cour.',              fresh:false, photo:PHOTOS.lumineux },
-    { addr:'9 rue Spontini',       m:'138 m² · 5P · étage 2 · DPE C',     price:'1,98 M€', fit:79, why:'Configuration familiale idéale, quartier résidentiel.',            fresh:true,  photo:PHOTOS.haussmann },
-  ],
-  benali: [
-    { addr:'39 rue de Passy',      m:'128 m² · 4P · étage 4 · standing',  price:'3,05 M€', fit:81, why:'Immeuble de grand standing, parties communes haussmanniennes.',    fresh:false, photo:PHOTOS.facade },
-    { addr:'14 rue Raynouard',     m:'134 m² · 4P · étage 5 · vue',       price:'3,12 M€', fit:77, why:'Vue dégagée, copropriété d\'exception, gardien.',                 fresh:true,  photo:PHOTOS.terrasse },
-  ],
-  meunier: [
-    { addr:'85 rue de la Pompe',   m:'136 m² · 4P · étage 3 · cuisine',   price:'2,18 M€', fit:85, why:'Périmètre Janson, 4P confortable, cuisine ouverte récente.',       fresh:false, photo:PHOTOS.cuisine },
-    { addr:'22 rue Decamps',       m:'129 m² · 4P · étage 4 · DPE C',     price:'2,22 M€', fit:78, why:'Proche écoles, calme, copropriété saine.',                        fresh:true,  photo:PHOTOS.lumineux },
-  ],
-  sur:     [{ addr:'rue de la Convention', m:'68 m² · 3P · étage 3', price:'580 k€',  fit:72, why:'Bien placé, calme, peu de travaux.',                    fresh:false, photo:PHOTOS.facade }],
-  ferraz:  [{ addr:'8 rue Lebouteux',      m:'62 m² · 3P · balcon',  price:'780 k€',  fit:64, why:'3P lumineux avec balcon, proche métro.',                 fresh:false, photo:PHOTOS.lumineux }],
-  arvey:   [{ addr:'22 rue des Dames',     m:'48 m² · 2P · charme',  price:'540 k€',  fit:55, why:'Parquet d\'époque, cheminée, volumes compacts.',         fresh:false, photo:PHOTOS.lumineux }],
-};
 
-// === BIENS (mandats agence Vasseur) ===
-const BIENS = [
-  { id:'b1', addr:'12 rue de Courcelles', cp:'75008', surface:124, pieces:4, etage:4, prix:1890000, prixS:'1,89 M€', dpe:'C', photo:PHOTOS.haussmann,
-    pitch:'4P haussmannien plein cœur Monceau, salon traversant, cuisine ouverte récente. Idéal famille avec enfants.' },
-  { id:'b2', addr:'7 rue Daru', cp:'75008', surface:131, pieces:4, etage:3, prix:1850000, prixS:'1,85 M€', dpe:'C', photo:PHOTOS.facade,
-    pitch:'Volumes généreux, copropriété saine, adresse confidentielle entre Étoile et Monceau.' },
-  { id:'b3', addr:'11 rue de Presbourg', cp:'75116', surface:168, pieces:5, etage:2, prix:2750000, prixS:'2,75 M€', dpe:'B', photo:PHOTOS.lumineux,
-    pitch:'5P haussmannien Étoile, plafonds 3,40m, mandat exclusif. Vendeur prêt à étudier toutes propositions cash.' },
-  { id:'b4', addr:'85 rue de la Pompe', cp:'75116', surface:136, pieces:4, etage:3, prix:2180000, prixS:'2,18 M€', dpe:'C', photo:PHOTOS.cuisine,
-    pitch:'4P périmètre Janson, cuisine équipée récente, dépose-minute école. Calme sur cour.' },
-  { id:'b5', addr:'41 bd Exelmans', cp:'75116', surface:156, pieces:5, etage:6, prix:2380000, prixS:'2,38 M€', dpe:'B', photo:PHOTOS.terrasse,
-    pitch:'Dernier étage avec terrasse plein sud 22m², vue dégagée Auteuil. Standing exceptionnel.' },
-];
+// Matches loaded dynamically from /api/mvp2/acquereur/:id/matchs-internes
+const MATCHES = {};
+
+
+// Biens loaded from /api/mvp2/biens
+const BIENS = []; // Populated by LiveCtx
 
 // Score de match bien↔acquéreur (proximité budget + bonus zone)
 function matchScore(bien, acq) {
@@ -1362,8 +1258,8 @@ function matchScore(bien, acq) {
   if (bien.cp === '75017' && (z.includes('17e') || z.includes('monceau'))) score += 6;
   return Math.min(99, Math.round(score));
 }
-function topMatchesForBien(bien, n = 3) {
-  return ACQ
+function topMatchesForBien(bien, acqList, n = 3) {
+  return (acqList || [])
     .map(a => ({ acq: a, score: matchScore(bien, a) }))
     .sort((x, y) => y.score - x.score)
     .slice(0, n);
@@ -1590,8 +1486,8 @@ function CommandPalette({ open, onClose, onRoute, onSelectAcq }) {
       { icon: 'Inbox',    label: 'Leads entrants',        k: 'G L', act: () => onRoute('leads') },
       { icon: 'Building', label: 'Biens',                 k: 'G B', act: () => onRoute('biens') },
     ];
-    const liveAcqs = acqList || ACQ;
-    const liveBiens = biensList || BIENS;
+    const liveAcqs = acqList || [];
+    const liveBiens = biensList || [];
     const acqs = liveAcqs.flatMap(a => {
       const base = a.name + ' — ' + (a.temp === 'hot' ? 'Chaud' : a.temp === 'warm' ? 'Tiède' : 'Froid') + ' ' + a.score + '/10';
       return [
@@ -1732,16 +1628,7 @@ function HomeView({ onOpen }) {
     });
   }, [actionsToday]);
 
-  const hardcodedActions = [
-    { id:1, tag:'Il décroche', tagCls:'urgent', title:'Relancer Philippe Martinet — silence de 6 jours', acq:'philippe',
-      primary:'wa', when:'Aujourd\'hui', waMessage:'Bonjour Philippe, je repense à votre visite de mardi — êtes-vous toujours dans la course ?', phone:'33698223344',
-      why: <>Le score vient de <strong>passer de 8 à 7</strong>. Un vocal court <em>aujourd'hui</em> remonte son score à ~8 dans 78 % des cas similaires.</> },
-    { id:2, tag:'Retard', tagCls:'urgent', title:'Envoyer le dossier AB aux Meunier',
-      primary:'send', when:'Retard', overdue:true,
-      why: <>Promis mercredi. Le 85 rue de la Pompe leur correspond à 81 %.</> },
-  ];
-
-  const actionsDisplay = liveActions || hardcodedActions;
+  const actionsDisplay = liveActions || [];
   const primaryBtn = function(a) {
     if (a.primary === 'wa' && a.phone) return <a className="btn wa" href={waLink(a.phone, a.waMessage)} target="_blank" rel="noopener" onClick={function(e){e.stopPropagation();}}><Icons.MessageCircle className="ico-sm"/> WhatsApp</a>;
     if (a.primary === 'send')    return <button className="btn brass" onClick={function(e){e.stopPropagation();}}><Icons.Send className="ico-sm"/> Envoyer</button>;
@@ -1809,7 +1696,7 @@ function AcqAvatar({ acq }) {
 
 function PipelineView({ filter, onFilter, selectedId, onSelect, showDetail, onBack, isMobile }) {
   const { acqList } = React.useContext(LiveCtx);
-  const acqs = acqList || ACQ;
+  const acqs = acqList || [];
 
   const filtered = React.useMemo(() => {
     let r = acqs;
@@ -1893,7 +1780,7 @@ function PipelineView({ filter, onFilter, selectedId, onSelect, showDetail, onBa
 
 function Inspector({ acq, isMobile }) {
   const { biensList } = React.useContext(LiveCtx);
-  const liveBiens = biensList || BIENS;
+  const liveBiens = biensList || [];
   const [detail, setDetail] = React.useState(null);
   const [prochain, setProchain] = React.useState(null);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
@@ -1901,8 +1788,6 @@ function Inspector({ acq, isMobile }) {
   React.useEffect(() => {
     if (!acq.id) return;
     setDetail(null); setProchain(null);
-    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acq.id);
-    if (!isUUID) return;
     setLoadingDetail(true);
     fetchApi('/api/mvp2/acquereur/' + acq.id)
       .then(function(d) { setDetail(d); setLoadingDetail(false); })
@@ -1946,7 +1831,19 @@ function Inspector({ acq, isMobile }) {
     });
   }, [acq, detail, prochain]);
 
-  const matches = MATCHES[acq.id] || [];
+  const [matches, setMatches] = React.useState([]);
+  React.useEffect(() => {
+    if (!acq.id) return;
+    setMatches([]);
+    fetchApi('/api/mvp2/acquereur/' + acq.id + '/matchs-internes')
+      .then(function(data) {
+        const list = Array.isArray(data) ? data : (data.matchs || []);
+        setMatches(list.map(function(m) {
+          return { addr: m.adresse || '—', m: (m.surface||'?') + ' m² · ' + (m.nb_pieces||'?') + 'P', price: prixFmt(m.prix), fit: m.score_compatibilite || 0, why: (m.raisons_positives||[]).join(', '), fresh: true, photo: null };
+        }));
+      })
+      .catch(function() {});
+  }, [acq.id]);
   const waHref = waLink(acqData.phone, acqData.waMessage);
   const [pushOpen, setPushOpen] = React.useState(false);
   const [matchsOpen, setMatchsOpen] = React.useState(false);
@@ -2311,8 +2208,8 @@ function LeadsView() {
 // === BIENS VIEW ===
 function BiensView({ onSelectAcq, onRoute }) {
   const { biensList, acqList } = React.useContext(LiveCtx);
-  const biens = biensList || BIENS;
-  const acqs  = acqList  || ACQ;
+  const biens = biensList || [];
+  const acqs  = acqList  || [];
 
   const book = biens.reduce(function(s, b) { return s + (b.prix || 0); }, 0);
 
@@ -2439,25 +2336,29 @@ function App() {
   const [palette, setPalette] = React.useState(false);
   const [isMobile, setIsMobile] = React.useState(() => window.innerWidth < 768);
   const [showDetail, setShowDetail] = React.useState(false);
-  const [liveData, setLiveData] = React.useState({ acqList: null, biensList: null, stats: null, actionsToday: null });
+  const [liveData, setLiveData] = React.useState({ acqList: null, biensList: null, stats: null, actionsToday: null, loading: true, error: null });
 
   React.useEffect(() => {
-    fetchApi('/api/mvp2/stats').then(function(s) {
-      setLiveData(function(prev) { return Object.assign({}, prev, { stats: s }); });
-    }).catch(function() {});
-    fetchApi('/api/mvp2/acquereurs').then(function(data) {
-      const list = Array.isArray(data) ? data : (data.data || []);
-      setLiveData(function(prev) { return Object.assign({}, prev, { acqList: list.map(mapAcq) }); });
-    }).catch(function() {});
-    fetchApi('/api/mvp2/biens').then(function(data) {
-      const list = Array.isArray(data) ? data : [];
-      setLiveData(function(prev) { return Object.assign({}, prev, { biensList: list.map(mapBien) }); });
-    }).catch(function() {});
-    const today = new Date().toISOString().split('T')[0];
-    fetchApi('/api/mvp2/actions', { params: { date: today } }).then(function(data) {
-      const list = Array.isArray(data) ? data : (data.actions || []);
-      setLiveData(function(prev) { return Object.assign({}, prev, { actionsToday: list }); });
-    }).catch(function() {});
+    let errors = [];
+    Promise.all([
+      fetchApi('/api/mvp2/stats').then(function(s) {
+        setLiveData(function(prev) { return Object.assign({}, prev, { stats: s }); });
+      }).catch(function(e) { errors.push('stats: ' + e.message); }),
+      fetchApi('/api/mvp2/acquereurs').then(function(data) {
+        const list = Array.isArray(data) ? data : (data.data || []);
+        setLiveData(function(prev) { return Object.assign({}, prev, { acqList: list.map(mapAcq) }); });
+      }).catch(function(e) { errors.push('acquéreurs: ' + e.message); }),
+      fetchApi('/api/mvp2/biens').then(function(data) {
+        const list = Array.isArray(data) ? data : [];
+        setLiveData(function(prev) { return Object.assign({}, prev, { biensList: list.map(mapBien) }); });
+      }).catch(function(e) { errors.push('biens: ' + e.message); }),
+      fetchApi('/api/mvp2/actions', { params: { date: new Date().toISOString().split('T')[0] } }).then(function(data) {
+        const list = Array.isArray(data) ? data : (data.actions || []);
+        setLiveData(function(prev) { return Object.assign({}, prev, { actionsToday: list }); });
+      }).catch(function(e) { errors.push('actions: ' + e.message); }),
+    ]).then(function() {
+      setLiveData(function(prev) { return Object.assign({}, prev, { loading: false, error: errors.length ? errors.join(' · ') : null }); });
+    });
   }, []);
 
   React.useEffect(() => { localStorage.setItem('vasseur_route', route); }, [route]);
