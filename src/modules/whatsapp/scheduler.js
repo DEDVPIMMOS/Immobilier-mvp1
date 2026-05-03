@@ -5,50 +5,11 @@
 
 const { supabase } = require('../../shared/supabase');
 const { sendTextMessage, sendQuickReplyButtons } = require('./client');
-const { groqFetch } = require('../../shared/helpers');
+const { genererRelance } = require('../relance/relance-pipeline');
 const errorLog = require('../../shared/error-logger');
 
 const MAX_PER_RUN = 5;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
-
-/**
- * Génère un texte de relance court via Groq 8b-instant
- */
-async function generateQuickRelance(nomAcquereur, adresse, typeAction, argumentaire) {
-  const GROQ_API_KEY = process.env.GROQ_API_KEY;
-  if (!GROQ_API_KEY) throw new Error('GROQ_FAIL: GROQ_API_KEY manquante');
-
-  const prompt = `Tu es un agent immobilier. Rédige une relance courte (60-100 mots) pour un acquéreur.
-
-Acquéreur : ${nomAcquereur}
-Bien : ${adresse}
-Type : ${typeAction === 'cr_vendeur' ? 'CR de suivi pour le propriétaire' : 'Relance acquéreur'}
-Contexte : ${argumentaire || 'Relance post-visite standard'}
-
-Consignes :
-- Ton chaleureux, professionnel
-- Commencer par le prénom/nom si disponible
-- Call-to-action clair
-- Pas de "Cordialement" générique
-- Max 100 mots`;
-
-  const res = await groqFetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'llama-3.1-8b-instant',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.4,
-      max_tokens: 400,
-    }),
-  });
-
-  if (!res.ok) throw new Error('GROQ_FAIL: HTTP ' + res.status);
-  const data = await res.json();
-  const text = (data.choices?.[0]?.message?.content || '').trim();
-  if (!text) throw new Error('GROQ_FAIL: réponse vide');
-  return text;
-}
 
 /**
  * Vérifie et envoie les relances dues
@@ -97,8 +58,11 @@ async function checkAndSendRelances() {
       const acqMap = {};
       const bienMap = {};
       if (acqIds.length > 0) {
-        const { data: acqs } = await supabase.from('acquereurs').select('id, nom').in('id', acqIds);
-        (acqs || []).forEach(a => { acqMap[a.id] = a.nom; });
+        const { data: acqs } = await supabase
+          .from('acquereurs')
+          .select('id, nom, dealbreakers, objections')
+          .in('id', acqIds);
+        (acqs || []).forEach(a => { acqMap[a.id] = a; });
       }
       if (bienIds.length > 0) {
         const { data: biens } = await supabase.from('biens').select('id, adresse').in('id', bienIds);
@@ -107,7 +71,7 @@ async function checkAndSendRelances() {
 
       for (const action of actions) {
         try {
-          await processAction(action, acqMap, bienMap, target.phone);
+          await processAction(action, acqMap, bienMap, target.phone, target.agentId);
         } catch (err) {
           if (err.message && err.message.startsWith('GROQ_FAIL')) {
             const { error: errUpd1 } = await supabase.from('actions_suivi').update({ statut: 'erreur_groq' }).eq('id', action.id);
@@ -128,9 +92,10 @@ async function checkAndSendRelances() {
 /**
  * Traite une action individuelle : récupère contexte, génère relance, envoie WhatsApp
  */
-async function processAction(action, acqMap, bienMap, agentPhone) {
+async function processAction(action, acqMap, bienMap, agentPhone, agentId) {
   // Utiliser les maps batch-fetchées (pas de SELECT par action)
-  let nomAcquereur = (acqMap && acqMap[action.acquereur_id]) || 'Acquéreur';
+  const acquereur = (acqMap && acqMap[action.acquereur_id]) || null;
+  let nomAcquereur = acquereur?.nom || 'Acquéreur';
   let adresse = (bienMap && bienMap[action.bien_id]) || 'Adresse inconnue';
 
   if (action.bien_id && adresse === 'Adresse inconnue') {
@@ -145,10 +110,22 @@ async function processAction(action, acqMap, bienMap, agentPhone) {
     .eq('id', action.id);
   if (errUpd2) console.error('[SCHEDULER] ✗ update statut en_cours:', errUpd2.message);
 
-  // 2. Générer la relance (throw si Groq échoue)
-  const texteRelance = await generateQuickRelance(
-    nomAcquereur, adresse, action.type_action, action.argumentaire || action.note,
-  );
+  // 2. Générer la relance via le pipeline frein-first (dealbreakers/objections/Tavily)
+  let texteRelance;
+  try {
+    const result = await genererRelance(action.acquereur_id, action.bien_id, {
+      agentId,
+      acquereur,
+      instructions: action.argumentaire || action.note || null,
+    });
+    texteRelance = result.relance;
+    if (!texteRelance) throw new Error('GROQ_FAIL: relance vide');
+  } catch (pipeErr) {
+    if (pipeErr.message && pipeErr.message.includes('Groq')) {
+      throw new Error('GROQ_FAIL: ' + pipeErr.message);
+    }
+    throw pipeErr;
+  }
 
   // 3. Construire et envoyer le message WhatsApp
   const typeLabel = action.type_action === 'cr_vendeur' || action.type_action === 'cr_vendeur_suivi'
