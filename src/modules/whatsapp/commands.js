@@ -196,19 +196,32 @@ async function handleRegisterOffer(from, text) {
   const bien = params.adresse_bien ? await findBien(params.adresse_bien) : null;
 
   if (supabase) {
-    // Mettre à jour dossier_ab
+    // Mettre à jour dossier_ab + nego
+    let dossierAbId = null;
     if (bien) {
-      const { error: errUpd1 } = await supabase.from('dossiers_ab').update({ statut: 'offre', intention_score: 8 })
-        .eq('acquereur_id', acq.id).eq('bien_id', bien.id);
-      if (errUpd1) console.error('[COMMANDS] ✗ update dossier_ab offre:', errUpd1.message);
+      const { data: dossier } = await supabase.from('dossiers_ab')
+        .select('id, nego_offres')
+        .eq('acquereur_id', acq.id).eq('bien_id', bien.id).maybeSingle();
+      dossierAbId = dossier?.id || null;
+      if (dossier) {
+        const offres = Array.isArray(dossier.nego_offres) ? dossier.nego_offres : [];
+        offres.push({ type: 'acquereur', montant, date: new Date().toISOString(), note: '' });
+        const { error: errUpd1 } = await supabase.from('dossiers_ab').update({
+          statut: 'offre',
+          intention_score: 8,
+          nego_offres: offres,
+          nego_statut: 'offre',
+          nego_ecart: null,
+        }).eq('id', dossier.id);
+        if (errUpd1) console.error('[COMMANDS] ✗ update dossier_ab offre:', errUpd1.message);
+      }
     }
     const { error: errUpd2 } = await supabase.from('acquereurs').update({ intention_score: 8, statut_suivi: 'offre' }).eq('id', acq.id);
     if (errUpd2) console.error('[COMMANDS] ✗ update acquereur offre:', errUpd2.message);
 
     // Timeline
-    const dossierQ = bien ? await supabase.from('dossiers_ab').select('id').eq('acquereur_id', acq.id).eq('bien_id', bien.id).maybeSingle() : { data: null };
     const { error: tlErr2 } = await supabase.from('timeline_events').insert({
-      dossier_ab_id: dossierQ.data?.id || null, acquereur_id: acq.id, bien_id: bien?.id || null,
+      dossier_ab_id: dossierAbId, acquereur_id: acq.id, bien_id: bien?.id || null,
       type: 'offre', type_event: 'offre', date_event: new Date().toISOString(),
       note: `Offre de ${montant.toLocaleString()}€`, source: 'commande_vocale',
     });
