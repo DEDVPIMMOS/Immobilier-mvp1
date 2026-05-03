@@ -38,7 +38,8 @@ Réponds UNIQUEMENT avec un JSON strict avec ces champs :
   "secteur": string | null,            // arrondissement, ville ou quartier
   "maturite": "offre_faite" | "a_visite" | "premiere_recherche" | null,
   "financement": string | null,        // ex: "comptant", "crédit", "prêt accordé", "à valider"
-  "frein": string | null               // un seul frein principal ; si plusieurs, le plus bloquant
+  "frein": string | null,              // un seul frein principal ; si plusieurs, le plus bloquant
+  "motivation_score": number           // entier 1-10, OBLIGATOIRE, basé sur les signaux de motivation (voir ci-dessous)
 }
 
 RÈGLES ABSOLUES :
@@ -46,7 +47,25 @@ RÈGLES ABSOLUES :
 - Pas de paraphrase, pas d'interprétation : copie ce que l'agent dit.
 - Budgets : convertir "500K" → 500000, "1,2M" → 1200000, "deux cent cinquante mille" → 250000.
 - maturite : "il a fait une offre" / "offre déposée" → offre_faite ; "il a visité" / "deuxième visite" → a_visite ; "première recherche" / "vient de commencer" → premiere_recherche.
-- Si la phrase dit "pas de budget précis" → budget_min ET budget_max = null.`;
+- Si la phrase dit "pas de budget précis" → budget_min ET budget_max = null.
+
+MOTIVATION_SCORE (1-10) — TOUJOURS REMPLI, jamais null. Note la motivation réelle de l'acquéreur, INDÉPENDAMMENT de sa maturité de recherche. Un acquéreur en "première recherche" peut être très motivé.
+Signaux qui FONT MONTER le score :
+  • Urgence explicite ("doit acheter avant fin de mois", "déménagement urgent", "bébé arrive", "mutation pro")
+  • Budget solide / financement bouclé ("prêt accordé", "comptant", "apport conséquent", "deuxième résidence")
+  • Bien précis demandé (critères pointus : "T3 avec balcon sud, 11ème, étage élevé", "exactement ce type de bien")
+  • Achat raté récent / frustration ("a perdu une offre", "s'est fait doubler", "cherche depuis 6 mois sans succès")
+  • Décision claire ("on est prêts à signer", "veut visiter cette semaine", "on a vendu, faut racheter")
+Signaux qui FONT BAISSER le score :
+  • Vague / exploratoire ("regarde un peu", "voir ce qui se fait", "pas pressé")
+  • Budget flou ou financement non validé
+  • Critères larges ou contradictoires
+  • Pas de timeline ni d'échéance
+Barème :
+  7-10 = très motivé (urgence + financement + bien précis, ou achat raté récent)
+  4-6  = motivation moyenne (intérêt réel mais sans urgence ni financement bouclé)
+  1-3  = peu motivé (exploration, vague, pas de timeline)
+Si aucun signal exploitable → 4 par défaut.`;
 
 async function extractQualification(transcript) {
   const data = await callGroq(
@@ -61,6 +80,11 @@ async function extractQualification(transcript) {
   const parsed = JSON.parse(raw);
 
   // Sanitize : ne garder que les valeurs valides
+  const motivationRaw = Number(parsed.motivation_score);
+  const motivation_score = Number.isFinite(motivationRaw)
+    ? Math.min(10, Math.max(1, Math.round(motivationRaw)))
+    : 4; // défaut neutre si Groq n'a pas fourni un score exploitable
+
   const fiche = {
     nom: typeof parsed.nom === 'string' && parsed.nom.trim() ? parsed.nom.trim() : null,
     budget_min: Number.isFinite(parsed.budget_min) ? Math.round(parsed.budget_min) : null,
@@ -70,15 +94,16 @@ async function extractQualification(transcript) {
     maturite: VALID_MATURITE.includes(parsed.maturite) ? parsed.maturite : null,
     financement: typeof parsed.financement === 'string' && parsed.financement.trim() ? parsed.financement.trim() : null,
     frein: typeof parsed.frein === 'string' && parsed.frein.trim() ? parsed.frein.trim() : null,
+    motivation_score,
   };
 
-  // Score : CHAUD si offre_faite, sinon Groq peut décider TIEDE/FROID via signaux,
-  // mais comme on ne lui demande pas le score on l'infère : maturite=a_visite → TIEDE, premiere_recherche → FROID
+  // Score CHAUD/TIEDE/FROID dérivé UNIQUEMENT du motivation_score (1-10).
+  // La maturité n'entre plus dans le scoring : un acquéreur en première recherche
+  // mais très motivé (urgence + financement bouclé) doit pouvoir être CHAUD.
   let score;
-  if (fiche.maturite === 'offre_faite') score = 'CHAUD';
-  else if (fiche.maturite === 'a_visite') score = 'TIEDE';
-  else if (fiche.maturite === 'premiere_recherche') score = 'FROID';
-  else score = 'FROID'; // défaut conservateur si maturité absente
+  if (motivation_score >= 7) score = 'CHAUD';
+  else if (motivation_score >= 4) score = 'TIEDE';
+  else score = 'FROID';
   fiche.score = score;
 
   return fiche;
