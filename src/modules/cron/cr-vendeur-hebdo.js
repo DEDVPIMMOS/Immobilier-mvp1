@@ -41,7 +41,7 @@ INTERDIT :
 
 async function runCrVendeurHebdo() {
   if (!supabase) return { success: false, sent: 0, error: 'Supabase non configuré' };
-  const agentPhone = (process.env.WHATSAPP_AGENT_PHONE || '').trim();
+  const agentPhone = (process.env.AGENT_PHONE || '').trim();
   if (!agentPhone) return { success: false, sent: 0, error: 'WHATSAPP_AGENT_PHONE manquant' };
 
   // 1. Biens actifs avec au moins 1 dossier_ab

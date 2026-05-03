@@ -77,7 +77,7 @@ function isVisiteEvent(event) {
  * Récupère les événements terminés des 2 dernières heures et envoie des WhatsApp
  */
 async function runCalendarCheck() {
-  const agentPhone = (process.env.WHATSAPP_AGENT_PHONE || '').trim();
+  const agentPhone = (process.env.AGENT_PHONE || '').trim();
   if (!agentPhone) { console.warn('[Calendar] WHATSAPP_AGENT_PHONE non configuré'); return { success: false, sent: 0 }; }
 
   const calendarId = process.env.GOOGLE_CALENDAR_ID;

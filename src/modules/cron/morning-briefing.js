@@ -110,7 +110,7 @@ async function getMatchsMoyensRecents(agentId) {
 
 /** Construit et envoie le briefing du matin */
 async function runMorningBriefing() {
-  const agentPhone = process.env.WHATSAPP_AGENT_PHONE;
+  const agentPhone = process.env.AGENT_PHONE;
   if (!agentPhone) { console.warn('[BRIEFING] WHATSAPP_AGENT_PHONE non configuré'); return { success: false }; }
   if (!supabase) { console.warn('[BRIEFING] Supabase non configuré'); return { success: false }; }
 

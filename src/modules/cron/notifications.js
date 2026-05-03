@@ -142,7 +142,7 @@ async function checkProprioSilencieux() {
 // --- MAIN ---
 async function runNotifications() {
   if (!supabase) return { success: false, sent: 0, error: 'Supabase non configuré' };
-  const agentPhone = (process.env.WHATSAPP_AGENT_PHONE || '').trim();
+  const agentPhone = (process.env.AGENT_PHONE || '').trim();
   if (!agentPhone) return { success: false, sent: 0, error: 'WHATSAPP_AGENT_PHONE manquant' };
 
   let allAlerts = [];

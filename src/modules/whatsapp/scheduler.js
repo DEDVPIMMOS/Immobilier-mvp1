@@ -17,8 +17,8 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 async function getAgentPhones() {
   if (!supabase) return [];
   try {
-    const { data } = await supabase.from('agents').select('id, whatsapp_phone').not('whatsapp_phone', 'is', null);
-    return (data || []).filter(a => a.whatsapp_phone);
+    const { data } = await supabase.from('agents').select('id, telephone').not('telephone', 'is', null);
+    return (data || []).filter(a => a.telephone);
   } catch (_) { return []; }
 }
 
@@ -31,7 +31,7 @@ async function checkAndSendRelances() {
     // Résoudre les agents (multi-agent ou fallback)
     const agents = await getAgentPhones();
     const targets = agents.length > 0
-      ? agents.map(a => ({ agentId: a.id, phone: a.whatsapp_phone.replace(/^\+/, '') }))
+      ? agents.map(a => ({ agentId: a.id, phone: a.telephone.replace(/^\+/, '') }))
       : [{ agentId: null, phone: process.env.AGENT_PHONE || '33626908069' }];
 
     for (const target of targets) {
