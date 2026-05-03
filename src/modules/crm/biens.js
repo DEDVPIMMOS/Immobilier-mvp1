@@ -54,7 +54,7 @@ router.post('/api/mvp2/bien', async (req, res) => {
     console.log('✅ [MVP2] Bien créé:', data.id, data.adresse);
 
     // Matchmaker : score acquéreurs × bien, alerte WhatsApp si score >= 70 (async, non bloquant)
-    const agentPhone = (process.env.WHATSAPP_AGENT_PHONE || '').trim();
+    const agentPhone = (process.env.AGENT_PHONE || '').trim();
     if (agentPhone && data.prix) {
       setImmediate(async () => {
         try {

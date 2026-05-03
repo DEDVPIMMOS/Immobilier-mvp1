@@ -26,7 +26,7 @@ function cleanExpired() {
 async function runSuiviProactif() {
   if (!supabase) { console.warn('[SUIVI] Supabase non configuré'); return { sent: 0 }; }
 
-  const agentPhone = process.env.WHATSAPP_AGENT_PHONE;
+  const agentPhone = process.env.AGENT_PHONE;
   if (!agentPhone) { console.warn('[SUIVI] WHATSAPP_AGENT_PHONE non configuré'); return { sent: 0 }; }
 
   cleanExpired();
