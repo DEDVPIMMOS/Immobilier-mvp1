@@ -13,6 +13,7 @@ const { sendTextMessage } = require('./client');
 const { supabase } = require('../../shared/supabase');
 const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client');
 const { getAgentByPhone } = require('../../shared/agentContext');
+const { findBiensForAcquereur } = require('../matchmaker/matcher');
 const errorLog = require('../../shared/error-logger');
 
 const VALID_MATURITE = ['offre_faite', 'a_visite', 'premiere_recherche'];
@@ -145,6 +146,43 @@ function formatReply(fiche) {
   return `✅ ${fiche.nom || 'Acquéreur sans nom'} — ${meta.join(' | ')}`;
 }
 
+// Détecte une incompatibilité explicite : frein = budget insuffisant ou mauvais secteur.
+function isIncompatible(fiche) {
+  if (!fiche || !fiche.frein) return false;
+  const f = String(fiche.frein).toLowerCase();
+  return /budget.*(insuffisant|trop\s*(bas|faible|petit)|hors\s*budget)/.test(f)
+    || /(insuffisant|trop\s*(bas|faible|petit)).*budget/.test(f)
+    || /(mauvais|hors|pas\s+(le|du)\s+bon)\s*secteur/.test(f);
+}
+
+function formatBiensMatches(matches) {
+  const all = [...(matches?.fort || []), ...(matches?.moyen || [])].slice(0, 3);
+  if (all.length === 0) return '';
+  const lines = all.map((m) => `• ${m.bien?.adresse || 'Sans adresse'} — ${m.score}%`);
+  return '\n\nBiens compatibles :\n' + lines.join('\n');
+}
+
+async function suggestBiensIfIncompatible(fiche, acquereurId, agent) {
+  if (!isIncompatible(fiche)) return '';
+  try {
+    const acqForMatch = {
+      id: acquereurId,
+      nom: fiche.nom,
+      prix_ideal: fiche.budget_min,
+      prix_max: fiche.budget_max,
+      intention_score: SCORE_TO_INT[fiche.score],
+      dealbreakers: fiche.frein ? [fiche.frein] : [],
+      profil_social: {},
+    };
+    const matches = await findBiensForAcquereur(acqForMatch, agent?.id || null);
+    return formatBiensMatches(matches);
+  } catch (err) {
+    errorLog('qualification', { phase: 'matcher', acquereurId, error: err.message });
+    console.warn('[QUALIF] matcher:', err.message);
+    return '';
+  }
+}
+
 async function handleQualificationVocal(from, transcript) {
   if (!transcript || transcript.trim().length < 5) {
     await sendTextMessage(from, "Vocal trop court. Recommence /qualification.").catch(() => {});
@@ -163,8 +201,9 @@ async function handleQualificationVocal(from, transcript) {
     return;
   }
 
+  let acquereurId;
   try {
-    await persistQualification(transcript, fiche, agent);
+    acquereurId = await persistQualification(transcript, fiche, agent);
   } catch (err) {
     errorLog('qualification', { phase: 'persist', from, error: err.message });
     console.error('[QUALIF] ✗ persist:', err.message);
@@ -172,8 +211,9 @@ async function handleQualificationVocal(from, transcript) {
     return;
   }
 
-  const reply = formatReply(fiche);
-  console.log(`[QUALIF] ✓ ${fiche.nom || '?'} — ${fiche.score}`);
+  const suggestions = await suggestBiensIfIncompatible(fiche, acquereurId, agent);
+  const reply = formatReply(fiche) + suggestions;
+  console.log(`[QUALIF] ✓ ${fiche.nom || '?'} — ${fiche.score}${suggestions ? ' (+ biens suggérés)' : ''}`);
   await sendTextMessage(from, reply).catch(() => {});
 }
 
@@ -181,6 +221,9 @@ module.exports = {
   extractQualification,
   persistQualification,
   formatReply,
+  isIncompatible,
+  formatBiensMatches,
+  suggestBiensIfIncompatible,
   handleQualificationVocal,
   VALID_MATURITE,
   VALID_SCORE,
