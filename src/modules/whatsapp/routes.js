@@ -63,6 +63,7 @@ function verifyWebhookSignature(req) {
 
 const errorLog = require('../../shared/error-logger');
 const apiTracker = require('../../shared/api-tracker');
+const { saveSession } = require('./session-store');
 
 // Promise.race contre une horloge — rejette avec Timeout si `promise` ne se résout pas à temps
 function withTimeout(promise, ms, label) {
@@ -247,6 +248,7 @@ async function handleAudioMessage(msg) {
   // Qualification vocal — déclenchée par texte "/qualification" précédent
   if (session.state === 'attente_qualification_vocal') {
     session.state = 'idle';
+    await saveSession(from, session);
     const { handleQualificationVocal } = require('./qualification');
     await handleQualificationVocal(from, transcript);
     return;
@@ -255,6 +257,7 @@ async function handleAudioMessage(msg) {
   // Lead vocal — déclenché par texte "/lead" précédent
   if (session.state === 'attente_lead_vocal') {
     session.state = 'idle';
+    await saveSession(from, session);
     const { handleLeadVocal } = require('../leads/vocal-flow');
     await handleLeadVocal(from, transcript);
     return;
@@ -269,11 +272,13 @@ async function handleAudioMessage(msg) {
     if (yes && pending) {
       session.state = 'idle';
       session.pendingCommand = null;
+      await saveSession(from, session);
       const { detectAndHandleCommand } = require('./commands');
       await detectAndHandleCommand(from, pending);
     } else if (no) {
       session.state = 'idle';
       session.pendingCommand = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "C'est annulé.").catch(() => {});
     } else {
       // Ni oui ni non clair → redemander
@@ -288,6 +293,7 @@ async function handleAudioMessage(msg) {
     if (isExitCancel(transcript)) {
       session.state = 'idle';
       session.pendingCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "Oublié.").catch(() => {});
       return;
     }
@@ -307,17 +313,22 @@ async function handleAudioMessage(msg) {
     const { classifyIntent } = require('./intent-classifier');
     if (isPostCrExpired(session)) {
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
     } else if (isAccidentalClick(transcript)) {
       session.lastCR = { ...session.lastCR, timestamp: Date.now() };
+      await saveSession(from, session);
       await sendTextMessage(from, "Pas de souci, on garde le CR tel quel.").catch(() => {}); return;
     } else if (isExitOk(transcript)) {
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "C'est noté.").catch(() => {}); return;
     } else if (isExitCancel(transcript)) {
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "Oublié.").catch(() => {}); return;
     } else if (session.modificationExplicite) {
       session.modificationExplicite = false;
+      await saveSession(from, session);
       await handleCRModification(from, transcript, session); return;
     } else {
       const { intent } = await classifyIntent(transcript, from);
@@ -326,6 +337,7 @@ async function handleAudioMessage(msg) {
         await handleCRModification(from, transcript, session); return;
       }
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
     }
   }
 
@@ -354,6 +366,7 @@ async function handleAudioMessageGuarded(msg) {
       try {
         const session = await getSession(from);
         session.state = 'idle';
+        await saveSession(from, session);
       } catch (e) {
         console.warn('[WhatsApp] Reset session après timeout échoué:', e.message);
       }
@@ -461,6 +474,7 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (/^\/qualification\b/i.test(cleaned)) {
           const session = await getSession(from);
           session.state = 'attente_qualification_vocal';
+          await saveSession(from, session);
           await sendTextMessage(from, "OK, envoie ton vocal de qualification.").catch(() => {});
           return;
         }
@@ -468,6 +482,7 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (/^\/lead\b/i.test(cleaned)) {
           const session = await getSession(from);
           session.state = 'attente_lead_vocal';
+          await saveSession(from, session);
           await sendTextMessage(from, "OK envoie ton vocal de qualification du lead entrant.").catch(() => {});
           return;
         }

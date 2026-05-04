@@ -8,6 +8,7 @@ const { classifyIntent } = require('./intent-classifier');
 const { handleGeneralQuestion } = require('./assistant');
 const { handleCorrectionCR } = require('./correction-handlers');
 const { handleCRModification } = require('./cr-modification');
+const { saveSession } = require('./session-store');
 
 const DESTRUCTIVE_COMMANDS = ['mark_lost'];
 function actionLabel(type, nom) {
@@ -36,6 +37,7 @@ async function routeByIntent(from, content) {
       const recent = session.lastScoreAt && (Date.now() - session.lastScoreAt) < 5 * 60 * 1000;
       if (recent && session.lastScoreDossierId) {
         session.state = 'attente_correction_score';
+        await saveSession(from, session);
         await sendTextMessage(from, 'Quel est le bon score ?').catch(() => {});
       } else {
         await sendTextMessage(from, "C'est oublié.").catch(() => {});
@@ -67,6 +69,7 @@ async function routeByIntent(from, content) {
         session.lastQueryBienId = result.bienId || null;
         session.lastQueryDernierJobId = result.dernierJobId || null;
         session.lastQueryAdresse = result.adresse || null;
+        await saveSession(from, session);
       }
       return;
     }
@@ -77,6 +80,7 @@ async function routeByIntent(from, content) {
         const session = await getSession(from);
         session.pendingCommand = clean;
         session.state = 'attente_confirmation_commande';
+        await saveSession(from, session);
         const nom = extracted?.nom_personne || null;
         await sendTextMessage(from, `Confirme : tu veux ${actionLabel(type, nom)} ?`).catch(() => {});
         return;

@@ -3,6 +3,7 @@
 const { sendTextMessage } = require('./client');
 const { callGroq, extractContent } = require('../../shared/groq-client');
 const errorLogger = require('../../shared/error-logger');
+const { saveSession } = require('./session-store');
 
 const SYSTEM_PROMPT = `Tu TUTOIES TOUJOURS l'agent. Jamais de "vous". Jamais de "votre".
 
@@ -39,7 +40,6 @@ async function searchTavily(query) {
 /**
  * Gère une question générale de l'agent (immobilier, lois, marché).
  */
-// session reçu du Proxy flows.getSession — l'affectation déclenche saveSession automatiquement
 async function handleGeneralQuestion(from, text, session) {
   const question = String(text || '').trim();
   if (!question) return;
@@ -92,11 +92,11 @@ async function handleGeneralQuestion(from, text, session) {
 
   await sendTextMessage(from, reply).catch(() => {});
 
-  // Affectation (pas push) → déclenche le Proxy SET → saveSession auto
   if (session) {
     if (!session.history) session.history = [];
     const newHistory = [...session.history, { role: 'user', content: text }, { role: 'assistant', content: reply }];
     session.history = newHistory.length > 20 ? newHistory.slice(-20) : newHistory;
+    await saveSession(from, session);
   }
 }
 
