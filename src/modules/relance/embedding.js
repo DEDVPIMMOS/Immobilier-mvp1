@@ -48,24 +48,31 @@ async function generateEmbeddingsBatch(texts) {
 /**
  * Génère un profil acquéreur texte + embedding pour le matching
  * @param {string} acquereurId
+ * @param {string|null} [agentId] — si fourni, scope les requêtes au tenant
  * @returns {Promise<{profil_resume: string, embedding: number[]}>}
  */
-async function generateAcquereurProfile(acquereurId) {
+async function generateAcquereurProfile(acquereurId, agentId) {
   if (!supabase) throw new Error('Supabase non configuré');
   if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY requis');
 
   // Charger acquéreur
-  const { data: acq } = await supabase.from('acquereurs').select('*').eq('id', acquereurId).single();
+  let acqQ = supabase.from('acquereurs').select('*').eq('id', acquereurId);
+  if (agentId) acqQ = acqQ.eq('agent_id', agentId);
+  const { data: acq } = await acqQ.single();
   if (!acq) throw new Error('Acquéreur introuvable');
 
   // Charger dossiers AB
-  const { data: dossiers } = await supabase.from('dossiers_ab').select('bien_id, intention_score, statut, points_forts, points_faibles, dernier_job_id').eq('acquereur_id', acquereurId);
+  let dosQ = supabase.from('dossiers_ab').select('bien_id, intention_score, statut, points_forts, points_faibles, dernier_job_id').eq('acquereur_id', acquereurId);
+  if (agentId) dosQ = dosQ.eq('agent_id', agentId);
+  const { data: dossiers } = await dosQ;
 
   // Charger CR Manager de chaque job
   const jobIds = (dossiers || []).map(d => d.dernier_job_id).filter(Boolean);
   let crManagers = [];
   if (jobIds.length) {
-    const { data: jobs } = await supabase.from('jobs').select('output_internal').in('id', jobIds);
+    let jobsQ = supabase.from('jobs').select('output_internal').in('id', jobIds);
+    if (agentId) jobsQ = jobsQ.eq('agent_id', agentId);
+    const { data: jobs } = await jobsQ;
     crManagers = (jobs || []).map(j => j.output_internal).filter(Boolean);
   }
 
@@ -122,11 +129,14 @@ ${allFreins.join(', ') || 'aucun'}`;
 /**
  * Met à jour l'embedding d'un acquéreur en base
  * @param {string} acquereurId
+ * @param {string|null} [agentId] — si fourni, scope les requêtes au tenant
  */
-async function updateAcquereurEmbedding(acquereurId) {
-  const { profil_resume, embedding } = await generateAcquereurProfile(acquereurId);
+async function updateAcquereurEmbedding(acquereurId, agentId) {
+  const { profil_resume, embedding } = await generateAcquereurProfile(acquereurId, agentId);
   const embeddingStr = `[${embedding.join(',')}]`;
-  await supabase.from('acquereurs').update({ profil_resume, profil_embedding: embeddingStr }).eq('id', acquereurId);
+  let upd = supabase.from('acquereurs').update({ profil_resume, profil_embedding: embeddingStr }).eq('id', acquereurId);
+  if (agentId) upd = upd.eq('agent_id', agentId);
+  await upd;
   console.log(`[EMBEDDING] ✓ Profil acquéreur ${acquereurId} mis à jour (${profil_resume.length} chars)`);
   return { profil_resume, embedding };
 }

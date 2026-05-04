@@ -73,9 +73,13 @@ Réponds UNIQUEMENT en JSON valide :
     const nouveauScore = Math.max(0, Math.min(10, ancienScore + (analysis.score_delta || 0)));
     const { deriveStatutFromScore } = require('../scoring/score');
     const updatePayload = { intention_score: nouveauScore, statut: analysis.nouveau_statut || deriveStatutFromScore(nouveauScore) };
-    const { error: errUpd1 } = await supabase.from('dossiers_ab').update(updatePayload).eq('id', dossier.id);
+    let dosUpd = supabase.from('dossiers_ab').update(updatePayload).eq('id', dossier.id);
+    if (req.agentId) dosUpd = dosUpd.eq('agent_id', req.agentId);
+    const { error: errUpd1 } = await dosUpd;
     if (errUpd1) console.error('[update-situation] ✗ update dossiers_ab:', errUpd1.message);
-    const { error: errUpd2 } = await supabase.from('acquereurs').update({ intention_score: nouveauScore, statut_suivi: updatePayload.statut }).eq('id', acqId);
+    let acqUpd = supabase.from('acquereurs').update({ intention_score: nouveauScore, statut_suivi: updatePayload.statut }).eq('id', acqId);
+    if (req.agentId) acqUpd = acqUpd.eq('agent_id', req.agentId);
+    const { error: errUpd2 } = await acqUpd;
     if (errUpd2) console.error('[update-situation] ✗ update acquereurs:', errUpd2.message);
 
     const { error: errIns1 } = await supabase.from('timeline_events').insert({

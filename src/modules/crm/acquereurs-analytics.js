@@ -23,19 +23,22 @@ router.get('/api/mvp2/acquereur/:id/prochain-move', async (req, res) => {
   if (cached && Date.now() - cached.ts < 3600000) return res.json(cached.data);
 
   try {
-    const { data: jobs, error: jobsErr } = await supabase
+    let jobsQ = supabase
       .from('jobs')
       .select('transcription, cr_vendeur, cr_interne, created_at')
       .eq('acquereur_id', id)
       .order('created_at', { ascending: false })
       .limit(3);
+    if (req.agentId) jobsQ = jobsQ.eq('agent_id', req.agentId);
+    const { data: jobs, error: jobsErr } = await jobsQ;
     if (jobsErr) throw jobsErr;
 
-    const { data: acq } = await supabase
+    let acqQ = supabase
       .from('acquereurs')
       .select('prenom, nom, profil_type, budget_max')
-      .eq('id', id)
-      .single();
+      .eq('id', id);
+    if (req.agentId) acqQ = acqQ.eq('agent_id', req.agentId);
+    const { data: acq } = await acqQ.single();
 
     if (!jobs || jobs.length === 0) return res.json({ move: null });
 
@@ -73,10 +76,12 @@ router.get('/api/mvp2/acquereur/:id/criteres-consolides', async (req, res) => {
   if (!isValidUUID(id)) return res.status(400).json({ error: 'Invalid UUID' });
 
   try {
-    const { data: jobs, error } = await supabase
+    let jobsQ = supabase
       .from('jobs')
       .select('points_forts, criteres_detectes, themes_detectes')
       .eq('acquereur_id', id);
+    if (req.agentId) jobsQ = jobsQ.eq('agent_id', req.agentId);
+    const { data: jobs, error } = await jobsQ;
     if (error) throw error;
 
     if (!jobs || jobs.length === 0) return res.json({ criteres: [], nb_visites: 0 });
@@ -123,23 +128,27 @@ router.get('/api/mvp2/acquereur/:id/score-history', async (req, res) => {
       .limit(50);
     if (error) {
       if (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|relation.*not found|Could not find/i.test(error.message || '')) {
-        const { data: dossiers } = await supabase
+        let dosQ = supabase
           .from('dossiers_ab')
           .select('intention_score, created_at')
           .eq('acquereur_id', acqId)
           .not('intention_score', 'is', null)
           .order('created_at', { ascending: true });
+        if (req.agentId) dosQ = dosQ.eq('agent_id', req.agentId);
+        const { data: dossiers } = await dosQ;
         return res.json((dossiers || []).map(d => ({ date: d.created_at, score: d.intention_score, raison_changement: 'visite' })));
       }
       throw error;
     }
     if (!data || data.length === 0) {
-      const { data: dossiers } = await supabase
+      let dosQ = supabase
         .from('dossiers_ab')
         .select('intention_score, created_at')
         .eq('acquereur_id', acqId)
         .not('intention_score', 'is', null)
         .order('created_at', { ascending: true });
+      if (req.agentId) dosQ = dosQ.eq('agent_id', req.agentId);
+      const { data: dossiers } = await dosQ;
       if (dossiers && dossiers.length > 0) {
         return res.json(dossiers.map(d => ({ date: d.created_at, score: d.intention_score, raison_changement: 'visite' })));
       }

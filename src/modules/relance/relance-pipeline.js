@@ -60,27 +60,31 @@ async function genererRelance(acqId, bienId, options = {}) {
   // ---- ÉTAPE 1 : Collecter le contexte complet du dossier ----
 
   // Acquéreur
-  const { data: acq, error: acqErr } = await supabase
+  let acqQ = supabase
     .from('acquereurs')
     .select('nom, telephone, type_acheteur, intention_score, statut_suivi, profil_social, prix_ideal, prix_max, points_forts, dealbreakers, objections, action_suggeree')
-    .eq('id', acqId)
-    .maybeSingle();
+    .eq('id', acqId);
+  if (agentId) acqQ = acqQ.eq('agent_id', agentId);
+  const { data: acq, error: acqErr } = await acqQ.maybeSingle();
   if (acqErr || !acq) throw new Error('Acquéreur introuvable.');
 
   // Bien
-  const { data: bien } = await supabase.from('biens')
+  let bienQ = supabase.from('biens')
     .select('adresse, prix, surface, nb_pieces, description, nb_chambres, dpe, etage, nb_etages_immeuble, ascenseur, parking, balcon, terrasse, cave, exposition, charges_copro, annee_construction, type_bien, statut_mandat, url')
-    .eq('id', bienId).maybeSingle();
+    .eq('id', bienId);
+  if (agentId) bienQ = bienQ.eq('agent_id', agentId);
+  const { data: bien } = await bienQ.maybeSingle();
 
   // Dossier + dernier job (colonnes nb_visites/dernier_job_id peuvent être absentes)
   let dossier = null;
   try {
-    const { data: d, error: dErr } = await supabase
+    let dQ = supabase
       .from('dossiers_ab')
       .select('dernier_job_id, date_derniere_visite, nb_visites')
       .eq('acquereur_id', acqId)
-      .eq('bien_id', bienId)
-      .maybeSingle();
+      .eq('bien_id', bienId);
+    if (agentId) dQ = dQ.eq('agent_id', agentId);
+    const { data: d, error: dErr } = await dQ.maybeSingle();
     if (!dErr) dossier = d;
   } catch (dFallback) {
     // colonnes manquantes — on continue sans dossier
@@ -90,11 +94,12 @@ async function genererRelance(acqId, bienId, options = {}) {
   let structured_output = {};
   let dictee_bullets = null;
   if (dossier?.dernier_job_id) {
-    const { data: job } = await supabase
+    let jobQ = supabase
       .from('jobs')
       .select('structured_output, input_meta_json, output_internal')
-      .eq('id', dossier.dernier_job_id)
-      .maybeSingle();
+      .eq('id', dossier.dernier_job_id);
+    if (agentId) jobQ = jobQ.eq('agent_id', agentId);
+    const { data: job } = await jobQ.maybeSingle();
     structured_output = job?.structured_output || {};
     dictee_bullets = job?.structured_output?.dictee_bullets ||
                      job?.structured_output?.bullets ||
@@ -109,12 +114,14 @@ async function genererRelance(acqId, bienId, options = {}) {
   const dossierRow = await findDossierByAcqBien(acqId, bienId, agentId);
   if (dossierRow) {
     const dId = dossierRow.id || dossierRow.dossier_id;
-    const { data: events } = await supabase
+    let evQ = supabase
       .from('timeline_events')
       .select('type_event, type, note, date_event, created_at')
       .eq('dossier_ab_id', dId)
       .order('date_event', { ascending: false })
       .limit(3);
+    if (agentId) evQ = evQ.eq('agent_id', agentId);
+    const { data: events } = await evQ;
     dernieresEtapes = events || [];
   }
   const derniereEtape = dernieresEtapes[0] || null;
@@ -276,9 +283,11 @@ DERNIÈRES ÉTAPES : ${dernieresEtapes.map(e => e.type_event || e.type || e.note
   if (plan.mode === 'pivoter' && supabase) {
     try {
       const { updateAcquereurEmbedding } = require('./embedding');
-      const { data: acqEmb } = await supabase.from('acquereurs').select('profil_embedding').eq('id', acqId).single();
+      let embQ = supabase.from('acquereurs').select('profil_embedding').eq('id', acqId);
+      if (agentId) embQ = embQ.eq('agent_id', agentId);
+      const { data: acqEmb } = await embQ.single();
       let emb = acqEmb?.profil_embedding;
-      if (!emb) { const r = await updateAcquereurEmbedding(acqId); emb = `[${r.embedding.join(',')}]`; }
+      if (!emb) { const r = await updateAcquereurEmbedding(acqId, agentId); emb = `[${r.embedding.join(',')}]`; }
       const { data: matchs } = await supabase.rpc('match_biens_externes', { query_embedding: emb, match_count: 5 });
       const top3 = (matchs || []).filter(b => !b.prix || !acq.prix_max || b.prix <= acq.prix_max * 1.2).slice(0, 3);
       if (top3.length) {
