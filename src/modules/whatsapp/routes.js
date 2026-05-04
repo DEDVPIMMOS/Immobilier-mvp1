@@ -208,7 +208,6 @@ async function handleAudioMessage(msg) {
   try {
     transcript = await transcribeBuffer(buffer, mimeType);
     console.log(`[WhatsApp] ⏱️ Transcription Deepgram: ${((Date.now() - t1) / 1000).toFixed(1)}s — ${transcript.length} chars`);
-    console.log(`[WhatsApp] Transcription: ${transcript.slice(0, 200)}${transcript.length > 200 ? '...' : ''}`);
   } catch (err) {
     console.error(`[WhatsApp] ✗ Transcription échouée après ${((Date.now() - t1) / 1000).toFixed(1)}s:`, err.message);
     await sendTextMessage(from, "La transcription a échoué. Réessaie.").catch((e) =>
@@ -344,7 +343,7 @@ router.post('/webhook/whatsapp', async (req, res) => {
   }
 
   const body = req.body;
-  console.log('[WhatsApp] 📩 Webhook reçu:\n' + JSON.stringify(body, null, 2));
+  console.log('[WhatsApp] 📩 Webhook reçu');
 
   // Répondre 200 immédiatement (Meta timeout à 15s)
   res.sendStatus(200);

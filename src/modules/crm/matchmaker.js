@@ -134,7 +134,7 @@ Trie par score décroissant.` },
     return res.json({ success: true, profil_resume: profilResume, matchs });
   } catch (err) {
     console.error('❌ [MATCHMAKER]', err.message);
-    return res.status(500).json({ error: 'Erreur matchmaker.', debug: err.message });
+    return res.status(500).json({ error: 'Erreur matchmaker.' });
   }
 });
 

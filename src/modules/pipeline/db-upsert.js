@@ -59,7 +59,7 @@ async function upsertAcquereurFromJob(jobId, structuredOutput, meta) {
       const updatePayload = { ...acquereurData, nombre_visites: (acquereurExistant.nombre_visites || 1) + 1, dealbreakers: mergedDealbreakers, objections: mergedObjections, points_forts: mergedPointsForts, points_vigilance: mergedVigilance, signaux_achat: mergedSignaux, questions_a_creuser: mergedQuestions, priorites: mergedPriorites, statut_suivi: statutSuivi, date_prochaine_relance: action?.delai ? calculateNextDate(action.delai) : null, action_suggeree: action?.argumentaire || null };
       if (agentId) updatePayload.agent_id = agentId;
       const { error: updateError } = await supabase.from('acquereurs').update(updatePayload).eq('id', acquereurExistant.id);
-      if (updateError) { console.error('❌ [UPSERT UPDATE]', JSON.stringify(updatePayload)); throw updateError; }
+      if (updateError) { console.error('❌ [UPSERT UPDATE] acquereur_id=%s:', acquereurExistant.id, updateError.message); throw updateError; }
       const { error: errUpd1 } = await supabase.from('jobs').update({ acquereur_id: acquereurExistant.id }).eq('id', jobId);
       if (errUpd1) console.error('[DB-UPSERT] ✗ update job acquereur_id (existing):', errUpd1.message);
       acquereurId = acquereurExistant.id;
@@ -67,7 +67,7 @@ async function upsertAcquereurFromJob(jobId, structuredOutput, meta) {
       const insertPayload = { ...acquereurData, nombre_visites: 1, dealbreakers: contraintes?.dealbreakers || [], objections: contraintes?.objections_negociables?.map((o) => o.verbatim) || [], points_forts: [...(structuredOutput?.accroches_relance?.points_forts || []), ...(structuredOutput?.points_forts_bien || [])].filter((v, i, a) => a.indexOf(v) === i), points_vigilance: structuredOutput?.points_vigilance || [], signaux_achat: structuredOutput?.signaux_achat || [], questions_a_creuser: structuredOutput?.questions_a_creuser || [], priorites: analyse?.priorites_acheteur || [], date_prochaine_relance: action?.delai ? calculateNextDate(action.delai) : new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(), action_suggeree: action?.argumentaire || null, created_at: new Date().toISOString() };
       if (agentId) insertPayload.agent_id = agentId;
       const { data: newAcq, error: insertError } = await supabase.from('acquereurs').insert(insertPayload).select().single();
-      if (insertError) { console.error('❌ [UPSERT INSERT]', JSON.stringify(insertPayload)); throw insertError; }
+      if (insertError) { console.error('❌ [UPSERT INSERT] jobId=%s:', jobId, insertError.message); throw insertError; }
       const { error: errUpd2 } = await supabase.from('jobs').update({ acquereur_id: newAcq.id }).eq('id', jobId);
       if (errUpd2) console.error('[DB-UPSERT] ✗ update job acquereur_id (new):', errUpd2.message);
       acquereurId = newAcq.id;

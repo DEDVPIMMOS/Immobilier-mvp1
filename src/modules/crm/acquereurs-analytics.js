@@ -102,7 +102,7 @@ router.get('/api/mvp2/acquereur/:id/criteres-consolides', async (req, res) => {
     res.json({ criteres, nb_visites: jobs.length });
   } catch(e) {
     console.error('criteres-consolides error:', e.message);
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error: 'Erreur interne.' });
   }
 });
 

@@ -71,7 +71,7 @@ router.post('/api/mvp2/bien', async (req, res) => {
     return res.json({ success: true, bien: data });
   } catch (err) {
     console.error('❌ [MVP2] POST bien:', err);
-    return res.status(500).json({ error: err.message || 'Erreur interne.' });
+    return res.status(500).json({ error: 'Erreur interne.' });
   }
 });
 
