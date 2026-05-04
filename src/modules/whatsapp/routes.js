@@ -64,6 +64,20 @@ function verifyWebhookSignature(req) {
 const errorLog = require('../../shared/error-logger');
 const apiTracker = require('../../shared/api-tracker');
 
+// Promise.race contre une horloge — rejette avec Timeout si `promise` ne se résout pas à temps
+function withTimeout(promise, ms, label) {
+  let timeoutId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(`Timeout ${label} après ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timeoutId));
+}
+
+// Anti-réentrance audio par numéro — un seul handleAudioMessage à la fois par `from`
+const _audioInFlight = new Set();
+const AUDIO_HANDLER_TIMEOUT_MS = 90_000;
+const WHISPER_TIMEOUT_MS = 30_000;
+
 // Anti-doublon message_id — empêche les doublons Meta webhook retry.
 // Persistant via table whatsapp_messages_processed (survit au restart Railway
 // et aux workers multiples). Fallback in-memory si Supabase est down.
@@ -125,12 +139,16 @@ async function transcribeWithWhisper(buffer) {
   fs.writeFileSync(tmpPath, buffer);
   try {
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-    const result = await groq.audio.transcriptions.create({
-      file: fs.createReadStream(tmpPath),
-      model: 'whisper-large-v3',
-      language: 'fr',
-      response_format: 'text',
-    });
+    const result = await withTimeout(
+      groq.audio.transcriptions.create({
+        file: fs.createReadStream(tmpPath),
+        model: 'whisper-large-v3',
+        language: 'fr',
+        response_format: 'text',
+      }),
+      WHISPER_TIMEOUT_MS,
+      'Whisper',
+    );
     apiTracker.track('groq', {});
     return (typeof result === 'string' ? result : result.text || '').trim();
   } finally {
@@ -317,6 +335,38 @@ async function handleAudioMessage(msg) {
 }
 
 /**
+ * Garde anti-blocage autour de handleAudioMessage :
+ *  - skip si un audio est déjà en cours pour ce `from` (anti-réentrance)
+ *  - timeout 90s sur le pipeline complet
+ *  - reset session.state='idle' sur timeout pour ne pas piéger l'utilisateur dans un état mort
+ */
+async function handleAudioMessageGuarded(msg) {
+  const from = msg.from;
+  if (_audioInFlight.has(from)) {
+    console.warn(`[WhatsApp] ⏸️ Audio déjà en cours pour ${from} — message ignoré`);
+    return;
+  }
+  _audioInFlight.add(from);
+  try {
+    await withTimeout(handleAudioMessage(msg), AUDIO_HANDLER_TIMEOUT_MS, 'handleAudioMessage');
+  } catch (err) {
+    if (err && typeof err.message === 'string' && err.message.startsWith('Timeout')) {
+      console.error(`[WhatsApp] ⏱️ ${err.message} — reset session pour ${from}`);
+      try {
+        const session = await getSession(from);
+        session.state = 'idle';
+      } catch (e) {
+        console.warn('[WhatsApp] Reset session après timeout échoué:', e.message);
+      }
+      await sendTextMessage(from, "Le traitement de ton vocal a pris trop de temps. Réessaie.").catch(() => {});
+    }
+    throw err;
+  } finally {
+    _audioInFlight.delete(from);
+  }
+}
+
+/**
  * GET /webhook/whatsapp — Vérification Meta (challenge)
  */
 router.get('/webhook/whatsapp', (req, res) => {
@@ -382,7 +432,7 @@ router.post('/webhook/whatsapp', async (req, res) => {
   }
 
   if (type === 'audio') {
-    handleAudioMessage(msg).catch((err) =>
+    handleAudioMessageGuarded(msg).catch((err) =>
       errorLog.log('whatsapp', err),
     );
     return;
