@@ -113,7 +113,7 @@ router.post('/api/upload', requireAuth, upload.single('audio'), async (req, res)
   const jobInsert = { id: jobId, status: 'UPLOADED', audio_url: originalFileUrl, input_meta_json: inputMeta };
   if (req.agentId) jobInsert.agent_id = req.agentId;
   const { error } = await supabase.from('jobs').insert(jobInsert);
-  if (error) { try { fs.unlinkSync(originalPath); } catch (_) {} return res.status(500).json({ error: 'Erreur base de données. ' + (error.message || '') }); }
+  if (error) { try { fs.unlinkSync(originalPath); } catch (_) {} console.error('[upload] DB insert error:', error.message); return res.status(500).json({ error: 'Erreur base de données.' }); }
 
   setImmediate(() => { try { convertToWav(originalPath, wavPath, jobId, originalPath); } catch (err) { setJobFailed(jobId, 'Conversion crash: ' + (err.message || '')); } });
   res.status(201).json({ job_id: jobId });

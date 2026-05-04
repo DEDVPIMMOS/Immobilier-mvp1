@@ -222,7 +222,7 @@ router.post('/api/mvp2/dossier/:acqId/:bienId/generer-relance', async (req, res)
     return res.json(result);
   } catch (err) {
     console.error('❌ [MVP2] POST generer-relance:', err?.message || err, err?.stack?.split('\n').slice(0,3).join('\n'));
-    return res.status(500).json({ error: 'Erreur interne. Contactez le support.', debug: err?.message });
+    return res.status(500).json({ error: 'Erreur interne. Contactez le support.' });
   }
 });
 

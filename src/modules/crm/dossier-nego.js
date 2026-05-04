@@ -107,7 +107,7 @@ router.post('/api/mvp2/dossier/:id/nego', async (req, res) => {
     });
   } catch (err) {
     console.error('[NEGO] POST erreur:', err.message);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Erreur interne.' });
   }
 });
 
