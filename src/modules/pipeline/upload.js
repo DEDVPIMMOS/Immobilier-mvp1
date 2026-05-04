@@ -61,7 +61,7 @@ router.get('/api/acquereurs', requireAuth, mustHaveAgent, async (req, res) => {
 });
 
 // POST /api/upload
-router.post('/api/upload', requireAuth, upload.single('audio'), async (req, res) => {
+router.post('/api/upload', requireAuth, mustHaveAgent, upload.single('audio'), async (req, res) => {
   const clientIp = req.ip || req.connection.remoteAddress || 'unknown';
   if (!checkUploadRateLimit(clientIp)) return res.status(429).json({ error: 'Trop de requêtes, attendez quelques minutes.' });
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier audio fourni.' });
@@ -120,7 +120,7 @@ router.post('/api/upload', requireAuth, upload.single('audio'), async (req, res)
 });
 
 // POST /api/refine-cr
-router.post('/api/refine-cr', requireAuth, async (req, res) => {
+router.post('/api/refine-cr', requireAuth, mustHaveAgent, async (req, res) => {
   const { type, tone } = req.body || {};
   let content = typeof (req.body || {}).content === 'string' ? req.body.content.trim() : '';
   if (!content) return res.status(400).json({ error: 'content requis' });
@@ -136,7 +136,7 @@ router.post('/api/refine-cr', requireAuth, async (req, res) => {
 });
 
 // POST /api/upload-dictation
-router.post('/api/upload-dictation', requireAuth, upload.single('audio'), async (req, res) => {
+router.post('/api/upload-dictation', requireAuth, mustHaveAgent, upload.single('audio'), async (req, res) => {
   const clientIp = req.ip || req.connection.remoteAddress || 'unknown';
   if (!checkUploadRateLimit(clientIp)) return res.status(429).json({ error: 'Trop de requêtes.' });
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier audio fourni.' });
@@ -223,7 +223,7 @@ router.post('/api/upload-dictation', requireAuth, upload.single('audio'), async 
 });
 
 // POST /api/analyze
-router.post('/api/analyze', requireAuth, async (req, res) => {
+router.post('/api/analyze', requireAuth, mustHaveAgent, async (req, res) => {
   const { transcript, nom_acquereur, situation_familiale, agent_signature, adresse, style_agent, configuration_visite } = req.body;
   if (!transcript) return res.status(400).json({ error: 'transcript requis' });
   try {
@@ -238,7 +238,7 @@ router.post('/api/analyze', requireAuth, async (req, res) => {
 });
 
 // GET /api/job?job_id=xxx
-router.get('/api/job', async (req, res) => {
+router.get('/api/job', requireAuth, mustHaveAgent, async (req, res) => {
   const jobId = req.query.job_id;
   if (!jobId) return res.status(400).json({ error: 'job_id manquant.' });
   const statusMap = { UPLOADED: 'reçu', QUEUED: 'en cours', TRANSCRIBING: 'transcription', CLEANING: 'nettoyage', DIARIZING: 'transcription', WRITING: 'rédaction', DONE: 'prêt', FAILED: 'erreur' };
@@ -261,7 +261,7 @@ router.get('/api/job', async (req, res) => {
 });
 
 // POST /api/job/:id/validate
-router.post('/api/job/:id/validate', async (req, res) => {
+router.post('/api/job/:id/validate', requireAuth, mustHaveAgent, async (req, res) => {
   const jobId = req.params.id;
   const version = (req.body && req.body.version) || 'original';
   if (!supabase) return res.status(503).json({ error: 'Supabase non configuré.' });
@@ -279,7 +279,7 @@ router.post('/api/job/:id/validate', async (req, res) => {
 });
 
 // POST /api/job/:id/regenerate
-router.post('/api/job/:id/regenerate', async (req, res) => {
+router.post('/api/job/:id/regenerate', requireAuth, mustHaveAgent, async (req, res) => {
   const jobId = req.params.id;
   const { target, current_vendor, current_internal } = req.body || {};
   let instructions = typeof (req.body || {}).instructions === 'string' ? req.body.instructions.trim() : '';
@@ -318,7 +318,7 @@ router.post('/api/job/:id/regenerate', async (req, res) => {
 });
 
 // POST /api/job/:id/send
-router.post('/api/job/:id/send', async (req, res) => {
+router.post('/api/job/:id/send', requireAuth, mustHaveAgent, async (req, res) => {
   const jobId = req.params.id;
   const { recipient, method = 'copy' } = req.body || {};
   if (!recipient || !['vendor', 'internal', 'both'].includes(recipient)) return res.status(400).json({ error: 'recipient (vendor|internal|both) requis.' });
@@ -342,7 +342,7 @@ router.post('/api/job/:id/send', async (req, res) => {
 });
 
 // POST /api/job/:id/save-edited
-router.post('/api/job/:id/save-edited', async (req, res) => {
+router.post('/api/job/:id/save-edited', requireAuth, mustHaveAgent, async (req, res) => {
   const jobId = req.params.id;
   const { output_vendor_edited, output_internal_edited } = req.body || {};
   if (!supabase) return res.status(503).json({ error: 'Supabase non configuré.' });
