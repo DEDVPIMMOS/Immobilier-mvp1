@@ -115,7 +115,7 @@ async function linkBienToJob(jobId, meta = {}) {
     else {
       const insertBien = { adresse };
       if (agentId) insertBien.agent_id = agentId;
-      const { data: inserted, error } = await supabase.from('biens').insert(insertBien).select('id').single();
+      const { data: inserted, error } = await supabase.from('biens').upsert(insertBien, { onConflict: 'adresse' }).select('id').single();
       if (error) throw error;
       bienId = inserted.id;
     }

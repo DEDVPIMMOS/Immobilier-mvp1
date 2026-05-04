@@ -130,7 +130,7 @@ Tiens compte des erreurs de transcription vocale (Exelmans → Excellent, Sponti
 }
 
 async function createBien(adresse) {
-  const { data: inserted, error } = await supabase.from('biens').insert({ adresse }).select('id').single();
+  const { data: inserted, error } = await supabase.from('biens').upsert({ adresse }, { onConflict: 'adresse' }).select('id').single();
   if (error) { errorLogger.log('[PERSIST]', error instanceof Error ? error : new Error(String(error.message || error))); console.error('[PERSIST] ✗ Insert bien:', error.message); return null; }
   console.log(`[PERSIST] Nouveau bien créé: ${inserted.id} (${adresse})`);
   return inserted.id;
