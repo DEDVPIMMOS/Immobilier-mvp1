@@ -18,7 +18,9 @@ router.get('/api/mvp2/acquereur/:id/matchmaker', async (req, res) => {
 
   try {
     // 1. Charger acquéreur
-    const { data: acq } = await supabase.from('acquereurs').select('id, nom, profil_embedding, profil_resume, prix_ideal, prix_max, points_forts, dealbreakers, objections').eq('id', acqId).single();
+    let acqQ = supabase.from('acquereurs').select('id, nom, profil_embedding, profil_resume, prix_ideal, prix_max, points_forts, dealbreakers, objections').eq('id', acqId);
+    if (req.agentId) acqQ = acqQ.eq('agent_id', req.agentId);
+    const { data: acq } = await acqQ.single();
     if (!acq) return res.status(404).json({ error: 'Acquéreur introuvable.' });
 
     // Générer embedding à la volée si absent
@@ -26,7 +28,7 @@ router.get('/api/mvp2/acquereur/:id/matchmaker', async (req, res) => {
     let embedding = acq.profil_embedding;
     if (!embedding) {
       console.log(`[MATCHMAKER] Génération embedding pour ${acq.nom}...`);
-      const result = await updateAcquereurEmbedding(acqId);
+      const result = await updateAcquereurEmbedding(acqId, req.agentId);
       profilResume = result.profil_resume;
       embedding = `[${result.embedding.join(',')}]`;
     }
@@ -52,12 +54,16 @@ router.get('/api/mvp2/acquereur/:id/matchmaker', async (req, res) => {
     // 3. Filtrer les aberrants
     const prixMax = acq.prix_max ? acq.prix_max * 1.2 : Infinity;
     // Moyenne surface visitée
-    const { data: dossiers } = await supabase.from('dossiers_ab').select('bien_id').eq('acquereur_id', acqId);
+    let dosQ = supabase.from('dossiers_ab').select('bien_id').eq('acquereur_id', acqId);
+    if (req.agentId) dosQ = dosQ.eq('agent_id', req.agentId);
+    const { data: dossiers } = await dosQ;
     let surfaceMin = 0;
     if (dossiers?.length) {
       const bienIds = dossiers.map(d => d.bien_id).filter(Boolean);
       if (bienIds.length) {
-        const { data: biensVisites } = await supabase.from('biens').select('surface').in('id', bienIds);
+        let bvQ = supabase.from('biens').select('surface').in('id', bienIds);
+        if (req.agentId) bvQ = bvQ.eq('agent_id', req.agentId);
+        const { data: biensVisites } = await bvQ;
         const surfaces = (biensVisites || []).map(b => b.surface).filter(Boolean);
         if (surfaces.length) surfaceMin = Math.round(surfaces.reduce((a, b) => a + b, 0) / surfaces.length * 0.7);
       }

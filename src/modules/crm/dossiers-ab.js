@@ -43,35 +43,47 @@ router.get('/api/mvp2/dossier/:id', async (req, res) => {
 
     let acqData = null;
     if (dossier.acquereur_id) {
-      const { data: acq } = await supabase.from('acquereurs').select('*').eq('id', dossier.acquereur_id).single();
+      let acqQ = supabase.from('acquereurs').select('*').eq('id', dossier.acquereur_id);
+      if (req.agentId) acqQ = acqQ.eq('agent_id', req.agentId);
+      const { data: acq } = await acqQ.single();
       acqData = acq;
     }
     let bienData = null;
     if (dossier.bien_id) {
-      const { data: bien } = await supabase.from('biens').select('*').eq('id', dossier.bien_id).single();
+      let bienQ = supabase.from('biens').select('*').eq('id', dossier.bien_id);
+      if (req.agentId) bienQ = bienQ.eq('agent_id', req.agentId);
+      const { data: bien } = await bienQ.single();
       bienData = bien;
     }
 
     // Timeline
     let timeline = [];
-    const { data: tlDossier } = await supabase.from('timeline_events').select('*').eq('dossier_ab_id', dossierId).order('date_event', { ascending: false });
+    let tlDosQ = supabase.from('timeline_events').select('*').eq('dossier_ab_id', dossierId).order('date_event', { ascending: false });
+    if (req.agentId) tlDosQ = tlDosQ.eq('agent_id', req.agentId);
+    const { data: tlDossier } = await tlDosQ;
     if (tlDossier && tlDossier.length > 0) { timeline = tlDossier; }
     else if (dossier.acquereur_id && dossier.bien_id) {
-      const { data: tlAcqBien } = await supabase.from('timeline_events').select('*').eq('acquereur_id', dossier.acquereur_id).eq('bien_id', dossier.bien_id).order('date_event', { ascending: false });
+      let tlAbQ = supabase.from('timeline_events').select('*').eq('acquereur_id', dossier.acquereur_id).eq('bien_id', dossier.bien_id).order('date_event', { ascending: false });
+      if (req.agentId) tlAbQ = tlAbQ.eq('agent_id', req.agentId);
+      const { data: tlAcqBien } = await tlAbQ;
       timeline = tlAcqBien || [];
     }
 
     // Actions
     let actions = [];
     if (dossier.acquereur_id) {
-      const { data: acts } = await supabase.from('actions_suivi').select('*').eq('acquereur_id', dossier.acquereur_id).order('date_prevue', { ascending: true });
+      let actQ = supabase.from('actions_suivi').select('*').eq('acquereur_id', dossier.acquereur_id).order('date_prevue', { ascending: true });
+      if (req.agentId) actQ = actQ.eq('agent_id', req.agentId);
+      const { data: acts } = await actQ;
       actions = acts || [];
     }
 
     // Dernier job
     let lastJob = null;
     if (dossier.dernier_job_id) {
-      const { data: job } = await supabase.from('jobs').select('id, output_vendor, output_internal, structured_output, created_at, input_meta_json').eq('id', dossier.dernier_job_id).single();
+      let jobQ = supabase.from('jobs').select('id, output_vendor, output_internal, structured_output, created_at, input_meta_json').eq('id', dossier.dernier_job_id);
+      if (req.agentId) jobQ = jobQ.eq('agent_id', req.agentId);
+      const { data: job } = await jobQ.single();
       lastJob = job;
     }
 
@@ -94,14 +106,18 @@ router.post('/api/mvp2/dossier/:id/event', async (req, res) => {
   const val = validateGeneric(timelineEventSchema, req.body || {});
   if (!val.ok) return res.status(400).json({ error: val.error });
   try {
-    const { data: dossier } = await supabase.from('dossiers_ab').select('acquereur_id, bien_id').eq('id', dossierId).single();
+    let dosQ = supabase.from('dossiers_ab').select('acquereur_id, bien_id').eq('id', dossierId);
+    if (req.agentId) dosQ = dosQ.eq('agent_id', req.agentId);
+    const { data: dossier } = await dosQ.single();
     if (!dossier) return res.status(404).json({ error: 'Dossier introuvable.' });
     const payload = { dossier_ab_id: dossierId, acquereur_id: dossier.acquereur_id, bien_id: dossier.bien_id, type: val.data.type || 'note', type_event: val.data.type_event || val.data.type || 'note', date: new Date().toISOString(), date_event: new Date().toISOString(), note: val.data.note || '', agent_id: req.agentId, source: val.data.source || 'agent' };
     const { data, error } = await supabase.from('timeline_events').insert(payload).select().single();
     if (error) throw error;
     // Maj statut dossier si type significatif
     if (['contre_visite', 'offre', 'compromis', 'acte_final'].includes(val.data.type_event)) {
-      const { error: errUpd1 } = await supabase.from('dossiers_ab').update({ statut: val.data.type_event }).eq('id', dossierId);
+      let updQ = supabase.from('dossiers_ab').update({ statut: val.data.type_event }).eq('id', dossierId);
+      if (req.agentId) updQ = updQ.eq('agent_id', req.agentId);
+      const { error: errUpd1 } = await updQ;
       if (errUpd1) console.error('[DOSSIER] ✗ update statut dossier:', errUpd1.message);
     }
     return res.status(201).json(data);
@@ -139,7 +155,9 @@ router.get('/api/mvp2/dossier/:id/timeline', async (req, res) => {
   const dossierId = req.params.id;
   if (!isValidUUID(dossierId)) return res.status(400).json({ error: 'ID invalide.' });
   try {
-    const { data, error } = await supabase.from('timeline_events').select('*').eq('dossier_ab_id', dossierId).order('date_event', { ascending: false });
+    let tlQ = supabase.from('timeline_events').select('*').eq('dossier_ab_id', dossierId).order('date_event', { ascending: false });
+    if (req.agentId) tlQ = tlQ.eq('agent_id', req.agentId);
+    const { data, error } = await tlQ;
     if (error) throw error;
     return res.json({ events: data || [] });
   } catch (err) {
@@ -153,13 +171,19 @@ router.get('/api/mvp2/dossier/:acqId/:bienId/timeline', async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Supabase non configuré.' });
   const { acqId, bienId } = req.params;
   try {
-    let { data, error } = await supabase.from('timeline_events').select('*').eq('acquereur_id', acqId).eq('bien_id', bienId).order('date_event', { ascending: false });
+    let tlQ = supabase.from('timeline_events').select('*').eq('acquereur_id', acqId).eq('bien_id', bienId).order('date_event', { ascending: false });
+    if (req.agentId) tlQ = tlQ.eq('agent_id', req.agentId);
+    let { data, error } = await tlQ;
     if (error) throw error;
     if (!data || data.length === 0) {
-      const { data: dos, error: dosErr } = await supabase.from('dossiers_ab').select('id').eq('acquereur_id', acqId).eq('bien_id', bienId).maybeSingle();
+      let dosQ = supabase.from('dossiers_ab').select('id').eq('acquereur_id', acqId).eq('bien_id', bienId);
+      if (req.agentId) dosQ = dosQ.eq('agent_id', req.agentId);
+      const { data: dos, error: dosErr } = await dosQ.maybeSingle();
       if (dosErr) throw dosErr;
       if (dos?.id) {
-        const { data: tlDos, error: tlErr } = await supabase.from('timeline_events').select('*').eq('dossier_ab_id', dos.id).order('date_event', { ascending: false });
+        let tlDosQ = supabase.from('timeline_events').select('*').eq('dossier_ab_id', dos.id).order('date_event', { ascending: false });
+        if (req.agentId) tlDosQ = tlDosQ.eq('agent_id', req.agentId);
+        const { data: tlDos, error: tlErr } = await tlDosQ;
         if (tlErr) throw tlErr;
         data = tlDos || [];
       }
@@ -181,7 +205,9 @@ router.get('/api/mvp2/dossier/:acqId/:bienId/crs', async (req, res) => {
   try {
     const dossier = await findDossierByAcqBien(acqId, bienId, req.agentId);
     if (!dossier || !dossier.dernier_job_id) return res.json({ cr_vendeur: null, cr_interne: null });
-    const { data: job } = await supabase.from('jobs').select('output_vendor, output_internal, output_vendor_edited, output_internal_edited').eq('id', dossier.dernier_job_id).single();
+    let jobQ = supabase.from('jobs').select('output_vendor, output_internal, output_vendor_edited, output_internal_edited').eq('id', dossier.dernier_job_id);
+    if (req.agentId) jobQ = jobQ.eq('agent_id', req.agentId);
+    const { data: job } = await jobQ.single();
     return res.json({ cr_vendeur: job?.output_vendor_edited || job?.output_vendor || null, cr_interne: job?.output_internal_edited || job?.output_internal || null });
   } catch (err) {
     console.error('❌ [MVP2] GET crs:', err);

@@ -39,7 +39,9 @@ router.post('/api/mvp2/dossier/:id/nego', async (req, res) => {
     // Charger le prix du bien (pour prix_initial)
     let prixBien = null;
     if (dossier.bien_id) {
-      const { data: bien } = await supabase.from('biens').select('prix').eq('id', dossier.bien_id).maybeSingle();
+      let bienQ = supabase.from('biens').select('prix').eq('id', dossier.bien_id);
+      if (req.agentId) bienQ = bienQ.eq('agent_id', req.agentId);
+      const { data: bien } = await bienQ.maybeSingle();
       prixBien = bien?.prix || null;
     }
 
@@ -71,24 +73,29 @@ router.post('/api/mvp2/dossier/:id/nego', async (req, res) => {
     updates.intention_score = Math.max(dossier.intention_score || 0, newScore);
     updates.statut = type === 'accord' ? 'compromis' : type === 'refus' ? 'perdu' : 'offre';
 
-    const { data: updated, error: uErr } = await supabase.from('dossiers_ab')
-      .update(updates).eq('id', dossierId).select().maybeSingle();
+    let mainUpd = supabase.from('dossiers_ab').update(updates).eq('id', dossierId);
+    if (req.agentId) mainUpd = mainUpd.eq('agent_id', req.agentId);
+    const { data: updated, error: uErr } = await mainUpd.select().maybeSingle();
 
     // Fallback si colonnes nego_ n'existent pas (erreur colonne)
     if (uErr && uErr.message && uErr.message.includes('column')) {
       console.warn('[NEGO] Colonnes nego_ absentes, fallback minimal');
-      await supabase.from('dossiers_ab').update({
+      let fbUpd = supabase.from('dossiers_ab').update({
         intention_score: updates.intention_score, statut: updates.statut,
       }).eq('id', dossierId);
+      if (req.agentId) fbUpd = fbUpd.eq('agent_id', req.agentId);
+      await fbUpd;
     } else if (uErr) {
       throw uErr;
     }
 
     // Update acquéreur score
     if (dossier.acquereur_id) {
-      await supabase.from('acquereurs').update({
+      let acqUpd = supabase.from('acquereurs').update({
         intention_score: updates.intention_score, statut_suivi: updates.statut,
       }).eq('id', dossier.acquereur_id);
+      if (req.agentId) acqUpd = acqUpd.eq('agent_id', req.agentId);
+      await acqUpd;
     }
 
     // Timeline event
@@ -149,7 +156,9 @@ router.get('/api/mvp2/dossier/:id/nego', async (req, res) => {
     // Prix du bien si pas de nego_prix_initial
     let prixAffiche = prixInitial;
     if (!prixAffiche && dossier.bien_id) {
-      const { data: bien } = await supabase.from('biens').select('prix').eq('id', dossier.bien_id).maybeSingle();
+      let bienQ = supabase.from('biens').select('prix').eq('id', dossier.bien_id);
+      if (req.agentId) bienQ = bienQ.eq('agent_id', req.agentId);
+      const { data: bien } = await bienQ.maybeSingle();
       prixAffiche = bien?.prix || null;
     }
 
