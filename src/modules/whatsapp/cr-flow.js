@@ -2,6 +2,7 @@
 
 const { sendTextMessage, sendQuickReplyButtons } = require('./client');
 const { generateStructuredReports } = require('../pipeline/pipeline');
+const { saveSession } = require('./session-store');
 
 const PRESCORE_BUTTONS = [
   { id: 'prescore_9', title: '🎯 Coup de cœur' },
@@ -18,6 +19,7 @@ async function handlePostVisitCR(from, transcription) {
   session.lastTranscription = transcription;
   session.pendingCR = { transcription, timestamp: Date.now() };
   session.state = 'attente_score_pre_cr';
+  await saveSession(from, session);
 
   console.log(`[WhatsApp] 🎯 CR en attente de scoring (${transcription.length} chars)`);
   await sendQuickReplyButtons(from, 'Quel est ton ressenti sur cet acquéreur ?', PRESCORE_BUTTONS).catch((e) => console.error('[WhatsApp] ✗ Envoi boutons pre-scoring:', e.message));
@@ -32,6 +34,7 @@ async function continueCrGeneration(from, session, score) {
     await sendTextMessage(from, "Je n'ai plus la transcription. Renvoie-moi ton vocal.").catch(() => {});
     session.state = 'idle';
     session.pendingCR = null;
+    await saveSession(from, session);
     return;
   }
 
@@ -41,6 +44,7 @@ async function continueCrGeneration(from, session, score) {
   session.state = 'generation_cr';
   session.preScore = score;
   session.preScoreRessenti = ressenti;
+  await saveSession(from, session);
   console.log(`[WhatsApp] 🤖 Génération CR avec ressenti=${ressenti} (score ${score})`);
   await sendTextMessage(from, 'Je rédige.').catch(() => {});
 
@@ -58,6 +62,7 @@ async function continueCrGeneration(from, session, score) {
   } catch (err) {
     console.error(`[WhatsApp] ❌ CR generation échoué (${((Date.now() - t0) / 1000).toFixed(1)}s):`, err.message);
     session.state = 'idle'; session.pendingCR = null;
+    await saveSession(from, session);
     await sendTextMessage(from, "Je rame. Réessaie dans quelques instants.").catch(() => {});
     return;
   }
@@ -73,6 +78,7 @@ async function continueCrGeneration(from, session, score) {
   if (PLACEHOLDER_RE.test(crVendeur) || PLACEHOLDER_RE.test(crInterne)) {
     console.warn('[WhatsApp] ⚠️ CR contient des placeholders');
     session.state = 'idle'; session.pendingCR = null;
+    await saveSession(from, session);
     await sendTextMessage(from, "Il me manque des détails — adresse, nom de l'acquéreur, tes impressions. Raconte-moi la visite.").catch(() => {});
     return;
   }
@@ -109,6 +115,7 @@ async function continueCrGeneration(from, session, score) {
       session.state = 'attente_selection_bien';
       session.pendingBienCandidats = ids.candidats;
       session.pendingCrPersist = persistSession;
+      await saveSession(from, session);
       const liste = ids.candidats.map((b, i) => `${i + 1}. ${b.adresse}`).join('\n');
       await sendTextMessage(from, `J'ai plusieurs biens qui correspondent, c'est lequel ?\n${liste}`).catch(() => {});
       return;
@@ -121,6 +128,7 @@ async function continueCrGeneration(from, session, score) {
   session.adresse = null;
   session.nomAcquereur = null;
   session.nomProprietaire = null;
+  await saveSession(from, session);
 }
 
 /**
@@ -152,6 +160,7 @@ async function finalizeCrAfterPersist(from, session, ids) {
   session.pendingCR = null;
   session.preScore = null;
   session.preScoreRessenti = null;
+  await saveSession(from, session);
 }
 
 module.exports = { handlePostVisitCR, continueCrGeneration, finalizeCrAfterPersist, PRESCORE_BUTTONS };

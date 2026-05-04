@@ -6,6 +6,7 @@ const { detectAndHandleCommand } = require('./commands');
 const { classifyIntent } = require('./intent-classifier');
 const { handleSelectionBien, handleCorrectionScore } = require('./correction-handlers');
 const { handleCRModification, isPostCrExpired, isExitOk, isExitCancel, isAccidentalClick } = require('./cr-modification');
+const { saveSession } = require('./session-store');
 
 async function handleTextMessage(from, text) {
   const { getSession } = require('./flows');
@@ -36,9 +37,11 @@ async function handleTextMessage(from, text) {
     const no = /^(non|nan|annule|oublie|laisse|stop|pas|surtout\s*pas)\b/i.test(lower);
     if (yes && pending) {
       session.state = 'idle'; session.pendingCommand = null;
+      await saveSession(from, session);
       await detectAndHandleCommand(from, pending);
     } else if (no) {
       session.state = 'idle'; session.pendingCommand = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "C'est annulé.").catch(() => {});
     } else {
       await sendTextMessage(from, "J'ai pas capté. Tu confirmes ou pas ?").catch(() => {});
@@ -50,6 +53,7 @@ async function handleTextMessage(from, text) {
   if (session.state === 'attente_score_pre_cr') {
     if (isExitCancel(trimmed)) {
       session.state = 'idle'; session.pendingCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "Oublié.").catch(() => {});
       return;
     }
@@ -75,24 +79,31 @@ async function handleTextMessage(from, text) {
 
   // État post_cr : classifier avant d'envoyer en modification
   if (session.state === 'post_cr') {
-    if (isPostCrExpired(session)) { session.state = 'idle'; session.lastCR = null; }
-    else if (isAccidentalClick(trimmed)) {
+    if (isPostCrExpired(session)) {
+      session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
+    } else if (isAccidentalClick(trimmed)) {
       session.lastCR = { ...session.lastCR, timestamp: Date.now() };
+      await saveSession(from, session);
       await sendTextMessage(from, "Pas de souci, on garde le CR tel quel.").catch(() => {}); return;
     } else if (isExitOk(trimmed)) {
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "C'est noté.").catch(() => {}); return;
     } else if (isExitCancel(trimmed)) {
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
       await sendTextMessage(from, "Oublié.").catch(() => {}); return;
     } else if (session.modificationExplicite) {
       session.modificationExplicite = false;
+      await saveSession(from, session);
       await handleCRModification(from, trimmed, session); return;
     } else {
       const { intent } = await classifyIntent(trimmed, from);
       console.log(`[ROUTE] post_cr classifier: ${intent}`);
       if (intent === 'modification_cr' || intent === 'correction_cr') { await handleCRModification(from, trimmed, session); return; }
       session.state = 'idle'; session.lastCR = null;
+      await saveSession(from, session);
     }
   }
 
