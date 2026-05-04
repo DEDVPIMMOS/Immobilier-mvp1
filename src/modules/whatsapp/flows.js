@@ -1,21 +1,9 @@
 /** Flows WhatsApp — orchestrateur (importe et réexporte les sous-modules) */
 
-// Session persistée Supabase + cache mémoire Proxy
-const { getSession: _loadSession, saveSession } = require('./session-store');
-const sessionCache = {};
+const { getSession: _loadSession } = require('./session-store');
 
 async function getSession(from) {
-  if (!sessionCache[from]) {
-    const loaded = await _loadSession(from);
-    sessionCache[from] = new Proxy(loaded, {
-      set(obj, prop, value) {
-        obj[prop] = value;
-        saveSession(from, obj).catch(() => {});
-        return true;
-      },
-    });
-  }
-  return sessionCache[from];
+  return _loadSession(from);
 }
 
 // Importer les sous-modules
