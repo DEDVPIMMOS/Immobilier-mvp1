@@ -11,6 +11,8 @@ const errorLog = require('../../shared/error-logger');
 const MAX_PER_RUN = 5;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
+let concurrencyGuard = false;
+
 /**
  * Vérifie et envoie les relances dues
  */
@@ -225,19 +227,24 @@ function startScheduler() {
 
   console.log(`[Scheduler] Démarré — vérification toutes les ${CHECK_INTERVAL_MS / 1000}s`);
 
-  // Première exécution après 30s (laisser le serveur démarrer)
-  setTimeout(() => {
-    checkAndSendRelances().catch((err) =>
-      console.error('[Scheduler] ✗ Première exécution échouée:', err.message),
-    );
-  }, 30000);
+  const runAndReschedule = async () => {
+    if (concurrencyGuard) {
+      setTimeout(runAndReschedule, CHECK_INTERVAL_MS);
+      return;
+    }
+    concurrencyGuard = true;
+    try {
+      await checkAndSendRelances();
+    } catch (err) {
+      console.error('[Scheduler] ✗ Exécution échouée:', err.message);
+    } finally {
+      concurrencyGuard = false;
+      setTimeout(runAndReschedule, CHECK_INTERVAL_MS);
+    }
+  };
 
-  // Puis toutes les 5 minutes
-  setInterval(() => {
-    checkAndSendRelances().catch((err) =>
-      console.error('[Scheduler] ✗ Exécution échouée:', err.message),
-    );
-  }, CHECK_INTERVAL_MS);
+  // Première exécution après 30s (laisser le serveur démarrer)
+  setTimeout(runAndReschedule, 30000);
 }
 
 module.exports = { startScheduler, handleRelanceButton, checkAndSendRelances };
