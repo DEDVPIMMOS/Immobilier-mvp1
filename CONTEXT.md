@@ -1,168 +1,122 @@
-# CONTEXT.md — ImmOS MVP2 — État avril 2026
+# CONTEXT.md — ImmOS Calls — Etat juin 2026
 
 ## Projet
-ImmOS est une suite IA pour agences immobilières haut de gamme françaises.
-3 modules en circuit fermé : CR vocal → CRM intelligent → Matchmaker inter-agences.
-Interface principale : WhatsApp Business API (live).
-Dashboard web = interface secondaire de suivi.
+ImmOS est un outil IA personnel d'analyse d'appels commerciaux B2B.
 
-- **Repo** : `github.com/Awtznator/Immobilier-mvp1`, branche `mvp2`
-- **URL prod** : `https://immobilier-mvp1-production.up.railway.app`
+Arthur fait du cold call pour Design-Me (agence web Rennes — packages site + SEO + maintenance en leasing LOCAM pour PME).
+Apres chaque appel, il envoie l'audio sur WhatsApp.
+ImmOS transcrit, analyse, et renvoie un feedback factuel en moins de 60 secondes.
+
+Objectif immediat : etre utile des le premier appel.
+Objectif long terme : detecter les patterns comportementaux correles aux closes apres 150+ appels.
+
+- **Repo** : `github.com/DEDVPIMMOS/Immobilier-mvp1`
+- **Branche** : `mvp2`
+- **URL prod** : `https://immobilier-mvp2-production.up.railway.app`
 - **Supabase ref** : `fiideudnmdeuwlmyhiut`
-- **WhatsApp Phone ID** : `996058263598598`
 
 ## Stack
 
-| Composant | Technologie |
-|-----------|-------------|
-| Backend | Node.js / Express — server.js ~203 lignes, modules dans src/ |
-| Base de données | Supabase (PostgreSQL) |
-| LLM principal | Groq llama-3.3-70b-versatile |
-| LLM rapide | Groq llama-3.1-8b-instant (intent classifier + tâches légères) |
-| Transcription | Deepgram Nova-2 FR |
-| Enrichissement | Tavily (relances IA + questions générales) |
-| WhatsApp | Meta Business API v21.0 — vérifié, token permanent |
-| Calendar | Google Calendar API |
-| Monitoring | Sentry (instrument.js) |
-| Déploiement | Railway — auto-deploy sur push mvp2 |
-| Frontend | Vanilla HTML/JS, pas de framework |
-| Auth | JWT (AUTH_DISABLED=true en local) |
+| Composant      | Technologie                              |
+|----------------|------------------------------------------|
+| Backend        | Node.js / Express                        |
+| Base donnees   | Supabase (PostgreSQL)                    |
+| Transcription  | Deepgram Nova-2 FR (diarize + utterances)|
+| LLM analyse    | Groq llama-3.3-70b-versatile             |
+| LLM fallback   | Groq llama-3.1-8b-instant                |
+| WhatsApp       | Meta Business API v21.0                  |
+| Deploiement    | Railway — auto-deploy sur push mvp2      |
+| Frontend       | Vanilla HTML/JS                          |
+| Auth           | JWT (AUTH_DISABLED=true en local)         |
+| Monitoring     | Sentry + Better Stack                    |
 
 ## Architecture fichiers
+
 ```
-server.js                          # Entry point Express (~203 lignes)
+server.js                     # Entry point Express
 src/
-  routes/                          # Routes Express modulaires
-    index.js                       # Agrège tous les modules
-    pages.js                       # Pages HTML statiques
-    mvp2.js                        # Routes legacy/stubs
+  routes/                     # Routes Express modulaires
   modules/
-    whatsapp/                      # Interface principale agent
-      agent.js                     # Catch-all conversationnel — Groq 70b + Tavily
-      assistant.js                 # Questions générales immo — Groq 70b + Tavily
-      intent-classifier.js         # Routage intent — 7 catégories, Groq 8b
-      intent-router.js             # Dispatch par intent classifié
-      state-handler.js             # Gestion états session (attente score, etc.)
-      flows.js                     # Orchestrateur (34 lignes, importe sous-modules)
-      cr-flow.js                   # Flow CR post-visite
-      cr-modification.js           # Modification post-CR, boucle correction
-      cr-vendeur-handlers.js       # Handlers CR vendeur hebdo
-      correction-handlers.js       # Corrections CR, sélection bien, score
-      button-handlers.js           # Handlers boutons WhatsApp
-      score-handlers.js            # Scoring 9/6/3
-      notif-handlers.js            # Notifications contextuelles
-      commands.js                  # 5+ commandes texte/vocal
-      query.js                     # Recherche CRM fuzzy multi-mots
-      context.js                   # Contexte agence/agent depuis DB
-      memory.js                    # Mémoire persistante agent — Supabase agent_memory, Groq 8b
-      persist.js                   # Persistance bien/acquéreur/dossier/actions
-      client.js                    # Client WhatsApp API (envoi messages/boutons)
-      routes.js                    # Webhook WhatsApp
-      scheduler.js                 # Scheduler relances polling 5min
-      session-store.js             # Sessions persistées Supabase (TTL 2h)
-    crm/                           # Acquéreurs, biens, dossiers, matchmaker, négociation
-    pipeline/                      # Transcription audio, job pipeline, upload
-    cron/                          # Briefing matin, CR vendeur hebdo, notifications, suivi proactif
-    scoring/                       # Score intention, dégradation temporelle
-    relance/                       # Relances frein-first Tavily + embeddings
-    import/                        # Import CSV CRM
-    auth/                          # JWT agents + admin
-    analytics/                     # Stats KPIs
-    upload/                        # Upload photos via lien WhatsApp sécurisé (token 24h)
-  shared/                          # supabase.js, groq-client.js, helpers.js, error-logger.js, api-tracker.js, transcription.js, llm.js
-public/                            # Frontend vanilla HTML (landing, CRM, dashboard, upload, etc.)
-db/migrations/                     # SQL 001→018 (collision : deux fichiers 011)
-docs/skills/ops-*.md               # 15 skills opérationnels
+    calls/                    # Pipeline analyse appels <- COEUR
+    whatsapp/                 # Reception audio WhatsApp
+    pipeline/                 # Transcription Deepgram
+    crm/                      # Prospects + scoring LOCAM
+    cron/                     # Briefing matin
+    auth/                     # JWT
+    analytics/                # KPIs appels
+  shared/                     # supabase.js, helpers.js
+public/                       # Frontend vanilla HTML
+db/migrations/                # SQL 001->011
 ```
 
-## Ce qui est live et fonctionnel
+## Module calls/ — pipeline principal
 
-### WhatsApp
-- Webhook sécurisé HMAC + dedup message_id
-- Intent classifier : 7 catégories (cr_visite, question_dossier, commande, correction, correction_cr, modification_cr, question_generale, conversation)
-- Intent router : dispatch vers handler spécialisé par intent
-- Flow guidé post-visite : vocal → Deepgram → Groq 70b → CR vendeur + CR manager
-- Persistance auto : bien + acquéreur + job + dossierAB + actions J+2/J+7
-- Scoring agent : boutons 9/6/3 → update DB
-- Recherche CRM fuzzy : "où en est X ?" → résumé dossier complet
-- Catch-all conversationnel Groq 70b (agent.js) avec injection heure Paris + Tavily
-- Assistant questions générales : Groq 70b + Tavily enrichie (météo, immo, loi, marché)
-- Scheduler relances : polling 5min, envoi WhatsApp avec boutons
-- 5+ commandes texte/vocal : visite, CR, offre, perdu, relance dans X jours
-- Google Calendar : création événement sur commande visite
-- Briefing matin, CR vendeur hebdo, notifications contextuelles (crons)
-- Modification post-CR : régénération CR vendeur sur instruction agent
-- Handlers correction : correction info CR, sélection bien, correction score
-- Sessions persistées Supabase : sessions_whatsapp, TTL 2h
-- Mémoire persistante : extraction Groq 8b → table agent_memory
-- Contexte agent : chargé depuis DB, injecté dans prompts
+Flow : audio WhatsApp -> Deepgram (diarize) -> metriques deterministes (Node.js) -> Groq analyse JSON strict -> feedback WhatsApp -> stockage Supabase
 
-### CRM
-- Matchmaker interne v2 : module src/modules/matchmaker/ (scorer/matcher/notifier). Algo déterministe 0-100 (budget 40+10 · pièces 25-15-5 · intention 20-12-5 · dealbreakers éliminatoire · bonus CHAUD+relance 15). Alerte WhatsApp ≥70 sur POST /bien, briefing matin 50-69. Commandes /match [adresse] et /notifier [nom].
-- Suivi négociation : offres, contre-offres, deadline, barre progression
-- Upload photos via lien WhatsApp sécurisé (token 24h → Supabase Storage)
+### Fichiers
 
-### Infrastructure
+| Fichier        | Role                                        |
+|----------------|---------------------------------------------|
+| pipeline.js    | Orchestrateur principal                     |
+| transcribe.js  | Appel Deepgram Nova-2 FR                    |
+| analyze.js     | Prompt Groq — JSON strict, 0 hallucination  |
+| metrics.js     | Metriques deterministes depuis timestamps   |
+| feedback.js    | Formatte message WhatsApp final             |
+
+### Tables Supabase
+
+- calls — appel enregistre, transcript, metriques, analyse, feedback
+- prospects — societe, SIRET, CA estime, locam_eligible
+
+## Ce qui est live
+
+- Webhook WhatsApp securise HMAC + dedup message_id
+- Reception audio -> Deepgram -> Groq -> reponse WA
 - Error logger : /api/health/errors
-- Cron health : /api/health/crons
 - API cost tracker : /api/health/costs
-- Agent metrics : /api/mvp2/track + /api/mvp2/metrics
-- Import CSV : /import
-- Sentry error monitoring
-- Landing page v3 sur /
 
-## Ce qui manque (prochaines tâches)
+## Ce qui est en cours (v1)
 
-1. Commandes 6/7/8 — liste actions, génère relance, contre-visite
-2. Matchmaker inter-agences (réseau externe, commission partagée)
-3. Multi-tenancy activé (agent_id nullable en prod, prévu pas activé)
+Etape 1 : pipeline contenu bout-en-bout
+-> transcript + analyse structure/objections/signaux/LOCAM + feedback WhatsApp
+-> Stockage table calls
 
-## Migrations
+Etape 2 : metriques deterministes
+-> debit, ratio parole/ecoute, silences, interruptions calcules depuis timestamps Deepgram (jamais par le LLM)
 
-18 fichiers SQL (001→018). Collision : deux fichiers numérotés 011.
+Etape 3 : table prospects + association
+-> prospect_id sur chaque call
+-> enrichissement progressif locam_eligible
 
-### Exécutées en prod (confirmé) :
-- 009_dossiers_ab_points_forts_faibles
-- 010_fix_timeline_fk_dossiers_ab + 010_negociation
-- 011_agent_preferences + 011_upload_tokens
-- 012→015 (biens enrichis, pgvector, match RPC, biens champs complets)
+## Ce qui vient apres (ne pas builder maintenant)
 
-## Bugs actifs
+- Briefing matin : 8 prospects a appeler aujourd'hui
+- Patterns comportementaux : apres 150+ appels
+- Dashboard coaching : courbes de progression
+- Consentement enregistrement : phrase orale obligatoire en debut d'appel (RGPD)
 
-- AGENT_PHONE hardcodé scheduler.js:11 — OK mono-agent pilote
-- Cache _rapports cr-vendeur-hebdo — boutons morts si cron pas tourné
+## Contexte Design-Me (client pour les calls)
 
-## Variables d'environnement (22)
+- Cible : PME solvables, CA > 500k, SIRET actif +2 ans, pas de micro-entrepreneurs
+- Offre : site web + SEO + maintenance, 200-400/mois x 24-48 mois via LOCAM
+- LOCAM : partenaire leasing B2B — paie Design-Me upfront, client mensualise
+- Commission Arthur : 25% du contrat total
+- Methode : cold call exclusivement
+
+## Regles critiques Supabase
+
+- Jamais .single() -> toujours .maybeSingle() ou .limit(1) avec check manuel
+- UUID toujours complet — jamais .like() sur UUID
+- Pas de classes JS -> module.exports functions
+- require('dotenv').config() dans tous les scripts
+- MAX_TOKENS Groq >= 8000
+- sanitizeForPrompt() avant tout appel Groq
+
+## Variables d'environnement
+
 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
-GROQ_API_KEY, DEEPGRAM_API_KEY, TAVILY_API_KEY
+GROQ_API_KEY, DEEPGRAM_API_KEY
 WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID
 WHATSAPP_WEBHOOK_VERIFY_TOKEN, WHATSAPP_APP_SECRET
-AGENT_PHONE
-GOOGLE_CLIENT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_CALENDAR_ID
-RESEND_API_KEY, EMAIL_FROM
 JWT_SECRET (ou AUTH_DISABLED=true)
-ADMIN_SECRET, APP_URL, WEBHOOK_URL
-OPENAI_API_KEY (fallback Groq)
-
-## Charte graphique
-
-| Élément | Valeur |
-|---------|--------|
-| Fond | #0f1923 |
-| Accent or | #D4AF37 |
-| Texte | #EBE6DC |
-| Texte secondaire | rgba(235,230,220,0.6) |
-| Bordures | rgba(235,230,220,0.12) |
-| Succès | #10B981 |
-| Warning | #F59E0B |
-| Erreur | #EF4444 |
-| Font titres | Playfair Display |
-| Font body | Inter |
-
-## Contexte pilote
-
-- Pilote : agence de l'oncle d'Arthur — pas encore démarré
-- Meta Business : vérifié, token permanent actif
-- Objectif : produit stable avant premier usage terrain
-- Règle : finir et stabiliser avant d'ajouter des features
-- Multi-tenancy : prévu, pas activé — agent_id nullable en prod
+ADMIN_SECRET, APP_URL

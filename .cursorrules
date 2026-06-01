@@ -28,4 +28,5 @@
 - Frontend : var+function(){} sauf dashboard/seed/import (const/let+arrows)
 - Supabase : .maybeSingle(), .order(), .range() pour pagination
 - WhatsApp : UUID complet dans les IDs boutons, max 3 boutons, titre max 20 chars
-- Charte : fond #0B0D10, accent #C9B88C, texte #EBE6DC, titres Cormorant Garamond, body DM Sans
+- Charte : fond #0f1923, accent #D4AF37, texte #EBE6DC, texte secondaire rgba(235,230,220,0.6), bordures rgba(235,230,220,0.12), succes #10B981, warning #F59E0B, erreur #EF4444, titres Playfair Display, body Inter
+- Module principal : src/modules/calls/ (analyse appels B2B)
