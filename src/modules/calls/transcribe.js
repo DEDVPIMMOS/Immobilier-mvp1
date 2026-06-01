@@ -73,6 +73,7 @@ async function transcribeAudio(audioBuffer, mimeType) {
         transcript_raw,
         transcript_diarized,
         utterances,
+        words,
         audio_duration_sec: duration,
         diarisation_fiable,
       };

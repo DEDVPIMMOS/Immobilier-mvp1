@@ -13,15 +13,50 @@ function formatDuration(seconds) {
 }
 
 /**
+ * Formatte la section CHIFFRES depuis les metriques deterministes.
+ */
+function formatMetricsSection(metrics) {
+  if (!metrics) return [];
+  const lines = [];
+  lines.push('CHIFFRES');
+
+  if (metrics.ratio_parole_commercial != null) {
+    lines.push(`\u23F1\uFE0F Tu as parle ${metrics.ratio_parole_commercial}% du temps`);
+  } else {
+    lines.push('\u26A0\uFE0F Ratio indisponible (1 locuteur detecte)');
+  }
+
+  if (metrics.debit_commercial_mpm != null) {
+    lines.push(`\u{1F5E3}\uFE0F Debit : ${metrics.debit_commercial_mpm} mots/min`);
+  }
+
+  if (metrics.nb_silences != null) {
+    const maxStr = metrics.duree_silence_max_sec != null ? ` (max ${metrics.duree_silence_max_sec}s)` : '';
+    lines.push(`\u{1F507} ${metrics.nb_silences} silences >2s${maxStr}`);
+  }
+
+  if (metrics.nb_interruptions_commercial != null) {
+    lines.push(`\u2702\uFE0F Tu as coupe le prospect ${metrics.nb_interruptions_commercial} fois`);
+  }
+
+  if (metrics.nb_questions_commercial != null) {
+    lines.push(`\u2753 ${metrics.nb_questions_commercial} questions posees`);
+  }
+
+  return lines;
+}
+
+/**
  * Formatte le feedback WhatsApp a partir de l'analyse et des metriques.
  * @param {Object} opts
  * @param {Object|null} opts.analysis - Resultat de analyze.js
+ * @param {Object|null} opts.metrics - Resultat de metrics.js
  * @param {number} opts.duration - Duree audio en secondes
  * @param {boolean} opts.diarisation_fiable - Diarisation fiable ou non
  * @param {string} [opts.nom_entreprise] - Nom du prospect si connu
  * @returns {string} Message WhatsApp formate
  */
-function formatFeedback({ analysis, duration, diarisation_fiable, nom_entreprise }) {
+function formatFeedback({ analysis, metrics, duration, diarisation_fiable, nom_entreprise }) {
   const label = nom_entreprise || 'Prospect';
   const dur = formatDuration(duration);
   const lines = [];
@@ -30,6 +65,13 @@ function formatFeedback({ analysis, duration, diarisation_fiable, nom_entreprise
 
   if (!diarisation_fiable) {
     lines.push('\u26A0\uFE0F Diarisation partielle (1 locuteur detecte)');
+  }
+
+  // CHIFFRES
+  const metricsLines = formatMetricsSection(metrics);
+  if (metricsLines.length > 0) {
+    lines.push('');
+    lines.push(...metricsLines);
   }
 
   if (!analysis) {

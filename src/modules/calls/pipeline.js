@@ -5,6 +5,7 @@
 const { supabase } = require('../../shared/supabase');
 const { transcribeAudio } = require('./transcribe');
 const { analyzeTranscript } = require('./analyze');
+const { computeMetrics } = require('./metrics');
 const { formatFeedback } = require('./feedback');
 const errorLog = require('../../shared/error-logger');
 
@@ -83,14 +84,23 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
     await updateStatus(callId, 'ANALYZING');
     const analysis = await analyzeTranscript(transcription.utterances);
 
-    // 5. Formater feedback
+    // 5. Metriques deterministes
+    const metrics = computeMetrics(
+      transcription.utterances,
+      transcription.words,
+      analysis?.commercial_speaker_label,
+      transcription.diarisation_fiable
+    );
+
+    // 6. Formater feedback
     const feedback = formatFeedback({
       analysis,
+      metrics,
       duration: transcription.audio_duration_sec,
       diarisation_fiable: transcription.diarisation_fiable,
     });
 
-    // 6. Persister
+    // 7. Persister
     await finishCall(callId, {
       status: 'DONE',
       transcript_raw: transcription.transcript_raw,
@@ -100,6 +110,7 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
       diarisation_fiable: transcription.diarisation_fiable,
       audio_duration_sec: transcription.audio_duration_sec,
       analysis: analysis,
+      metrics: metrics,
       analyse_partielle: analysis === null,
       feedback_whatsapp: feedback,
     });
