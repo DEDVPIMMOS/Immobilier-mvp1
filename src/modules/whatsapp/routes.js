@@ -474,8 +474,10 @@ router.post('/webhook/whatsapp', async (req, res) => {
         const { getSession } = require('./flows');
         const { tryHandleByRules } = require('./intent');
         const cleaned = textBody.trim();
-        // /appel → arme l'attente d'un audio d'appel commercial
-        if (/^\/appel\b/i.test(cleaned)) {
+        console.log('[CALLS DEBUG] textBody:', JSON.stringify(textBody));
+        console.log('[CALLS DEBUG] cleaned:', JSON.stringify(cleaned));
+        // /appel ou appel → arme l'attente d'un audio d'appel commercial
+        if (/^\/?\bappel\b/i.test(cleaned)) {
           await handleAppelCommand(from);
           return;
         }
