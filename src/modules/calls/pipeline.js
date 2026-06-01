@@ -1,0 +1,121 @@
+/**
+ * calls/pipeline.js — Orchestrateur principal analyse d'appels B2B
+ */
+
+const { supabase } = require('../../shared/supabase');
+const { transcribeAudio } = require('./transcribe');
+const { analyzeTranscript } = require('./analyze');
+const { formatFeedback } = require('./feedback');
+const errorLog = require('../../shared/error-logger');
+
+/**
+ * Met a jour le status d'un call en DB
+ */
+async function updateStatus(callId, status) {
+  const { error } = await supabase
+    .from('calls')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', callId);
+  if (error) console.warn(`[calls/pipeline] updateStatus ${status} failed:`, error.message);
+}
+
+/**
+ * Finalise un call avec les donnees fournies
+ */
+async function finishCall(callId, data) {
+  const { error } = await supabase
+    .from('calls')
+    .update({ ...data, updated_at: new Date().toISOString() })
+    .eq('id', callId);
+  if (error) console.error(`[calls/pipeline] finishCall failed:`, error.message);
+}
+
+/**
+ * Pipeline complet : audio -> transcription -> analyse -> feedback
+ * @param {Buffer} audioBuffer - Buffer audio brut
+ * @param {string} waMessageId - WhatsApp message_id pour dedup
+ * @param {string} [mimeType] - Type MIME audio
+ * @returns {string} Feedback WhatsApp formate
+ */
+async function processCall(audioBuffer, waMessageId, mimeType) {
+  if (!supabase) throw new Error('Supabase non configure');
+
+  // 1. Creer le job en DB
+  const { data: callData, error: insertErr } = await supabase
+    .from('calls')
+    .insert({
+      status: 'PENDING',
+      whatsapp_message_id: waMessageId,
+    })
+    .select()
+    .maybeSingle();
+
+  if (insertErr || !callData) {
+    const err = new Error(`Insert call failed: ${insertErr?.message || 'no data'}`);
+    errorLog.log('calls-pipeline', err);
+    throw err;
+  }
+
+  const callId = callData.id;
+  console.log(`[calls/pipeline] Call ${callId} created — PENDING`);
+
+  try {
+    // 2. Transcription Deepgram
+    await updateStatus(callId, 'TRANSCRIBING');
+    const transcription = await transcribeAudio(audioBuffer, mimeType);
+
+    // 3. Verification duree minimale
+    const wordCount = transcription.transcript_raw?.split(/\s+/).length || 0;
+    if (wordCount < 20) {
+      const shortMsg = '\u23F1\uFE0F Appel trop court pour analyse.';
+      await finishCall(callId, {
+        status: 'DONE',
+        transcript_raw: transcription.transcript_raw,
+        audio_duration_sec: transcription.audio_duration_sec,
+        diarisation_fiable: transcription.diarisation_fiable,
+        feedback_whatsapp: shortMsg,
+      });
+      console.log(`[calls/pipeline] Call ${callId} — trop court (${wordCount} mots)`);
+      return shortMsg;
+    }
+
+    // 4. Analyse Groq
+    await updateStatus(callId, 'ANALYZING');
+    const analysis = await analyzeTranscript(transcription.utterances);
+
+    // 5. Formater feedback
+    const feedback = formatFeedback({
+      analysis,
+      duration: transcription.audio_duration_sec,
+      diarisation_fiable: transcription.diarisation_fiable,
+    });
+
+    // 6. Persister
+    await finishCall(callId, {
+      status: 'DONE',
+      transcript_raw: transcription.transcript_raw,
+      transcript_diarized: transcription.transcript_diarized,
+      utterances: transcription.utterances,
+      commercial_speaker_label: analysis?.commercial_speaker_label,
+      diarisation_fiable: transcription.diarisation_fiable,
+      audio_duration_sec: transcription.audio_duration_sec,
+      analysis: analysis,
+      analyse_partielle: analysis === null,
+      feedback_whatsapp: feedback,
+    });
+
+    console.log(`[calls/pipeline] Call ${callId} — DONE`);
+    return feedback;
+
+  } catch (err) {
+    console.error(`[calls/pipeline] Call ${callId} FAILED:`, err.message);
+    await finishCall(callId, {
+      status: 'FAILED',
+      error_step: err.error_step || 'unknown',
+      error_message: err.message,
+    });
+    throw err;
+  }
+}
+
+module.exports = { processCall };

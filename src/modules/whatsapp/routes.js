@@ -132,6 +132,7 @@ async function isMessageDuplicate(messageId) {
 
 const fs = require('fs');
 const Groq = require('groq-sdk');
+const { processCall } = require('../calls/pipeline');
 
 /** Groq Whisper — transcription principale */
 async function transcribeWithWhisper(buffer) {
@@ -219,6 +220,24 @@ async function handleAudioMessage(msg) {
     await sendTextMessage(from, "Échec du téléchargement du vocal. Réessaie.").catch((e) =>
       console.error('[WhatsApp] ✗ Envoi message erreur échoué:', e.message),
     );
+    return;
+  }
+
+  // Calls pipeline — audio d'appel commercial B2B
+  if (session.state === 'attente_appel_audio') {
+    session.state = 'idle';
+    console.log(`[WhatsApp] 📞 Calls pipeline — audio reçu de ${from}`);
+    try {
+      const feedback = await processCall(buffer, msg.id, mimeType);
+      await sendTextMessage(from, feedback).catch(() => {});
+    } catch (err) {
+      console.error('[WhatsApp] ✗ Calls pipeline failed:', err.message);
+      if (err.error_step === 'transcription') {
+        await sendTextMessage(from, "Transcription impossible, réenvoie l'audio.").catch(() => {});
+      } else {
+        await sendTextMessage(from, "Erreur pendant l'analyse. Réessaie.").catch(() => {});
+      }
+    }
     return;
   }
 
@@ -470,6 +489,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
         const { getSession } = require('./flows');
         const { tryHandleByRules } = require('./intent');
         const cleaned = textBody.trim();
+        // /appel → arme l'attente d'un audio d'appel commercial
+        if (/^\/appel\b/i.test(cleaned)) {
+          const session = await getSession(from);
+          session.state = 'attente_appel_audio';
+          await sendTextMessage(from, "OK, envoie l'audio de ton appel.").catch(() => {});
+          return;
+        }
         // /qualification → arme l'attente du vocal
         if (/^\/qualification\b/i.test(cleaned)) {
           const session = await getSession(from);

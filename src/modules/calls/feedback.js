@@ -1,0 +1,93 @@
+/**
+ * calls/feedback.js — Formatte le message WhatsApp final
+ */
+
+/**
+ * Formate la duree en mm:ss
+ */
+function formatDuration(seconds) {
+  if (!seconds || seconds <= 0) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * Formatte le feedback WhatsApp a partir de l'analyse et des metriques.
+ * @param {Object} opts
+ * @param {Object|null} opts.analysis - Resultat de analyze.js
+ * @param {number} opts.duration - Duree audio en secondes
+ * @param {boolean} opts.diarisation_fiable - Diarisation fiable ou non
+ * @param {string} [opts.nom_entreprise] - Nom du prospect si connu
+ * @returns {string} Message WhatsApp formate
+ */
+function formatFeedback({ analysis, duration, diarisation_fiable, nom_entreprise }) {
+  const label = nom_entreprise || 'Prospect';
+  const dur = formatDuration(duration);
+  const lines = [];
+
+  lines.push(`\u{1F4DE} Appel analyse \u2014 ${label} \u00B7 ${dur}`);
+
+  if (!diarisation_fiable) {
+    lines.push('\u26A0\uFE0F Diarisation partielle (1 locuteur detecte)');
+  }
+
+  if (!analysis) {
+    lines.push('');
+    lines.push('\u26A0\uFE0F Analyse indisponible — transcript enregistre.');
+    return lines.join('\n');
+  }
+
+  const struct = analysis.structure || {};
+  const objections = analysis.objections || [];
+  const signaux = analysis.signaux_prospect || {};
+  const locam = analysis.locam_eligibilite || {};
+
+  // DEROULE
+  lines.push('');
+  lines.push('DEROULE');
+  if (struct.ordre_etapes && struct.ordre_etapes.length > 0) {
+    lines.push(struct.ordre_etapes.join(' \u2192 '));
+  }
+  if (struct.pitch_prix_timing === 'tot') {
+    lines.push('\u{1F4B0} Prix annonce avant decouverte du besoin');
+  }
+  if (struct.tentative_closing === false) {
+    lines.push('\u{1F3AF} Closing : non tente');
+  }
+
+  // OBJECTIONS
+  lines.push('');
+  lines.push('OBJECTIONS');
+  if (objections.length === 0) {
+    lines.push('Aucune objection detectee');
+  } else {
+    for (const obj of objections) {
+      lines.push(`\u2022 "${obj.objection}" \u2192 ${obj.qualite_reponse}`);
+    }
+  }
+
+  // PROSPECT
+  lines.push('');
+  lines.push(`PROSPECT : ${signaux.temperature || 'indetermine'}`);
+  if (signaux.moments_bascule && signaux.moments_bascule.length > 0) {
+    lines.push(signaux.moments_bascule[0]);
+  }
+
+  // LOCAM
+  lines.push('');
+  lines.push(`LOCAM : ${locam.evaluation || 'non_aborde'}`);
+  if (locam.indices_positifs && locam.indices_positifs.length > 0) {
+    lines.push(locam.indices_positifs[0]);
+  }
+  if (locam.indices_negatifs && locam.indices_negatifs.length > 0) {
+    lines.push(locam.indices_negatifs[0]);
+  }
+
+  lines.push('');
+  lines.push('\u2014 Faits bruts. Tu tires les conclusions.');
+
+  return lines.join('\n');
+}
+
+module.exports = { formatFeedback };
