@@ -2,6 +2,14 @@
  * calls/feedback.js — Formatte le message WhatsApp final
  */
 
+// Libelles lisibles pour le champ resultat des objections (non_resolu = pas affiche)
+const RESULTAT_LABELS = {
+  redirection: 'redirection obtenue',
+  rappel_fixe: 'rappel fixe',
+  convaincu: 'prospect convaincu',
+  raccroche: 'prospect a raccroche',
+};
+
 /**
  * Formate la duree en mm:ss
  */
@@ -106,6 +114,9 @@ function formatFeedback({ analysis, metrics, duration, diarisation_fiable, nom_e
   } else {
     for (const obj of objections) {
       lines.push(`\u2022 "${obj.objection}" \u2192 ${obj.qualite_reponse}`);
+      if (obj.resultat && obj.resultat !== 'non_resolu') {
+        lines.push(`  \u21b3 ${RESULTAT_LABELS[obj.resultat] || obj.resultat}`);
+      }
     }
   }
 
