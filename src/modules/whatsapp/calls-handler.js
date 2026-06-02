@@ -5,6 +5,7 @@
 const { processCall } = require('../calls/pipeline');
 const { downloadMedia, sendTextMessage } = require('./client');
 const { getSession } = require('./flows');
+const { saveSession } = require('./session-store');
 
 /**
  * Gere la commande /appel : arme la session en attente d'un audio d'appel.
@@ -14,6 +15,7 @@ const { getSession } = require('./flows');
 async function handleAppelCommand(from) {
   const session = await getSession(from);
   session.state = 'attente_appel_audio';
+  await saveSession(from, session);
   await sendTextMessage(from, "OK, envoie l'audio de ton appel.").catch(() => {});
 }
 
