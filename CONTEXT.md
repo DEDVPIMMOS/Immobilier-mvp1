@@ -34,8 +34,8 @@ Immos organise la journée d'Arthur et la **recalcule à chaque vocal**, pas une
 
 **Sources du planning :**
 
-- **Brief matinal** : à l'arrivée, Immos pull l'API (`GET /leads`) → nouveaux leads, leads non répondus la veille (NRP_1/2/3), RDV du jour (RDV_PRIS). Il propose un ordre d'appels priorisé par statut + fenêtre horaire du secteur (§11bis).
-- **Planning dicté par Arthur** : ses RDV et l'ordre qu'il veut. C'est la source de vérité des heures (voir question ouverte §4 : l'heure de RDV n'est peut-être pas dans l'API).
+- **Brief matinal** : à l'arrivée, Immos pull l'API (`GET /leads`) → nouveaux leads, leads non répondus la veille (NRP_1/2/3), RDV du jour (RDV_PRIS). Il propose un ordre d'appels priorisé par statut + fenêtre horaire du métier (§11bis).
+- **Planning dicté par Arthur** : ses RDV et l'ordre qu'il veut. C'est la source de vérité des heures (voir §4 : l'heure de RDV n'est pas dans l'API).
 
 **Nature des créneaux = RDV souples.** Le prospect est dispo à l'heure convenue, mais un léger retard n'est pas un drame. Donc Immos :
 
@@ -63,30 +63,32 @@ Tant que `prospect_id` n'est pas peuplé, pas de mémoire inter-appels (pas de d
 
 -----
 
-## 3. Enums Snapss — STABLE
+## 3. Enums Snapss — STABLE (valeurs machine RÉELLES de l'API)
 
-À utiliser **verbatim**. Toute écriture CRM doit être validée contre ces listes.
+À utiliser **verbatim**. Immos parle français à Arthur mais lit/écrit les **codes machine** à l'API.
 
-**Statuts pipeline — VALEURS API** (à écrire via `PATCH /leads/:id/status`), dans l'ordre :
+**Statuts pipeline — valeurs API** (`PATCH /leads/:id/status`, corps `{ "statut": "…" }`), dans l'ordre :
 `NOUVEAU` → `APPELER` → `NRP_1` → `NRP_2` → `NRP_3` → `RDV_PRIS` → `NO_SHOW` → `DEMO_FAITE` → `A_CLOSER` → `GAGNE` → `PERDU`
 
-> ⚠️ Ce sont les **valeurs machine** de l'API, PAS les libellés affichés dans le CRM (« Nouveau », « À appeler », « Pas de réponse 1 », « RDV pris », « Gagné »…). Immos écrit la valeur machine, jamais le libellé français.
-> `NRP_N` = nombre de tentatives d'appel (1 essai = `NRP_1`). Immos lit le statut courant via l'API et **incrémente** (`NRP_1` → `NRP_2`). Ne jamais deviner N à l'aveugle.
+> `NRP_N` = nombre de tentatives d'appel. Immos lit le statut courant via l'API et **incrémente** (`NRP_1` → `NRP_2`). Ne jamais deviner N à l'aveugle. (`NO_SHOW` et `DEMO_FAITE` valides mais absents des leads actuels — normal, pipeline jeune.)
 
-**Secteurs (7)** :
-`Restaurant / Café` · `Coiffeur / Barbier` · `Institut / Spa` · `Coach / Salle de sport` · `Boutique / Retail` · `Tatoueur` · `Autre commerce`
+**Secteur** — champ `secteur` (grande catégorie, 5 valeurs) : `RESTAURANT` · `WELLNESS` · `AUTRE` · `SERVICE` · `RETAIL` (peut être `null`)
 
-**Freins (5 catégories — le prospect en choisit exactement 2)** :
+**Métier** — champ `metier` (détail fin, 7 valeurs) : `restaurant` · `coiffeur` · `autre` · `institut` · `tatoueur` · `coach` · `retail` (peut être `null`)
 
-|Catégorie     |Libellé                                |
-|--------------|---------------------------------------|
-|MODERNISATION |Carte de fidélité papier dépassée      |
-|CARTE FIDÉLITÉ|Aucun programme de fidélité aujourd'hui|
-|RÉCURRENCE    |Trop de clients qui ne reviennent pas  |
-|ACTIVATION    |Promos sans aucun impact               |
-|CANAL DIRECT  |Ne communique pas avec ses clients     |
+> C'est `metier` (pas `secteur`) qu'il faut croiser avec les créneaux horaires §11bis.
 
-> Les frustrations sont déjà en clair dans le CRM → Immos les **lit**, ne les re-déduit pas.
+**Frustrations** — champ `frustrations` (array, 0 à 2 codes, PAS « exactement 2 ») :
+
+|Code API          |Libellé (pour Arthur)                  |
+|------------------|---------------------------------------|
+|`paper_card`      |Carte de fidélité papier dépassée      |
+|`no_loyalty`      |Aucun programme de fidélité aujourd'hui|
+|`no_return`       |Trop de clients qui ne reviennent pas  |
+|`promos_no_impact`|Promos sans aucun impact               |
+|`no_communication`|Ne communique pas avec ses clients     |
+
+> `frustrations` n'apparaît que dans `GET /leads/:id`, pas dans la liste `GET /leads`. Immos les **lit** depuis l'API, ne les re-déduit pas. Un lead peut en avoir 0, 1 ou 2.
 
 -----
 
@@ -120,11 +122,14 @@ Les codes promo sont des `promoType` typés, pas des codes à générer. Résout
 
 > ⚠️ **`close` est gelé** tant que la structure de commission n'est pas écrite (§10). `POST /leads/:id/close` déclenche le calcul de commission dans le système Snapss. Ne pas automatiser de close via Immos avant accord écrit sur la com — sinon on clôture dans un barème non validé. V1 : close manuel par Arthur dans le portail.
 
-**Question ouverte (à vérifier au 1er appel lecture)**
+**Forme des réponses (relevé réel)**
 
-`GET /leads/:id` sur un lead `RDV_PRIS` renvoie-t-il l'heure du RDV ?
-- Si oui → Immos lit l'heure via l'API, planning auto.
-- Si non → l'heure vient du vocal d'Arthur (il la dicte), Immos devient source du planning. Test inoffensif (lecture seule) à faire en premier.
+- `GET /leads` → **array de 153 leads** (pas d'enveloppe). 11 champs/lead : `id` (uuid), `nom`, `email`, `telephone` (formats variables), `entreprise`, `secteur`, `statut`, `createdAt`, `segment`, `metier`, `paymentPending`. **Pas de `frustrations` ici.**
+- `GET /leads/:id` → enveloppe **`{ lead, notes, deal }`**. `lead` a en plus : `frustrations` (array de codes §3), `website`, `affiliateId`, `convertedAt` ; mais **pas** `paymentPending`. `notes` = array `{ id, action, createdAt }`. `deal` souvent `null`. → Pour les frustrations et les notes, taper `GET /leads/:id`, pas la liste.
+
+**Heure de RDV — PAS dans l'API (vérifié)**
+
+Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** dans une note (ex. « Demain à la mm heure »), non typé, souvent vague. → Branche « Si non » : l'heure du RDV vient du **vocal d'Arthur**, Immos est la source du planning. Arthur doit dicter l'heure quand il prend un RDV.
 
 -----
 
@@ -216,16 +221,16 @@ Les codes promo sont des `promoType` typés, pas des codes à générer. Résout
 
 ## 10. Pricing & commission Snapss
 
-**Pricing** (annuel) : Plus 49 €/mois · Enterprise 89 €/mois · Ultimate 499 €/mois (mensuel sans engagement : 59 / 107 / 599). *(Écart annuel/mensuel ≈ 17 %, pas 20 %.)*
+**Pricing** (annuel) : Plus 49 €/mois · Enterprise 89 €/mois · Ultimate 499 €/mois (mensuel sans engagement : 59 / 107 / 599). *(Écart annuel/mensuel ≈ 17 %.)*
 
-**Commission Arthur — TBD (en attente du dirigeant)** : structure annoncée = « sans engagement = 2× le mensuel » / « trimestriel ou annuel = 30 % du total », mais **non résolu** : one-shot ou récurrent ? clawback si résiliation rapide ? règle d'arrondi ? → **Ne pas coder de calculateur de commission tant que ce n'est pas confirmé.**
+**Commission Arthur** : `GET /me` renvoie `commissionRate: 0.3` → **30 % actuellement actif** dans le système Snapss (et `userDiscountRate: 0`). C'est la valeur de référence vérifiable. Toute renégociation se discute contre ce fait (le système dit 30 %), pas contre du déclaratif. Détail one-shot / récurrent / clawback : à figer par écrit avec Henri si la structure évolue. **Ne pas coder de calculateur de commission** : le calcul est fait côté Snapss au `close`.
 
 -----
 
 ## 11. TBD — en attente (ne pas construire dessus)
 
 - **Structure de commission + propriété d'Immos** : à acter PAR ÉCRIT avec Henri avant toute écriture CRM en production, et surtout avant tout close via API (§10).
-- **Heure de RDV** dans `GET /leads/:id` : à vérifier au test API (§4).
+- **Heure de RDV** dans `GET /leads/:id` : vérifié — absente de l'API (§4).
 - **Cadre data/RGPD** : engagement écrit (données utilisées pour le closing Snapss uniquement).
 - *Résolus depuis la doc API* : clé API (obtenue, à régénérer si exposée), `id` lead, source des codes promo (`promoType`), statuts machine, retention-bonus natif.
 
