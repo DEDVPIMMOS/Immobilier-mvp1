@@ -77,7 +77,7 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
         feedback_whatsapp: shortMsg,
       });
       console.log(`[calls/pipeline] Call ${callId} — trop court (${wordCount} mots)`);
-      return shortMsg;
+      return { callId, analysis: null, feedback: shortMsg, tooShort: true, duration: transcription.audio_duration_sec };
     }
 
     // 4. Analyse Groq
@@ -116,7 +116,7 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
     });
 
     console.log(`[calls/pipeline] Call ${callId} — DONE`);
-    return feedback;
+    return { callId, analysis, feedback, tooShort: false, duration: transcription.audio_duration_sec };
 
   } catch (err) {
     console.error(`[calls/pipeline] Call ${callId} FAILED:`, err.message);

@@ -132,7 +132,7 @@ async function isMessageDuplicate(messageId) {
 
 const fs = require('fs');
 const Groq = require('groq-sdk');
-const { handleAppelCommand, handleCallAudio } = require('./calls-handler');
+const { handleAppelCommand, handleCallAudio, handleLeadConfirmation } = require('./calls-handler');
 
 /** Groq Whisper — transcription principale */
 async function transcribeWithWhisper(buffer) {
@@ -498,6 +498,10 @@ router.post('/webhook/whatsapp', async (req, res) => {
           return;
         }
         const session = await getSession(from);
+        // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
+        if (session.state === 'attente_confirmation_lead') {
+          if (await handleLeadConfirmation(from, cleaned)) return;
+        }
         // Si état actif → pas de pré-filtre, on respecte le flow
         if (session.state && session.state !== 'idle') {
           await handleTextMessage(from, textBody);
