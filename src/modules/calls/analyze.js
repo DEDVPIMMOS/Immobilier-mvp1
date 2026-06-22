@@ -1,91 +1,143 @@
 /**
- * calls/analyze.js — Analyse Groq JSON strict d'un transcript diarise
+ * calls/analyze.js — Cerveau d'analyse d'un vocal post-call Snapss.
+ * Plomberie Groq conservée (fallback 70b→8b, timeout). Prompt + schéma JSON = cible Snapss (CONTEXT §5).
+ * Produit ET valide le JSON (CONTEXT §3) AVANT stockage — aucune écriture vers l'API Snapss ici.
  */
 
 const { callGroq, extractContent } = require('../../shared/groq-client');
 const { sanitizeForPrompt, extractFirstJSON } = require('../../shared/helpers');
 const errorLog = require('../../shared/error-logger');
 
-const SYSTEM_PROMPT = `Tu es un analyste d'appels commerciaux B2B. Tu reçois la transcription diarisée d'un appel de prospection téléphonique (vente de sites web + SEO en leasing aux PME françaises). Deux locuteurs : le commercial et le prospect.
+// --- Enums machine (CONTEXT §3) — source de vérité pour la validation ---
+const STATUTS = ['NOUVEAU', 'APPELER', 'NRP_1', 'NRP_2', 'NRP_3', 'RDV_PRIS', 'NO_SHOW', 'DEMO_FAITE', 'A_CLOSER', 'GAGNE', 'PERDU'];
+const SECTEURS = ['RESTAURANT', 'WELLNESS', 'AUTRE', 'SERVICE', 'RETAIL'];
+const FRUSTRATIONS = ['paper_card', 'no_loyalty', 'no_return', 'promos_no_impact', 'no_communication'];
+const TEMPERATURES = ['chaud', 'tiede', 'froid', 'indetermine'];
+const TAILLES = ['gros', 'petit', 'indetermine'];
+const OFFRES = ['app_complete', 'lite', 'indetermine'];
+const MESSAGES = ['code_promo', 'recap', 'aucun'];
 
-RÈGLE ABSOLUE : tu n'analyses QUE ce qui est écrit dans le transcript. Tu n'évalues JAMAIS le ton, l'émotion, l'assurance, le rythme ou la voix — tu ne les entends pas, tu lis du texte. Si une information n'est pas présente, tu renvoies null ou "non observé". Tu n'inventes rien, tu ne supposes rien, tu ne complètes pas.
+const SYSTEM_PROMPT = `Tu es l'assistant d'analyse d'Arthur, commercial chez Snapss (plateforme de fidélité digitale B2B). Tu reçois la transcription d'un VOCAL que TU dois traiter comme le compte-rendu d'Arthur APRÈS un appel : il raconte, en français parlé et parfois approximatif, comment l'appel avec un prospect s'est passé. Ce n'est PAS l'enregistrement de l'appel lui-même, c'est le récit d'Arthur.
 
-Tu identifies d'abord lequel des deux locuteurs est le COMMERCIAL : c'est celui qui présente l'offre (site web, SEO, leasing, Design-Me).
+RÈGLE ABSOLUE : tu n'extrais QUE ce qui est dit explicitement dans le vocal. Tu n'inventes rien, tu ne déduis rien d'un savoir externe. Si une information n'est pas dite, le champ vaut null (ou [] pour les listes). N'évalue jamais le ton de voix : tu lis du texte.
 
-DÉFINITIONS IMPORTANTES :
+Snapss vend un programme de fidélité digital aux commerces. Offre binaire : gros besoin → "app_complete" (app + beaucoup de cartes) ; petit besoin → "lite" (moins de cartes, pas d'app). Si indéterminable → "indetermine".
 
-qualite_reponse :
-- "traitee" : le commercial a répondu à l'objection ET obtenu l'un de ces résultats : prospect convaincu, redirection vers le bon interlocuteur, rappel avec date fixée, ou engagement concret du prospect
-- "esquivee" : le commercial a répondu à côté, minimisé sans traiter le fond, ou changé de sujet sans résoudre l'objection
-- "ignoree" : le commercial n'a pas répondu du tout à l'objection
-
-temperature prospect :
-- "chaud" : le prospect pose des questions sur l'offre, donne des infos spontanément, ou accepte un prochain contact
-- "tiede" : le prospect écoute sans enthousiasme, répond aux questions sans en poser
-- "froid" : le prospect cherche à raccrocher, répond par monosyllabes, refuse le contact
-- "indetermine" : pas assez d'éléments
-
-Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce schéma exact :
+Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce schéma EXACT :
 
 {
-  "commercial_speaker_label": <0 ou 1>,
-  "structure": {
-    "ordre_etapes": [<liste parmi: "accroche", "decouverte", "pitch", "prix", "objection", "closing", "prise_conge", "redirection">],
-    "pitch_prix_present": <bool>,
-    "pitch_prix_timing": <"tot"|"milieu"|"tard"|"absent">,
-    "tentative_closing": <bool>
-  },
-  "verbatims_marquants": [
-    {
-      "locuteur": <"commercial"|"prospect">,
-      "phrase": "<verbatim exact>",
-      "effet": <"positif"|"negatif"|"neutre">
-    }
-  ],
-  "objections": [
-    {
-      "objection": "<verbatim ou paraphrase>",
-      "reponse_donnee": "<ce que le commercial a répondu, ou 'aucune'>",
-      "qualite_reponse": <"traitee"|"esquivee"|"ignoree">,
-      "resultat": <"redirection"|"rappel_fixe"|"convaincu"|"non_resolu"|"raccroche">
-    }
-  ],
-  "questions_cles_non_posees": [<questions standard absentes : besoin, budget, délai, décideur, CA, ancienneté SIRET>],
-  "signaux_prospect": {
-    "temperature": <"froid"|"tiede"|"chaud"|"indetermine">,
-    "indices": [<verbatims justifiant la température>],
-    "moments_bascule": [<phrase exacte où le prospect a changé d'attitude, ou []>]
-  },
-  "locam_eligibilite": {
-    "indices_positifs": [<mentions CA>500k, SIRET +2 ans, forme société>],
-    "indices_negatifs": [<mentions micro-entreprise, activité récente>],
-    "evaluation": <"probable"|"incertain"|"improbable"|"non_aborde">
-  },
-  "resume_factuel": "<2-3 phrases, faits uniquement, aucun conseil>"
+  "lead_evoque": <string|null>,        // "prénom + entreprise" tels que dictés par Arthur (ex. "Cameron de QC Barber"), sinon null
+  "societe": <string|null>,            // nom de l'entreprise seul si identifiable, sinon null
+  "secteur": <enum|null>,              // une valeur parmi: RESTAURANT, WELLNESS, AUTRE, SERVICE, RETAIL — sinon null
+  "freins_detectes": [<codes>],        // 0 à 2 codes parmi la liste FREINS ci-dessous, [] si aucun mentionné
+  "temperature": "chaud"|"tiede"|"froid"|"indetermine",   // intérêt du prospect TEL QUE rapporté par Arthur
+  "taille_besoin": "gros"|"petit"|"indetermine",
+  "offre_suggeree": "app_complete"|"lite"|"indetermine",
+  "statut_detecte": <enum STATUTS>,    // le statut pipeline à proposer, VALEUR MACHINE (voir STATUTS)
+  "next_action": <string|null>,        // prochaine action concrète dite par Arthur, sinon null
+  "next_action_date": <string|null>,   // date/heure ISO8601 si Arthur la dicte (ex. rappel, RDV), sinon null
+  "message_a_rediger": "code_promo"|"recap"|"aucun",  // si Arthur veut envoyer un code promo / un récap, sinon "aucun"
+  "note_fondateurs": <string>,         // note courte et factuelle à pousser dans le CRM (1-2 phrases)
+  "resume_factuel": <string>           // 1-2 phrases, faits uniquement, aucun conseil
 }
 
-Contraintes :
-- questions_cles_non_posees : uniquement les questions clairement absentes
-- verbatims_marquants : 3 à 6 maximum, cite le texte exact
-- Aucun champ conseil ou jugement subjectif
-- "redirection" dans ordre_etapes quand le commercial demande à être redirigé vers le bon interlocuteur`;
+STATUTS (valeurs machine, dans l'ordre du pipeline) : NOUVEAU, APPELER, NRP_1, NRP_2, NRP_3, RDV_PRIS, NO_SHOW, DEMO_FAITE, A_CLOSER, GAGNE, PERDU.
+- NRP_N = nombre de tentatives sans réponse (Arthur dit "pas répondu" / "messagerie"). Si Arthur dit juste "pas de réponse" sans préciser, propose NRP_1.
+- RDV_PRIS = un rendez-vous/démo est calé. NO_SHOW = le prospect n'est pas venu au RDV. DEMO_FAITE = la démo a eu lieu. A_CLOSER = prêt à signer. GAGNE = client signé. PERDU = abandon/refus définitif.
+
+SECTEURS (grande catégorie) : RESTAURANT, WELLNESS (coiffeur, institut, spa, salon…), AUTRE, SERVICE, RETAIL (boutique). Choisis la plus proche de ce qu'Arthur décrit, sinon null.
+
+FREINS (codes machine — choisis 0 à 2, uniquement si Arthur rapporte que le prospect l'a exprimé) :
+- "paper_card" : carte de fidélité papier dépassée
+- "no_loyalty" : aucun programme de fidélité aujourd'hui
+- "no_return" : trop de clients qui ne reviennent pas
+- "promos_no_impact" : promos sans aucun impact
+- "no_communication" : ne communique pas avec ses clients
+
+Ne mets JAMAIS une valeur hors de ces listes. En cas de doute sur un enum fermé, mets null (ou "indetermine" pour temperature/taille_besoin/offre_suggeree, "aucun" pour message_a_rediger).`;
 
 /**
- * Formate les utterances en texte diarise lisible
+ * Formate les utterances en texte lisible pour le LLM.
  */
 function formatTranscriptForLLM(utterances) {
   if (!utterances || utterances.length === 0) return '';
-  return utterances.map(u => {
-    const speaker = u.speaker != null ? u.speaker : '?';
-    const text = u.transcript || u.text || '';
-    return `[Locuteur ${speaker}]: ${text}`;
-  }).join('\n');
+  return utterances
+    .map((u) => {
+      const speaker = u.speaker != null ? u.speaker : '?';
+      const text = u.transcript || u.text || '';
+      return `[Locuteur ${speaker}]: ${text}`;
+    })
+    .join('\n');
+}
+
+const cleanStr = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/**
+ * Valide le JSON Groq contre les enums machine (CONTEXT §3) AVANT stockage.
+ * Valeur hors-liste → retirée (null / exclue) + anomalie loggée. Jamais de crash, jamais de valeur inventée.
+ * @param {Object} raw - objet parsé renvoyé par Groq
+ * @returns {{analysis: Object, anomalies: string[]}}
+ */
+function validateAnalysis(raw) {
+  const a = raw && typeof raw === 'object' ? raw : {};
+  const anomalies = [];
+
+  // Enum fermé → null si hors-liste
+  const enumOrNull = (val, list, field) => {
+    if (val == null) return null;
+    if (list.includes(val)) return val;
+    anomalies.push(`${field} hors-liste: ${JSON.stringify(val)}`);
+    return null;
+  };
+  // Enum à défaut → valeur de repli si hors-liste
+  const enumOrDefault = (val, list, def, field) => {
+    if (val == null) return def;
+    if (list.includes(val)) return val;
+    anomalies.push(`${field} hors-liste: ${JSON.stringify(val)} → ${def}`);
+    return def;
+  };
+
+  // freins_detectes : filtre aux codes valides, dédoublonne, max 2
+  let freins = [];
+  if (Array.isArray(raw && raw.freins_detectes)) {
+    for (const f of raw.freins_detectes) {
+      if (FRUSTRATIONS.includes(f)) {
+        if (!freins.includes(f)) freins.push(f);
+      } else {
+        anomalies.push(`frein hors-liste: ${JSON.stringify(f)}`);
+      }
+    }
+  } else if (raw && raw.freins_detectes != null) {
+    anomalies.push(`freins_detectes n'est pas un tableau: ${JSON.stringify(raw.freins_detectes)}`);
+  }
+  if (freins.length > 2) {
+    anomalies.push(`freins_detectes > 2 (${freins.length}) → tronqué à 2`);
+    freins = freins.slice(0, 2);
+  }
+
+  const analysis = {
+    lead_evoque: cleanStr(a.lead_evoque),
+    societe: cleanStr(a.societe),
+    secteur: enumOrNull(a.secteur, SECTEURS, 'secteur'),
+    freins_detectes: freins,
+    temperature: enumOrDefault(a.temperature, TEMPERATURES, 'indetermine', 'temperature'),
+    taille_besoin: enumOrDefault(a.taille_besoin, TAILLES, 'indetermine', 'taille_besoin'),
+    offre_suggeree: enumOrDefault(a.offre_suggeree, OFFRES, 'indetermine', 'offre_suggeree'),
+    statut_detecte: enumOrNull(a.statut_detecte, STATUTS, 'statut_detecte'),
+    next_action: cleanStr(a.next_action),
+    next_action_date: cleanStr(a.next_action_date),
+    message_a_rediger: enumOrDefault(a.message_a_rediger, MESSAGES, 'aucun', 'message_a_rediger'),
+    note_fondateurs: cleanStr(a.note_fondateurs) || '',
+    resume_factuel: cleanStr(a.resume_factuel) || '',
+  };
+
+  return { analysis, anomalies };
 }
 
 /**
- * Analyse un transcript diarise via Groq.
- * @param {Array} utterances - Utterances Deepgram
- * @returns {Object|null} Analyse JSON ou null si echec total
+ * Analyse un vocal post-call Snapss via Groq, puis valide le JSON.
+ * @param {Array} utterances - utterances Deepgram
+ * @returns {Object|null} analyse validée, ou null si échec/JSON imparsable (→ analyse_partielle)
  */
 async function analyzeTranscript(utterances) {
   const formattedTranscript = sanitizeForPrompt(formatTranscriptForLLM(utterances), 30000);
@@ -96,23 +148,26 @@ async function analyzeTranscript(utterances) {
   }
 
   try {
-    const response = await callGroq([
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: formattedTranscript },
-    ], {
-      temperature: 0.1,
-      max_tokens: 8000,
-      json: true,
-      module: 'calls-analyze',
-      timeout: 60000,
-    });
+    const response = await callGroq(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: formattedTranscript },
+      ],
+      { temperature: 0.1, max_tokens: 8000, json: true, module: 'calls-analyze', timeout: 60000 },
+    );
 
     const content = extractContent(response);
     const jsonStr = extractFirstJSON(content);
     if (!jsonStr) throw new Error('No JSON in response');
 
-    const analysis = JSON.parse(jsonStr);
-    console.log(`[calls/analyze] Analyse OK — speaker=${analysis.commercial_speaker_label}, temp=${analysis.signaux_prospect?.temperature}`);
+    const parsed = JSON.parse(jsonStr);
+    const { analysis, anomalies } = validateAnalysis(parsed);
+
+    if (anomalies.length > 0) {
+      console.warn(`[calls/analyze] ${anomalies.length} anomalie(s) de validation: ${anomalies.join(' | ')}`);
+      errorLog.log('calls-analyze-validation', { message: anomalies.join(' | ') });
+    }
+    console.log(`[calls/analyze] OK — lead=${analysis.lead_evoque}, statut=${analysis.statut_detecte}, temp=${analysis.temperature}`);
     return analysis;
   } catch (err) {
     console.error(`[calls/analyze] Analyse failed: ${err.message}`);
@@ -121,4 +176,4 @@ async function analyzeTranscript(utterances) {
   }
 }
 
-module.exports = { analyzeTranscript };
+module.exports = { analyzeTranscript, validateAnalysis, SYSTEM_PROMPT };
