@@ -1,0 +1,135 @@
+/**
+ * snapss/matching.js — Rattache un call au bon prospect (CONTEXT §1bis, §2).
+ * Matching par entreprise (insensible casse/accents), construction du message de confirmation,
+ * et écriture de calls.prospect_id (= prospects.id INTERNE, jamais snapss_id).
+ * AUCUNE écriture vers l'API Snapss ici — uniquement notre base.
+ */
+
+const { supabase } = require('../../shared/supabase');
+
+const MAX_CANDIDATES = 8; // au-delà, on tronque la liste affichée (nom trop générique)
+
+const FRUSTRATION_LABELS = {
+  paper_card: 'carte papier',
+  no_loyalty: 'pas de fidélité',
+  no_return: 'clients ne reviennent pas',
+  promos_no_impact: 'promos sans impact',
+  no_communication: 'pas de com',
+};
+
+/** Normalise une chaîne : minuscules, sans accents, alphanumérique espacé. */
+function normalize(s) {
+  return (s == null ? '' : String(s))
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Extrait le nom d'entreprise depuis lead_evoque ("Cameron de QC Barber" → "QC Barber"). */
+function companyFromLeadEvoque(leadEvoque) {
+  if (!leadEvoque) return '';
+  const m = String(leadEvoque).match(/\b(?:de|chez|du|des|d')\s+(.+)$/i);
+  return (m ? m[1] : leadEvoque).trim();
+}
+
+/** Étiquette lisible d'un prospect : "QC Barber (Cameron)". */
+function prospectLabel(p) {
+  return p.nom_contact ? `${p.nom_entreprise} (${p.nom_contact})` : p.nom_entreprise;
+}
+
+/**
+ * Cherche le prospect correspondant au lead évoqué dans le vocal.
+ * Priorité à l'entreprise (plus discriminant que le prénom).
+ * @param {{societe?:string, lead_evoque?:string}} analysis
+ * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
+ */
+async function matchProspect(analysis) {
+  if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
+  const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
+  const target = normalize(rawTarget);
+  if (!target || target.length < 2) return { status: 'none', matches: [], target: rawTarget || '' };
+
+  const { data, error } = await supabase
+    .from('prospects')
+    .select('id, snapss_id, nom_entreprise, nom_contact')
+    .not('nom_entreprise', 'is', null);
+  if (error) throw new Error(`MATCH_SELECT_FAILED: ${error.message}`);
+
+  const rows = data || [];
+  // 1) égalité exacte normalisée
+  let matches = rows.filter((p) => normalize(p.nom_entreprise) === target);
+  // 2) sinon, sous-chaîne dans un sens ou l'autre (>=3 car pour éviter le bruit)
+  if (matches.length === 0 && target.length >= 3) {
+    matches = rows.filter((p) => {
+      const ne = normalize(p.nom_entreprise);
+      return ne.includes(target) || target.includes(ne);
+    });
+  }
+
+  // Affinage par prénom de contact si plusieurs et qu'on a un prénom dans lead_evoque
+  if (matches.length > 1 && analysis && analysis.lead_evoque) {
+    const firstName = normalize(String(analysis.lead_evoque).split(/\bde\b|\bchez\b/i)[0]);
+    if (firstName) {
+      const refined = matches.filter((p) => firstName.includes(normalize(p.nom_contact)) || normalize(p.nom_contact).includes(firstName));
+      if (refined.length === 1) matches = refined;
+    }
+  }
+
+  const status = matches.length === 0 ? 'none' : matches.length === 1 ? 'unique' : 'multiple';
+  // Plafonne la liste affichée (un nom trop générique peut matcher des dizaines de leads).
+  const truncated = matches.length > MAX_CANDIDATES;
+  if (truncated) matches = matches.slice(0, MAX_CANDIDATES);
+  return { status, matches, target: rawTarget || '', truncated };
+}
+
+/** Résumé compact de l'analyse pour la confirmation. */
+function summaryLine(analysis) {
+  if (!analysis) return '';
+  const parts = [];
+  parts.push(analysis.statut_detecte || 'statut ?');
+  if (analysis.temperature && analysis.temperature !== 'indetermine') parts.push(analysis.temperature);
+  if (analysis.freins_detectes && analysis.freins_detectes.length) {
+    parts.push('frein: ' + analysis.freins_detectes.map((c) => FRUSTRATION_LABELS[c] || c).join(', '));
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Construit le message de confirmation WhatsApp (une seule question fusionnée).
+ * @param {{status:string, matches:Array, target:string}} match
+ * @param {string} summary - summaryLine(analysis)
+ */
+function buildConfirmationMessage(match, summary) {
+  if (match.status === 'unique') {
+    const p = match.matches[0];
+    return `\u{1F4DE} ${prospectLabel(p)} — ${summary}.\nJe valide ? (oui / non)`;
+  }
+  if (match.status === 'multiple') {
+    const list = match.matches.map((p, i) => `${i + 1}. ${prospectLabel(p)}`).join('\n');
+    const extra = match.truncated
+      ? `\n(liste tronquée — si ton lead n'y est pas, tape « non » et donne le nom complet)`
+      : '';
+    return `Plusieurs leads possibles pour « ${match.target} » — ${summary} :\n${list}\nLequel ? (réponds par le numéro, ou « non »)${extra}`;
+  }
+  return `Aucun lead trouvé pour « ${match.target} » — ${summary}.\nDonne le nom exact de l'entreprise (ou « non » pour ne rien lier).`;
+}
+
+/**
+ * Écrit calls.prospect_id = prospects.id INTERNE (jamais snapss_id). Notre base uniquement.
+ * @returns {Promise<boolean>} true si la ligne a été mise à jour
+ */
+async function linkCallToProspect(callId, prospectId) {
+  if (!supabase) throw new Error('LINK_UNAVAILABLE: Supabase non configuré');
+  const { data, error } = await supabase
+    .from('calls')
+    .update({ prospect_id: prospectId, updated_at: new Date().toISOString() })
+    .eq('id', callId)
+    .select('id')
+    .maybeSingle();
+  if (error) throw new Error(`LINK_FAILED: ${error.message}`);
+  return !!data;
+}
+
+module.exports = { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel, normalize };
