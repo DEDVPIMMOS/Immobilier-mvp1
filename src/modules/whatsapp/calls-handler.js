@@ -14,25 +14,25 @@ const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\b/i;
 
 /**
- * Gere la commande /appel : arme la session en attente d'un audio d'appel.
+ * Commande /appel : neutralisee. Tout vocal declenche desormais le CR directement.
+ * No-op qui informe juste l'utilisateur.
  */
 async function handleAppelCommand(from) {
-  const session = await getSession(from);
-  session.state = 'attente_appel_audio';
-  await saveSession(from, session);
-  await sendTextMessage(from, "OK, envoie l'audio de ton appel.").catch(() => {});
+  await sendTextMessage(from, "Plus besoin de /appel : envoie directement ton vocal.").catch(() => {});
 }
 
 /**
- * Gere un message audio quand la session est en attente_appel_audio.
+ * Gere tout message audio : declenche le CR Snapss directement (plus besoin de /appel).
+ * Seul cas ignore : session en attente_confirmation_lead (reponse a une confirmation,
+ * on ne relance pas un CR par-dessus).
  * Download → pipeline calls → matching prospect → message de confirmation.
- * @returns {Promise<boolean>} true si gere, false si pas en attente appel
+ * @returns {Promise<boolean>} true si gere, false sinon
  */
 async function handleCallAudio(msg) {
   const from = msg.from;
   const session = await getSession(from);
 
-  if (session.state !== 'attente_appel_audio') return false;
+  if (session.state === 'attente_confirmation_lead') return false;
 
   session.state = 'idle';
   const mediaId = msg.audio?.id;
