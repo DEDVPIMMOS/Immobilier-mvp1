@@ -22,19 +22,20 @@ async function handleAppelCommand(from) {
 }
 
 /**
- * Gere tout message audio : declenche le CR Snapss directement (plus besoin de /appel).
- * Seul cas ignore : session en attente_confirmation_lead (reponse a une confirmation,
- * on ne relance pas un CR par-dessus).
+ * Gere tout message audio : declenche TOUJOURS un CR Snapss (plus besoin de /appel).
+ * Aucun vocal ne doit atteindre le legacy immo → ne renvoie jamais false pour un audio.
+ * Si une confirmation etait en cours (attente_confirmation_lead), on l'abandonne et on
+ * repart sur un nouveau CR.
  * Download → pipeline calls → matching prospect → message de confirmation.
- * @returns {Promise<boolean>} true si gere, false sinon
+ * @returns {Promise<boolean>} true (l'audio est toujours pris en charge)
  */
 async function handleCallAudio(msg) {
   const from = msg.from;
   const session = await getSession(from);
 
-  if (session.state === 'attente_confirmation_lead') return false;
-
+  // Nouveau vocal : on repart de zero. Abandonne toute confirmation en cours.
   session.state = 'idle';
+  delete session.pending_call;
   const mediaId = msg.audio?.id;
   const mimeType = msg.audio?.mime_type || 'audio/ogg';
 
