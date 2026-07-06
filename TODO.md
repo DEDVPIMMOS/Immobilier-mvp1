@@ -14,6 +14,7 @@
 
 ## 🟢 En cours
 (déplacer ici ce sur quoi vous bossez)
+- Briefing snapss + organisation de journée (branche feature/briefing, en attente validation Arthur) : src/modules/snapss/briefing.js (buildPlan/formatBriefing, priorités A_CLOSER→NOUVEAU, créneaux par métier §11bis, RDV_PRIS listés sans heure) + hook texte dans whatsapp/routes.js ("brief", "je fais quoi jusqu'à Xh", "j'ai Xh") en session idle uniquement. Lecture pure, syncLeads() tenté avant chaque brief (non bloquant). NE PAS merger avant la partie écriture CRM d'Arthur.
 
 ## ✅ Fait récemment
 - Matchmaker interne (PR #15) : module src/modules/matchmaker/ (scorer pur + matcher + notifier). Score 0-100 déterministe (budget 40+10 / pièces 25-15-5 / intention 20-12-5 / dealbreakers éliminatoire / bonus CHAUD+relance 15). Seuil ≥70 → alerte WhatsApp immédiate sur POST /bien. Seuil 50-69 → briefing matin. Commandes /match [adresse] et /notifier [nom] ajoutées. Ancien findMatchsForNewBien supprimé.
