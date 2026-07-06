@@ -103,6 +103,7 @@ function buildUserPrompt(type, callAnalysis, lead, offre) {
   lignes.push(`CHIFFRES CLÉS (en choisir UN au plus) : une notification push est lue par ${Math.round(cc.tauxLecturePush * 100)} % des clients contre ${Math.round(cc.tauxLectureEmail * 100)} % pour un email ; fidéliser un client coûte ${cc.fideliserVsAcquerir} que d'en acquérir un nouveau ; fréquence d'achat ${cc.frequenceAchat} ; panier moyen ${cc.panierMoyen}`);
 
   if (callAnalysis.resume_factuel) lignes.push(`CONTEXTE DE L'APPEL : ${callAnalysis.resume_factuel}`);
+  else lignes.push('CONTEXTE DE L\'APPEL : aucun appel analysé avec ce prospect. Ne fais AUCUNE référence à une discussion, un appel ou une démo passés.');
   if (callAnalysis.next_action) {
     lignes.push(`PROCHAINE ÉTAPE CONVENUE : ${callAnalysis.next_action}${callAnalysis.next_action_date ? ` (${callAnalysis.next_action_date})` : ''}`);
   }

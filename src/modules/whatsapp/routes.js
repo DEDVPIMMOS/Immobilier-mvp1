@@ -133,6 +133,7 @@ async function isMessageDuplicate(messageId) {
 const fs = require('fs');
 const Groq = require('groq-sdk');
 const { handleAppelCommand, handleCallAudio, handleLeadConfirmation } = require('./calls-handler');
+const { handleRedactionCommand, handleRedactionReply } = require('../snapss/redaction-command');
 
 /** Groq Whisper — transcription principale */
 async function transcribeWithWhisper(buffer) {
@@ -497,10 +498,16 @@ router.post('/webhook/whatsapp', async (req, res) => {
           await sendTextMessage(from, "OK envoie ton vocal de qualification du lead entrant.").catch(() => {});
           return;
         }
+        // recap|promo [nom] [entreprise] → brouillon a la demande (snapss/redaction-command)
+        if (await handleRedactionCommand(from, cleaned)) return;
         const session = await getSession(from);
         // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
         if (session.state === 'attente_confirmation_lead') {
           if (await handleLeadConfirmation(from, cleaned)) return;
+        }
+        // Reponse a une demande de brouillon en attente (oui / non / numero)
+        if (session.state === 'attente_redaction') {
+          if (await handleRedactionReply(from, cleaned)) return;
         }
         // Si état actif → pas de pré-filtre, on respecte le flow
         if (session.state && session.state !== 'idle') {
