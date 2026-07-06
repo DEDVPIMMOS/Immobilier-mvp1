@@ -23,6 +23,10 @@ const SECTEUR_VERS_ARGUMENTS = {
  * levier "chaud" : le bas de l'échelle, on n'escalade jamais sans signal de résistance.
  */
 function choisirLevierPromo(callAnalysis) {
+  // TEMPORAIRE — deux noms pour le même champ : le catalogue (reglesClosing) parle de
+  // `score_intention`, analyze.js produit `temperature` (même échelle chaud/tiede/froid).
+  // Le renommage définitif doit être décidé entre Arthur (owner d'analyze.js) et le owner
+  // de ce module avant de nettoyer ce fallback. Ne rien renommer dans analyze.js d'ici là.
   const cle = callAnalysis.score_intention || callAnalysis.temperature;
   return catalog.reglesClosing.leviersParResistance[cle]
     || catalog.reglesClosing.leviersParResistance.chaud;
