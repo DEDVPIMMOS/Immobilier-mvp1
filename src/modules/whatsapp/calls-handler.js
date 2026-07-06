@@ -18,6 +18,10 @@ const { transcribeAudio } = require('../calls/transcribe');
 const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F44D})\s*[!.]*\s*$/iu;
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
 
+// Au-dela de ce delai, une confirmation en attente est perimee : un vocal repart en CR normal
+// (sinon la session reste coincee et aspire tous les vocaux comme des "corrections").
+const PENDING_TTL_MS = 15 * 60 * 1000;
+
 /**
  * Commande /appel : neutralisee. Tout vocal declenche desormais le CR directement.
  * No-op qui informe juste l'utilisateur.
@@ -60,7 +64,9 @@ async function handleCallAudio(msg) {
   }
 
   // Vocal pendant une confirmation : reponse en contexte, pas forcement un nouveau CR.
-  if (pending) {
+  // Confirmation perimee (ou sans horodatage = ancienne version) → nouveau CR direct.
+  const pendingFresh = pending && pending.created_at && Date.now() - pending.created_at < PENDING_TTL_MS;
+  if (pending && pendingFresh) {
     try {
       const t = await transcribeAudio(buffer, mimeType);
       if (t && t.transcript_raw) {
@@ -109,6 +115,7 @@ async function handleCallAudio(msg) {
       call_id: result.callId,
       candidates: match.matches.map((p) => ({ id: p.id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact })),
       summary,
+      created_at: Date.now(),
     };
     await saveSession(from, session);
     await sendTextMessage(from, buildConfirmationMessage(match, summary)).catch(() => {});
@@ -187,6 +194,7 @@ async function applyBrainDecision(from, session, pending, decision) {
     const updated = await applyCorrections(pending.call_id, corrections);
     if (updated) {
       pending.summary = summaryLine(updated);
+      pending.created_at = Date.now(); // interaction → la confirmation reste fraiche
       session.pending_call = pending;
       await saveSession(from, session);
       const rdvBit = corrections.rdv_texte ? ` RDV: ${corrections.rdv_texte} ajoute a la note.` : '';
@@ -249,7 +257,7 @@ async function handleLeadConfirmation(from, text) {
   if (candidates.length === 1) {
     if (isYes) { await finalizeLink(from, session, pending.call_id, candidates[0]); return true; }
     if (isNo) {
-      session.pending_call = { call_id: pending.call_id, candidates: [], summary: pending.summary };
+      session.pending_call = { call_id: pending.call_id, candidates: [], summary: pending.summary, created_at: Date.now() };
       await saveSession(from, session);
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
@@ -266,7 +274,7 @@ async function handleLeadConfirmation(from, text) {
       return true;
     }
     if (isNo) {
-      session.pending_call = { call_id: pending.call_id, candidates: [], summary: pending.summary };
+      session.pending_call = { call_id: pending.call_id, candidates: [], summary: pending.summary, created_at: Date.now() };
       await saveSession(from, session);
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
@@ -296,6 +304,7 @@ async function handleLeadConfirmation(from, text) {
     call_id: pending.call_id,
     candidates: match.matches.map((p) => ({ id: p.id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact })),
     summary: pending.summary,
+    created_at: Date.now(),
   };
   await saveSession(from, session);
   await sendTextMessage(from, buildConfirmationMessage(match, pending.summary || '')).catch(() => {});

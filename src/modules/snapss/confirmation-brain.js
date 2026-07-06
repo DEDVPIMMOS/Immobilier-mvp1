@@ -52,7 +52,8 @@ INTENTIONS :
 
 STATUTS (valeurs machine) : ${STATUTS.join(', ')}. Un RDV/démo calé → RDV_PRIS. Pas de réponse/messagerie → NRP_1.
 
-RÈGLES : n'extrais QUE ce qu'Arthur dit explicitement ; n'invente JAMAIS de date ni d'heure ; si l'heure manque, rdv_texte sans heure ; valeur hors enum → null ; en cas de doute entre "corriger" et "nouveau_cr", choisis "corriger" si le message parle du même lead ou ne mentionne aucune entreprise.`;
+RÈGLES : n'extrais QUE ce qu'Arthur dit explicitement ; n'invente JAMAIS de date ni d'heure ; si l'heure manque, rdv_texte sans heure ; valeur hors enum → null.
+Doute entre "corriger" et "nouveau_cr" : si le message RACONTE un appel (déroulé, réactions du prospect, contexte nouveau — "je viens d'appeler…", "j'ai eu X au téléphone…"), c'est "nouveau_cr", même sans nom d'entreprise. Si le message RECTIFIE ou complète un détail précis de la proposition en attente ("en fait…", "je lui avais dit…", "non c'est plutôt…"), c'est "corriger".`;
 }
 
 /**
