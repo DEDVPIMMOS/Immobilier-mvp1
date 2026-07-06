@@ -37,7 +37,7 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
   "next_action": <string|null>,        // prochaine action concrète dite par Arthur, sinon null
   "next_action_date": <string|null>,   // date/heure ISO8601 si Arthur la dicte (ex. rappel, RDV), sinon null
   "message_a_rediger": "code_promo"|"recap"|"aucun",  // si Arthur veut envoyer un code promo / un récap, sinon "aucun"
-  "note_fondateurs": <string>,         // note courte et factuelle à pousser dans le CRM (1-2 phrases)
+  "note_fondateurs": <string>,         // note structurée pour préparer le prochain contact (voir NOTE_FONDATEURS)
   "resume_factuel": <string>           // 1-2 phrases, faits uniquement, aucun conseil
 }
 
@@ -53,6 +53,14 @@ FREINS (codes machine — choisis 0 à 2, uniquement si Arthur rapporte que le p
 - "no_return" : trop de clients qui ne reviennent pas
 - "promos_no_impact" : promos sans aucun impact
 - "no_communication" : ne communique pas avec ses clients
+
+NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) — construis-la à partir des SEULS éléments dits par Arthur, sur UNE seule ligne, dans cet ordre, séparés par " · " :
+- "RDV: <date + heure>" — UNIQUEMENT si un rendez-vous/démo est calé. Reprends la date ET l'heure telles que dictées (ex. "RDV: 9 juillet 10h30"). Si l'heure n'est pas donnée, écris "RDV: 9 juillet, heure à préciser". N'INVENTE JAMAIS une date ni une heure : si aucune date n'est dite, n'écris pas de bloc "RDV:".
+- "Offre: <plan/offre>" — le plan ou type d'offre qui intéresse le prospect, tel que dit (ex. "Offre: plan 35€"). Non mentionné → "Offre: à préciser".
+- "Relation: <état>" — où en est la relation : premier contact ou relance ; déjà pitché ou pas encore (ex. "Relation: relance, déjà pitchée la semaine dernière"). Rien de dit → "Relation: à préciser". Ne mets PAS ici le fait que le prospect doit rappeler (→ Prochaine action).
+- "Prochaine action: <action>" — la prochaine action attendue telle que dite par Arthur (ex. "Prochaine action: confirmer le RDV la veille"). Si le prospect doit rappeler (ex. "elle rappelle après avoir réfléchi") → "Prochaine action: attendre son rappel". Aucune action dite → "Prochaine action: à préciser".
+
+Règles note_fondateurs : n'inclus QUE ce qu'Arthur a réellement dit ; pour chaque élément manquant écris "à préciser" (jamais d'invention, surtout aucune date ni heure) ; concis mais complet, lisible d'un coup d'œil dans le CRM ; ne duplique pas une même info dans deux champs.
 
 Ne mets JAMAIS une valeur hors de ces listes. En cas de doute sur un enum fermé, mets null (ou "indetermine" pour temperature/taille_besoin/offre_suggeree, "aucun" pour message_a_rediger).`;
 
