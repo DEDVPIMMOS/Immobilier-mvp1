@@ -74,8 +74,8 @@ function unwrap(payload) {
 }
 
 async function fetchLeads() {
-  const token = process.env.SNAPSS_TOKEN;
-  if (!token) throw new SnapssAuthError('SNAPSS_TOKEN manquant dans .env. Ajoute-le et redémarre.');
+  const token = process.env.SNAPSS_CRM_API_KEY || process.env.SNAPSS_TOKEN;
+  if (!token) throw new SnapssAuthError('SNAPSS_CRM_API_KEY manquant dans .env. Ajoute-le et redémarre.');
   if (!BASE_URL) throw new Error('SNAPSS_CRM_BASE_URL manquant dans .env.');
 
   const url = BASE_URL + LEADS_PATH;
