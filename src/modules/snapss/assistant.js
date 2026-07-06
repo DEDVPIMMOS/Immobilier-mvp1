@@ -1,5 +1,5 @@
 /**
- * snapss/assistant.js — Assistant personnel CRM d'Arthur (closing SNAPSS)
+ * snapss/assistant.js — Assistant personnel CRM de Joachim (closing SNAPSS)
  *
  * Entrée unique du module côté WhatsApp : tryHandleSnapssMessage(from, text).
  * Comprend les demandes en langage naturel (routeur regex rapide, puis LLM 8b),
@@ -26,7 +26,7 @@ const {
 const ALL_STATUTS = ['A_CLOSER', 'RDV_PRIS', 'NRP_3', 'NRP_2', 'NRP_1', 'APPELER', 'NOUVEAU', 'GAGNE', 'PERDU', 'NO_SHOW'];
 
 // Le "state of mind" du métier — injecté dans le LLM pour les questions libres
-const WORK_RULES = `CONTEXTE MÉTIER : Arthur est closer pour SNAPSS (cartes de fidélité digitales vendues à des commerces : restaurants, coiffeurs, instituts, retail…). Son boss ajoute des leads dans le CRM par vagues 2-3×/jour. Pipeline : NOUVEAU → APPELER → NRP_1/2/3 (pas de réponse, à relancer) → RDV_PRIS (démo calée, heure notée dans ses notes CRM, PAS en base) → A_CLOSER (chaud, priorité absolue) → GAGNE / PERDU / NO_SHOW. Segment "Gratuit + carte" = CB déjà renseignée = haute intention (💳). Créneaux d'appel réels : restaurants 9h30-11h et 14h30-17h30, coiffeurs 12h30-14h et 19h-20h, coachs larges 9h-20h, autres métiers 9h-18h.`;
+const WORK_RULES = `CONTEXTE MÉTIER : Joachim est closer pour SNAPSS (cartes de fidélité digitales vendues à des commerces : restaurants, coiffeurs, instituts, retail…). Son boss ajoute des leads dans le CRM par vagues 2-3×/jour. Pipeline : NOUVEAU → APPELER → NRP_1/2/3 (pas de réponse, à relancer) → RDV_PRIS (démo calée, heure notée dans ses notes CRM, PAS en base) → A_CLOSER (chaud, priorité absolue) → GAGNE / PERDU / NO_SHOW. Segment "Gratuit + carte" = CB déjà renseignée = haute intention (💳). Créneaux d'appel réels : restaurants 9h30-11h et 14h30-17h30, coiffeurs 12h30-14h et 19h-20h, coachs larges 9h-20h, autres métiers 9h-18h.`;
 
 // ------------------------------------------------------------------ routage
 
@@ -57,7 +57,7 @@ function quickIntent(raw) {
   return null;
 }
 
-const ROUTER_SYSTEM = `Tu routes les messages WhatsApp d'Arthur, closer SNAPSS (il vend des cartes de fidélité digitales à des commerces : restaurants, coiffeurs, instituts…). Son CRM contient des "leads" (commerces à démarcher), ajoutés par son boss. Arthur pose AUSSI des questions immobilières (acquéreurs, biens, adresses, visites, dossiers, vendeurs) qui ne concernent PAS ce CRM.
+const ROUTER_SYSTEM = `Tu routes les messages WhatsApp de Joachim, closer SNAPSS (il vend des cartes de fidélité digitales à des commerces : restaurants, coiffeurs, instituts…). Son CRM contient des "leads" (commerces à démarcher), ajoutés par son boss. Joachim pose AUSSI des questions immobilières (acquéreurs, biens, adresses, visites, dossiers, vendeurs) qui ne concernent PAS ce CRM.
 Réponds UNIQUEMENT en JSON : {"intent":"plan|nouveaux|stats|fiche|libre|immo","jusqua":"19h"|null,"duree_min":120|null,"periode":"aujourdhui"|"hier"|"semaine"|null,"cible":"nom du commerce"|null}
 - "plan" : veut organiser son temps d'appel ("organise mon aprem", "qui j'appelle", "plan d'appels")
 - "nouveaux" : demande si de nouveaux leads sont arrivés / si son boss en a ajouté
@@ -286,7 +286,7 @@ function buildDigest(prospects, now, sync) {
     `SYNCHRO CRM : ${sync && sync.ok ? 'OK (données fraîches)' : 'INDISPONIBLE (données de la dernière synchro réussie)'}`,
     `PIPELINE (${prospects.length} leads) : ${Object.entries(s).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     `A_CLOSER : ${hot.join(' ; ') || 'aucun'}`,
-    `RDV_PRIS récents (heure exacte inconnue en base, notée dans les notes d'Arthur) : ${rdv.join(' ; ') || 'aucun'}`,
+    `RDV_PRIS récents (heure exacte inconnue en base, notée dans les notes de Joachim) : ${rdv.join(' ; ') || 'aucun'}`,
     `NOUVEAUX AUJOURD'HUI : ${todayNew.length ? todayNew.join(' ; ') : 'aucun'}${arr ? ` — dernier arrivage ${arr.when} (${arr.count} leads)` : ''}`,
     `MÉTIERS : ${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
   ].join('\n');
@@ -299,9 +299,9 @@ async function resolveLibre(text, session, now, sync, prospects) {
     data = await callGroq([
     {
       role: 'system',
-      content: `Tu es l'assistant CRM personnel d'Arthur sur WhatsApp. ${WORK_RULES}\nRÈGLES DE RÉPONSE : utilise EXCLUSIVEMENT les données du bloc DATA (elles viennent de la base à l'instant). Aucun chiffre, nom ou fait qui n'y figure pas. Si l'info n'y est pas, dis-le franchement et propose "brief", "stats", "nouveaux" ou "fiche [nom]". Ton direct, 4 lignes max, pas de blabla.`,
+      content: `Tu es l'assistant CRM personnel de Joachim sur WhatsApp. ${WORK_RULES}\nRÈGLES DE RÉPONSE : utilise EXCLUSIVEMENT les données du bloc DATA (elles viennent de la base à l'instant). Aucun chiffre, nom ou fait qui n'y figure pas. Si l'info n'y est pas, dis-le franchement et propose "brief", "stats", "nouveaux" ou "fiche [nom]". Ton direct, 4 lignes max, pas de blabla.`,
     },
-    { role: 'user', content: `DATA:\n${digest}\n\nQUESTION D'ARTHUR : ${String(text).slice(0, 400)}` },
+    { role: 'user', content: `DATA:\n${digest}\n\nQUESTION DE JOACHIM : ${String(text).slice(0, 400)}` },
   ], { temperature: 0.3, max_tokens: 220, module: 'snapss-assistant' });
   } catch (err) {
     // LLM down ≠ assistant muet : mini-état déterministe + guide des commandes
