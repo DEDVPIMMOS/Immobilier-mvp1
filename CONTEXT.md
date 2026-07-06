@@ -223,6 +223,8 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 
 **Pricing** (annuel) : Plus 49 €/mois · Enterprise 89 €/mois · Ultimate 499 €/mois (mensuel sans engagement : 59 / 107 / 599). *(Écart annuel/mensuel ≈ 17 %.)*
 
+**Catalogue produit** : `src/data/snapss-catalog.js` — source de vérité pour la rédaction de messages (offres lite/app en prix mensuels, leviers promo, chiffres clés, fonctionnalités app-only, intégrations, arguments par secteur, règles de closing). À brancher sur le module rédaction (§8 étape 6).
+
 **Commission Arthur** : `GET /me` renvoie `commissionRate: 0.3` → **30 % actuellement actif** dans le système Snapss (et `userDiscountRate: 0`). C'est la valeur de référence vérifiable. Toute renégociation se discute contre ce fait (le système dit 30 %), pas contre du déclaratif. Détail one-shot / récurrent / clawback : à figer par écrit avec Henri si la structure évolue. **Ne pas coder de calculateur de commission** : le calcul est fait côté Snapss au `close`.
 
 -----
