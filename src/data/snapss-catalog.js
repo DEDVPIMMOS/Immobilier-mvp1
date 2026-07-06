@@ -70,8 +70,16 @@ module.exports = {
   reglesClosing: {
     planParDefaut: 35,
     monterSeulementSi: 'le prospect amène lui-même le sujet (app, Shopify, volume, campagnes)',
-    ordreLeviersPromo: ['-10%', 'setup offert', '1 mois gratuit', 'cartes offertes'],
     jamaisPourCeMois: true, // toujours "pour aujourd'hui"
     maxRelancesFroid: 3,
+
+    // échelle de résistance : le levier dépend du score_intention du CR post-appel,
+    // pas d'un ordre fixe. On escalade seulement si le prospect résiste, jamais
+    // l'inverse.
+    leviersParResistance: {
+      chaud: { levier: 'cartes_offertes', detail: '50 cartes sur le premier mois (100 si plan plus)' },
+      tiede: { levier: 'semaine_offerte', detail: '1 semaine offerte en plus de l\'essai gratuit' },
+      froid: { levier: 'mois_offert', detail: '1 mois offert' },
+    },
   },
 };
