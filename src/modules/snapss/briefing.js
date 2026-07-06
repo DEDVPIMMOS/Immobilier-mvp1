@@ -1,17 +1,15 @@
 /**
- * snapss/briefing.js — Briefing matinal + organisation de journée (plan d'appels)
+ * snapss/briefing.js — Plan d'appels : construction + formats (condensé / détaillé)
  *
- * Arthur écrit à ImmOS en texte ("brief", "je fais quoi jusqu'à 19h", "j'ai 2h")
- * → plan d'appels priorisé construit depuis la table `prospects` (Supabase),
- * filtré par créneaux d'appel réels par métier (CONTEXT.md §11bis), formaté WhatsApp.
+ * Cœur "organisation de journée" du module snapss : buildPlan() lit la table
+ * `prospects` (Supabase), priorise, filtre par créneaux d'appel réels par métier
+ * (CONTEXT.md §11bis) en heure de Paris, et deux formatters produisent le message
+ * WhatsApp (condensé par défaut, détaillé sur demande).
+ *
+ * L'entrée conversationnelle (routing des messages, questions libres, nouveaux
+ * leads, fiches…) vit dans ./assistant.js. Ce fichier reste de la mécanique pure.
  *
  * LECTURE PURE : n'écrit jamais dans le CRM Snapss (aucun PATCH/POST).
- * Synchro : syncLeads() (./sync) est tenté avant chaque brief ; s'il échoue ou
- * si le module est absent, le brief est généré sur les données en base et
- * l'échec est signalé dans le message.
- *
- * Branché depuis whatsapp/routes.js (routing texte, session idle uniquement)
- * via tryHandleBriefingRequest(from, text).
  */
 
 const { supabase } = require('../../shared/supabase');
@@ -19,8 +17,8 @@ const { supabase } = require('../../shared/supabase');
 const PARIS_TZ = 'Europe/Paris';
 const SYNC_TIMEOUT_MS = 20_000;
 const END_OF_DAY_MIN = 23 * 60 + 59; // les créneaux métier bornent le vrai "appelable"
-const CALL_LIST_CAP = 15; // leads à appeler max dans le message (lisibilité WhatsApp)
-const RDV_CAP = 5;        // RDV_PRIS affichés max
+const DETAIL_CAP = 15; // leads listés max en mode détaillé
+const RDV_CAP = 5;     // RDV_PRIS affichés max (détaillé) / 3 en condensé
 
 // Priorité d'appel (§3) — du plus chaud au plus froid. RDV_PRIS traité en
 // section dédiée (heure non fiable dans l'API → jamais devinée, cf. §5).
@@ -37,12 +35,15 @@ const SLOTS_DEFAULT = [[9 * 60, 18 * 60]]; // institut, tatoueur, retail, autre,
 
 const STATUT_LABEL = {
   A_CLOSER: '🔥 à closer',
+  RDV_PRIS: '📌 RDV pris',
   NRP_3: 'NRP ×3',
   NRP_2: 'NRP ×2',
   NRP_1: 'NRP ×1',
   APPELER: 'à appeler',
   NOUVEAU: 'nouveau',
 };
+
+const METIER_EMOJI = { restaurant: '🍽️', coiffeur: '✂️', coach: '🧘', institut: '💆', retail: '🏪', tatoueur: '🖋️' };
 
 // ---------------------------------------------------------------- heure Paris
 
@@ -70,7 +71,7 @@ function fmtMin(min) {
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`;
 }
 
-// Promise.race contre une horloge (échec de synchro ≠ brief bloqué)
+// Promise.race contre une horloge (échec de synchro ≠ réponse bloquée)
 function withTimeout(promise, ms, label) {
   let id;
   const t = new Promise((_, reject) => {
@@ -79,14 +80,14 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, t]).finally(() => clearTimeout(id));
 }
 
-// ------------------------------------------------------- détection texte (3b)
+// ------------------------------------------------------- détection fenêtre
 
 const RE_UNTIL = /jusqu'?\s*[aà]\s*(\d{1,2})\s*h(?:\s*(\d{2}))?/i;
 
 /**
- * Détecte une demande d'organisation de journée.
- * Volontairement strict (message entier) : ne doit JAMAIS avaler un message
- * destiné au pipeline immo ("je fais quoi pour le dossier X" → null).
+ * Détecte une demande de plan avec fenêtre de temps (déclencheurs "rapides",
+ * sans LLM). Strict : message entier uniquement, ne doit jamais avaler un
+ * message destiné au pipeline immo ni une réponse de flow ("oui"/"non"/numéro).
  * @returns {null | { untilMin: number|null, durationMin: number|null }}
  */
 function detectBriefingRequest(raw) {
@@ -133,7 +134,7 @@ function detectBriefingRequest(raw) {
  * Construit le plan d'appels dans la fenêtre [now, until].
  * @param {Date} now
  * @param {Date|null} until - null → fin de journée
- * @returns {Promise<object>} plan consommé par formatBriefing()
+ * @returns {Promise<object>} plan consommé par formatPlanCondensed/Detail()
  */
 async function buildPlan(now, until) {
   if (!supabase) throw new Error('Supabase non configuré');
@@ -172,87 +173,139 @@ async function buildPlan(now, until) {
     if (hit) inWindow.push({ ...lead, slotStart: hit[0], slotEnd: hit[1] });
   }
 
-  const listed = inWindow.slice(0, CALL_LIST_CAP);
-
-  // Groupage par créneau horaire (clé = intervalle clampé), ordre chronologique
-  const groups = new Map();
-  for (const lead of listed) {
-    const key = `${lead.slotStart}|${lead.slotEnd}`;
-    if (!groups.has(key)) {
-      groups.set(key, { start: lead.slotStart, end: lead.slotEnd, leads: [] });
-    }
-    groups.get(key).leads.push(lead);
-  }
-
   return {
     dateLabel: `${p.weekday} ${p.day} ${p.month}`,
+    shortDateLabel: `${p.weekday.slice(0, 3)}. ${p.day} ${p.month.slice(0, 4)}.`,
     nowMin, untilMin,
     endOfDay: !until,
     rdv: rdvAll.slice(0, RDV_CAP),
     rdvTotal: rdvAll.length,
-    // Ordre chronologique ; à départ égal, la fenêtre qui ferme le plus tôt d'abord
-    slots: [...groups.values()].sort((a, b) => a.start - b.start || a.end - b.end),
+    inWindow,
     totalCallable: inWindow.length,
-    listedCount: listed.length,
-    sync: null, // renseigné par tryHandleBriefingRequest
+    sync: null, // renseigné par l'assistant
   };
+}
+
+// Groupe une liste de leads par créneau clampé, ordre chrono puis fin la plus proche
+function groupBySlot(leads) {
+  const groups = new Map();
+  for (const lead of leads) {
+    const key = `${lead.slotStart}|${lead.slotEnd}`;
+    if (!groups.has(key)) groups.set(key, { start: lead.slotStart, end: lead.slotEnd, leads: [] });
+    groups.get(key).leads.push(lead);
+  }
+  return [...groups.values()].sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
 // ---------------------------------------------------------------- formatage
 
+function trunc(s, n) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
+}
+
+function displayContact(lead) {
+  const contact = String(lead.nom_contact || '').trim();
+  if (!contact || contact.toLowerCase() === String(lead.nom_entreprise || '').trim().toLowerCase()) return '';
+  return contact;
+}
+
 function leadLine(lead) {
-  let contact = (lead.nom_contact || '').trim();
-  if (contact.toLowerCase() === String(lead.nom_entreprise || '').trim().toLowerCase()) contact = '';
+  const contact = displayContact(lead);
   const label = STATUT_LABEL[lead.statut] || lead.statut;
   const hot = lead.segment === 'Gratuit + carte' ? ' 💳' : ''; // CB déjà ajoutée = haute intention
   return `• ${lead.nom_entreprise || 'Sans nom'}${contact ? ` — ${contact}` : ''} — ${label}${hot}`;
 }
 
+function syncBanner(sync) {
+  if (!sync || sync.ok) return null;
+  return sync.reason === 'module'
+    ? '⚠️ Synchro CRM indisponible — données de la dernière base connue'
+    : '⚠️ Synchro CRM échouée — données de la dernière base connue';
+}
+
+function groupEmoji(leads) {
+  const metiers = new Set(leads.map((l) => l.metier || 'autre'));
+  if (metiers.size === 1) return METIER_EMOJI[[...metiers][0]] || '☎️';
+  return '☎️';
+}
+
 /**
- * Formate le plan en message WhatsApp lisible, groupé par créneau horaire.
- * @param {object} plan - retour de buildPlan()
- * @returns {string}
+ * Format condensé (défaut) : ≤ 9 lignes, scannable sur téléphone.
+ * Les 🔥 A_CLOSER sont extraits en tête avec leur deadline de créneau.
  */
-function formatBriefing(plan) {
+function formatPlanCondensed(plan) {
+  const untilLabel = plan.endOfDay ? 'FDJ' : fmtMin(plan.untilMin);
+  const syncMark = plan.sync ? (plan.sync.ok ? '✅' : '⚠️ sync KO') : '';
+  const lines = [`🗓️ ${plan.shortDateLabel} · ${fmtMin(plan.nowMin)}→${untilLabel} ${syncMark}`.trim()];
+
+  const hot = plan.inWindow.filter((l) => l.statut === 'A_CLOSER');
+  if (hot.length > 0) {
+    const names = hot.slice(0, 4)
+      .map((l) => `${trunc(l.nom_entreprise, 22)}${l.segment === 'Gratuit + carte' ? '💳' : ''} <${fmtMin(l.slotEnd)}`);
+    lines.push(`🔥 À closer (${hot.length}) : ${names.join(' · ')}${hot.length > 4 ? ` +${hot.length - 4}` : ''}`);
+  }
+
+  if (plan.rdvTotal > 0) {
+    const names = plan.rdv.slice(0, 3).map((r) => trunc(r.nom_entreprise, 18));
+    lines.push(`📌 RDV ×${plan.rdvTotal} (h.→tes notes) réc. : ${names.join(' · ')}`);
+  }
+
+  const rest = plan.inWindow.filter((l) => l.statut !== 'A_CLOSER');
+  if (rest.length === 0 && hot.length === 0) {
+    lines.push('😴 Aucun créneau d\'appel dans cette fenêtre. Prochaine : demain 9h (9h30 restos).');
+    return lines.join('\n');
+  }
+  for (const g of groupBySlot(rest)) {
+    const startLabel = g.start <= plan.nowMin ? 'now' : fmtMin(g.start);
+    const names = g.leads.slice(0, 3)
+      .map((l) => `${trunc(l.nom_entreprise, 20)}${l.segment === 'Gratuit + carte' ? '💳' : ''}`);
+    const more = g.leads.length > 3 ? ` +${g.leads.length - 3}` : '';
+    lines.push(`${groupEmoji(g.leads)} ${startLabel}→${fmtMin(g.end)} (${g.leads.length}) : ${names.join(' · ')}${more}`);
+  }
+
+  lines.push(`Σ ${plan.totalCallable} appelables · « détail » = liste · « nouveaux » = arrivées`);
+  return lines.join('\n');
+}
+
+/**
+ * Format détaillé : liste longue groupée par créneau (cap DETAIL_CAP leads).
+ */
+function formatPlanDetail(plan) {
   const untilLabel = plan.endOfDay ? 'fin de journée' : fmtMin(plan.untilMin);
   const lines = [`🗓️ *Plan d'appels* — ${plan.dateLabel} · ${fmtMin(plan.nowMin)} → ${untilLabel}`];
-
-  if (plan.sync && !plan.sync.ok) {
-    lines.push(plan.sync.reason === 'module'
-      ? '⚠️ Synchro CRM indisponible — plan basé sur la dernière base connue'
-      : '⚠️ Synchro CRM échouée — plan basé sur la dernière base connue');
-  }
+  const banner = syncBanner(plan.sync);
+  if (banner) lines.push(banner);
 
   if (plan.rdv.length > 0) {
     lines.push('', `📌 *RDV pris* — heure exacte : tes notes CRM (${plan.rdv.length} récents sur ${plan.rdvTotal})`);
     for (const r of plan.rdv) {
-      let contact = (r.nom_contact || '').trim();
-      if (contact.toLowerCase() === String(r.nom_entreprise || '').trim().toLowerCase()) contact = '';
+      const contact = displayContact(r);
       lines.push(`• ${r.nom_entreprise || 'Sans nom'}${contact ? ` — ${contact}` : ''}`);
     }
   }
 
-  if (plan.slots.length === 0) {
+  if (plan.inWindow.length === 0) {
     lines.push('', 'Aucun créneau d\'appel ne tombe dans cette fenêtre 😴',
       'Prochaine fenêtre : demain 9h (journée) / 9h30 (restaurants).');
     return lines.join('\n');
   }
 
-  for (const g of plan.slots) {
+  const listed = plan.inWindow.slice(0, DETAIL_CAP);
+  for (const g of groupBySlot(listed)) {
     const startLabel = g.start <= plan.nowMin ? 'Maintenant' : fmtMin(g.start);
     lines.push('', `⏰ *${startLabel} → ${fmtMin(g.end)}*`);
     for (const lead of g.leads) lines.push(leadLine(lead));
   }
 
-  const rest = plan.totalCallable - plan.listedCount;
-  if (rest > 0) lines.push('', `➕ ${rest} autres appelables dans ta fenêtre — redemande "brief" quand t'as fini.`);
-
+  const restCount = plan.totalCallable - listed.length;
+  if (restCount > 0) lines.push('', `➕ ${restCount} autres appelables dans ta fenêtre.`);
   return lines.join('\n');
 }
 
 // ------------------------------------------------------------------ synchro
 
-/** Tente syncLeads() (./sync) sans jamais bloquer le brief. */
+/** Tente syncLeads() (./sync, module d'Arthur) sans jamais bloquer la réponse. */
 async function runSyncSafe() {
   let syncLeads;
   try {
@@ -265,56 +318,13 @@ async function runSyncSafe() {
     await withTimeout(syncLeads(), SYNC_TIMEOUT_MS, 'syncLeads');
     return { ok: true };
   } catch (err) {
-    console.warn('[BRIEFING] syncLeads KO:', err.message);
+    console.warn('[SNAPSS] syncLeads KO:', err.message);
     return { ok: false, reason: 'error' };
   }
 }
 
-// ------------------------------------------------------------------- entrée
-
-/**
- * Point d'entrée appelé par whatsapp/routes.js sur chaque texte en session idle.
- * @returns {Promise<boolean>} true si le message était une demande de briefing
- * (réponse envoyée), false → le caller continue le pipeline normal.
- */
-async function tryHandleBriefingRequest(from, text) {
-  const det = detectBriefingRequest(text);
-  if (!det) return false;
-
-  const { sendTextMessage } = require('../whatsapp/client');
-  const now = new Date();
-  const nowMin = parisMinutes(now);
-
-  // Résolution de la fenêtre → Date `until` (null = fin de journée)
-  let until = null;
-  if (det.untilMin != null) {
-    if (det.untilMin <= nowMin) {
-      await sendTextMessage(from,
-        `Il est déjà ${fmtMin(nowMin)} — ta fenêtre est passée. Dis "brief" pour la fin de journée.`,
-      ).catch(() => {});
-      return true;
-    }
-    until = new Date(now.getTime() + (det.untilMin - nowMin) * 60000);
-  } else if (det.durationMin != null) {
-    if (det.durationMin <= 0) return false;
-    until = new Date(now.getTime() + Math.min(det.durationMin, END_OF_DAY_MIN - nowMin) * 60000);
-  }
-
-  console.log(`[BRIEFING] demande de ${from} — fenêtre ${fmtMin(nowMin)} → ${until ? fmtMin(parisMinutes(until)) : 'fin de journée'}`);
-  await sendTextMessage(from, '🔄 Je synchronise le CRM et je te prépare le plan…').catch(() => {});
-
-  try {
-    const sync = await runSyncSafe();
-    const plan = await buildPlan(now, until);
-    plan.sync = sync;
-    await sendTextMessage(from, formatBriefing(plan));
-  } catch (err) {
-    console.error('[BRIEFING] échec génération:', err.message);
-    await sendTextMessage(from,
-      '❌ Impossible de générer le plan (base injoignable). Réessaie dans 2 minutes.',
-    ).catch(() => {});
-  }
-  return true;
-}
-
-module.exports = { buildPlan, formatBriefing, detectBriefingRequest, tryHandleBriefingRequest };
+module.exports = {
+  buildPlan, formatPlanCondensed, formatPlanDetail, detectBriefingRequest,
+  runSyncSafe, syncBanner, parisParts, parisMinutes, fmtMin, trunc, displayContact,
+  SLOTS_BY_METIER, SLOTS_DEFAULT, STATUT_LABEL, METIER_EMOJI, PRIORITY, END_OF_DAY_MIN,
+};

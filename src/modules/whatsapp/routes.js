@@ -477,11 +477,11 @@ router.post('/webhook/whatsapp', async (req, res) => {
           await handleTextMessage(from, textBody);
           return;
         }
-        // Briefing / plan d'appels snapss ("brief", "je fais quoi jusqu'à 19h", "j'ai 2h")
-        // — détection stricte, session idle uniquement : ne court-circuite jamais
-        // un flow en cours (confirmation lead oui/non/numéro, CR, score…)
-        const { tryHandleBriefingRequest } = require('../snapss/briefing');
-        if (await tryHandleBriefingRequest(from, textBody)) return;
+        // Assistant snapss ("brief", "nouveaux ?", "mon boss a rajouté des leads ?",
+        // "fiche X", questions libres closing) — session idle uniquement : ne
+        // court-circuite jamais un flow en cours (confirmation lead, CR, score…)
+        const { tryHandleSnapssMessage } = require('../snapss/assistant');
+        if (await tryHandleSnapssMessage(from, textBody)) return;
         const handled = await tryHandleByRules(from, textBody);
         if (!handled) await handleTextMessage(from, textBody);
       })().catch((err) => errorLog.log('whatsapp', err));
