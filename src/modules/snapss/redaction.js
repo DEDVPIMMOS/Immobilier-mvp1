@@ -56,8 +56,8 @@ function choisirOffre(callAnalysis) {
 
 function buildSystemPrompt(type, closerName, offreType) {
   const consigneType = type === 'code_promo'
-    ? `Objectif du message : proposer au prospect de passer à l'action avec l'essai gratuit (${catalog.essaiGratuit}) et UN levier promo fourni dans les données. L'urgence se dit toujours "aujourd'hui", jamais "ce mois-ci" ni "pour ce mois".`
-    : 'Objectif du message : récapituler au prospect ce qui a été vu ensemble (offre, inclus, prochaine étape convenue), factuel et engageant.';
+    ? `Objectif du message : proposer au prospect de passer à l'action avec l'essai gratuit (${catalog.essaiGratuit}) et UN levier promo fourni dans les données. L'urgence se dit toujours "aujourd'hui", jamais "ce mois-ci" ni "pour ce mois". Ancre le message dans le CONTEXTE DE L'APPEL fourni : rebondis sur UN élément concret que CE prospect a dit ou vécu (son frein, sa situation), jamais une formulation générique du plan ("améliorer votre système de fidélité" est interdit si le contexte donne plus précis).`
+    : 'Objectif du message : récapituler au prospect ce qui a été vu ensemble (offre, inclus, prochaine étape convenue), factuel et engageant, ancré dans le CONTEXTE DE L\'APPEL fourni.';
 
   const consigneApp = offreType === 'app'
     ? 'L\'offre est une offre app : tu peux mentionner UNE fonctionnalité app fournie dans les données si elle sert l\'angle.'
