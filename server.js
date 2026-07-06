@@ -35,6 +35,16 @@ ENV_KEYS.forEach((key) => {
   else { console.log(`✗ ${key}: ABSENT`); }
 });
 
+// Twilio (dialer snapss) — optionnel : rien = dialer désactivé, config partielle = fail fast
+const TWILIO_KEYS = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_NUMBER_FR', 'TWILIO_NUMBER_UK'];
+TWILIO_KEYS.forEach((key) => { if (process.env[key]) process.env[key] = cleanEnv(process.env[key]); });
+const _twilioPresent = TWILIO_KEYS.filter((k) => process.env[k]);
+if (_twilioPresent.length > 0 && _twilioPresent.length < TWILIO_KEYS.length) {
+  console.error('FATAL: config Twilio incomplète — manquantes : ' + TWILIO_KEYS.filter((k) => !process.env[k]).join(', ') + '. Arrêt.');
+  process.exit(1);
+}
+if (_twilioPresent.length === 0) console.warn('[CONFIG] ⚠️  Vars Twilio absentes — dialer désactivé (routes /api/calls → 503)');
+
 const express = require('express');
 const path = require('path');
 const fs = require('fs');

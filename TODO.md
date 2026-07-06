@@ -14,6 +14,7 @@
 
 ## 🟢 En cours
 (déplacer ici ce sur quoi vous bossez)
+- Dialer snapss (branche feature/dialer) : src/modules/dialer/ (Twilio Voice mono-ligne, présence locale FR/UK, AMD async, enregistrement → Deepgram diarize → Groq 70b → table calls + prospects.dernier_appel_*). Reste à faire pour le critère de validation : 1) créer compte Twilio + acheter numéros FR/UK, remplir les 5 vars TWILIO_* (Railway + .env), 2) exécuter db/migrations/020_dialer_calls.sql dans Supabase SQL Editor, 3) appel test réel via POST /api/calls/initiate (header X-Admin-Secret) → vérifier ligne calls complète + lead mis à jour. En local : ngrok + TWILIO_WEBHOOK_BASE_URL. Ne PAS construire le parallèle avant ~50 appels mesurés.
 - Assistant snapss (branche feature/briefing, en attente validation Arthur) : src/modules/snapss/assistant.js (routeur regex+LLM 8b, intents plan/nouveaux/stats/fiche/libre 70b ancré sur digest) + briefing.js (buildPlan, formats condensé/détaillé, créneaux par métier §11bis) + hook texte whatsapp/routes.js session idle. Synchro avant CHAQUE réponse (non bloquante, bandeau ⚠️ si KO). Anti-faux-signaux : "nouveaux"=created_at seul (updated_at réécrit en bloc par la synchro → banni), heures RDV jamais devinées, chiffres calculés en JS jamais par le LLM, mode dégradé si LLM down. Lecture pure. NE PAS merger avant la partie écriture CRM d'Arthur. ⚠️ GROQ_API_KEY du .env local morte (401) — router LLM/libre testables qu'en prod.
 
 ## ✅ Fait récemment

@@ -69,6 +69,8 @@ src/
     auth/                          # JWT agents + admin
     analytics/                     # Stats KPIs
     upload/                        # Upload photos via lien WhatsApp sécurisé (token 24h)
+    snapss/                        # Assistant closing SNAPSS : plan de journée, stats, fiches, sync leads
+    dialer/                        # Dialer Twilio snapss : appel sortant FR/UK, enregistrement, Deepgram diarisé, analyse LLM
   shared/                          # supabase.js, groq-client.js, helpers.js, error-logger.js, api-tracker.js, transcription.js, llm.js
 public/                            # Frontend vanilla HTML (landing, CRM, dashboard, upload, etc.)
 db/migrations/                     # SQL 001→018 (collision : deux fichiers 011)
@@ -111,6 +113,12 @@ docs/skills/ops-*.md               # 15 skills opérationnels
 - Sentry error monitoring
 - Landing page v3 sur /
 
+### Dialer snapss (backend prêt — pas encore live)
+- POST /api/calls/initiate (X-Admin-Secret) → Twilio appelle le lead (numéro FR/UK selon indicatif), bridge closer, enregistre, AMD async
+- Webhook /webhooks/twilio/call-status (signé) → mp3 → Deepgram nova-2 diarize → Groq 70b (ou DIALER_LLM=claude opt-in) → table `calls` + prospects.dernier_appel_*
+- Bloquants avant premier appel : compte Twilio + 5 vars TWILIO_*, migration 020 dans Supabase
+- V1 mono-ligne volontaire — mesurer ~50 appels avant tout dialer parallèle
+
 ## Ce qui manque (prochaines tâches)
 
 1. Commandes 6/7/8 — liste actions, génère relance, contre-visite
@@ -143,6 +151,9 @@ RESEND_API_KEY, EMAIL_FROM
 JWT_SECRET (ou AUTH_DISABLED=true)
 ADMIN_SECRET, APP_URL, WEBHOOK_URL
 OPENAI_API_KEY (fallback Groq)
+Dialer (optionnelles, les 4 TWILIO_* ensemble sinon fail fast) : TWILIO_ACCOUNT_SID,
+TWILIO_AUTH_TOKEN, TWILIO_NUMBER_FR, TWILIO_NUMBER_UK, TWILIO_CLOSER_NUMBER,
+TWILIO_WEBHOOK_BASE_URL (défaut APP_URL), DIALER_LLM (groq par défaut)
 
 ## Charte graphique
 

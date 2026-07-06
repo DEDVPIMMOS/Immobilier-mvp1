@@ -13,6 +13,9 @@ router.use(require('../modules/cron/health'));
 router.use(require('../modules/whatsapp/routes'));
 router.use(require('../modules/leads/intake'));
 
+// Dialer Twilio snapss (webhooks publics signés + /api/calls protégé X-Admin-Secret)
+router.use(require('../modules/dialer/routes'));
+
 // Auth (publique, gère sa propre auth)
 router.use(require('../modules/auth/auth'));
 

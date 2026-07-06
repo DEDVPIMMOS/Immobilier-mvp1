@@ -17,6 +17,7 @@
 | Lead Intake email Postmark parsing | src/modules/leads/ |
 | Matchmaker interne v2 scoring matching | src/modules/matchmaker/ |
 | Upload photos WhatsApp Storage | src/modules/upload/ |
+| Dialer Twilio appels closing snapss | src/modules/dialer/ |
 | Supabase tables migrations | db/ + SCHEMA.md |
 
 Règles : fichier < 400 lignes | 1 tâche = 1 module = 1 commit | CONTEXT.md à jour après chaque tâche
