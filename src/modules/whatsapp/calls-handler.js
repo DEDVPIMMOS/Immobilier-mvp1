@@ -174,7 +174,12 @@ async function applyBrainDecision(from, session, pending, decision) {
       await finalizeLink(from, session, pending.call_id, candidates[0]);
       return;
     }
-    await sendTextMessage(from, `Lequel ? Reponds par le numero (1-${candidates.length}) ou « non ».`).catch(() => {});
+    if (candidates.length > 1) {
+      await sendTextMessage(from, `Lequel ? Reponds par le numero (1-${candidates.length}) ou « non ».`).catch(() => {});
+      return;
+    }
+    // Aucun candidat : rien a valider tant qu'on n'a pas de lead.
+    await sendTextMessage(from, "Il n'y a pas encore de lead a lier. Donne le nom exact de l'entreprise (ou « non » pour annuler).").catch(() => {});
     return;
   }
 
@@ -185,6 +190,11 @@ async function applyBrainDecision(from, session, pending, decision) {
       session.pending_call = pending;
       await saveSession(from, session);
       const rdvBit = corrections.rdv_texte ? ` RDV: ${corrections.rdv_texte} ajoute a la note.` : '';
+      // Sans candidat, rien a valider : on demande le lead au lieu d'un « oui » qui ne menerait nulle part.
+      if (candidates.length === 0) {
+        await sendTextMessage(from, `📝 Corrige : ${pending.summary}.${rdvBit}\nIl me manque le lead : donne le nom exact de l'entreprise (ou « non » pour annuler).`).catch(() => {});
+        return;
+      }
       const who = candidates.length === 1 ? `${prospectLabel(candidates[0])} — ` : '';
       await sendTextMessage(from, `📝 Corrige : ${who}${pending.summary}.${rdvBit}\nJe valide ? (oui / non)`).catch(() => {});
       return;
@@ -270,6 +280,11 @@ async function handleLeadConfirmation(from, text) {
     delete session.pending_call;
     await saveSession(from, session);
     await sendTextMessage(from, "OK, j'annule. Le call reste non lie.").catch(() => {});
+    return true;
+  }
+  // « oui » sans candidat : rien a valider — ne JAMAIS le traiter comme un nom d'entreprise.
+  if (isYes) {
+    await sendTextMessage(from, "Il n'y a pas encore de lead a lier. Donne le nom exact de l'entreprise (ou « non » pour annuler).").catch(() => {});
     return true;
   }
   const match = await matchProspect({ societe: t, lead_evoque: null });
