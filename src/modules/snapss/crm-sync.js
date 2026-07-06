@@ -1,0 +1,90 @@
+/**
+ * snapss/crm-sync.js — Écriture CRM Snapss APRÈS confirmation d'un call (le "oui" d'Arthur).
+ * Lit l'analyse (calls.analysis) + le prospect (snapss_id, statut courant), valide le statut,
+ * gère l'incrément NRP, écrit statut + note dans le CRM, resynchronise prospects.statut.
+ * INTERDIT : jamais de POST /leads/:id/close (close = manuel). Aucun appel close ici.
+ * Garde-fou : n'écrit RÉELLEMENT que si SNAPSS_CRM_WRITE_MODE l'autorise (off = simulation).
+ */
+
+const { supabase } = require('../../shared/supabase');
+const { patchLeadStatus, postLeadNote } = require('./client');
+const { STATUTS } = require('../calls/analyze');
+
+const NRP_ORDER = ['NRP_1', 'NRP_2', 'NRP_3'];
+const isNrp = (s) => typeof s === 'string' && s.startsWith('NRP_');
+
+/** Statut à écrire : NRP → incrément depuis le statut courant (jamais NRP_1 en dur). */
+function resolveStatut(detected, current) {
+  if (!isNrp(detected)) return detected;
+  if (!isNrp(current)) return 'NRP_1';
+  const i = NRP_ORDER.indexOf(current);
+  return i < 0 ? 'NRP_1' : NRP_ORDER[Math.min(i + 1, NRP_ORDER.length - 1)]; // cap NRP_3
+}
+
+/** Autorisation d'écriture réelle. off = simulation (défaut). */
+function canWrite(snapssId) {
+  const mode = (process.env.SNAPSS_CRM_WRITE_MODE || 'off').toLowerCase();
+  if (mode === 'on') return true;
+  if (mode === 'allowlist') {
+    const allow = (process.env.SNAPSS_CRM_WRITE_ALLOWLIST || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return allow.includes(String(snapssId));
+  }
+  return false;
+}
+
+/**
+ * Écrit dans le CRM Snapss le résultat d'un call confirmé.
+ * @returns {Promise<{simulated:boolean, statut:?string, statutOk:boolean,
+ *   noteAttempted:boolean, noteOk:boolean, skippedReason:?string}>}
+ */
+async function syncConfirmedCall(callId, prospect) {
+  const out = { simulated: false, statut: null, statutOk: false, noteAttempted: false, noteOk: false, skippedReason: null };
+  if (!supabase) { out.skippedReason = 'Supabase indisponible'; return out; }
+
+  // 1. Analyse du call (statut détecté + note fondateurs)
+  const { data: call } = await supabase.from('calls').select('analysis').eq('id', callId).maybeSingle();
+  const analysis = call && call.analysis ? call.analysis : {};
+  const detected = analysis.statut_detecte || null;
+  const note = (analysis.note_fondateurs || '').trim();
+
+  // 2. Prospect : snapss_id (pour l'URL) + statut courant (pour l'incrément NRP)
+  const { data: p } = await supabase.from('prospects').select('snapss_id, statut').eq('id', prospect.id).maybeSingle();
+  if (!p || !p.snapss_id) { out.skippedReason = 'prospect sans snapss_id (non rattaché au CRM)'; return out; }
+
+  // 3. Statut à écrire + validation enum obligatoire
+  const statut = resolveStatut(detected, p.statut);
+  if (!statut || !STATUTS.includes(statut)) {
+    out.skippedReason = `statut détecté invalide/absent (${detected || '—'})`;
+    // Pas de statut valide → on n'écrit ni statut ni MAJ base ; on tente quand même la note.
+  } else {
+    out.statut = statut;
+  }
+
+  const allowed = canWrite(p.snapss_id);
+  const wantNote = note.length > 0;
+  out.simulated = Boolean(out.statut || wantNote) && !allowed;
+
+  // 4. Écriture statut (si valide + autorisé)
+  if (out.statut && allowed) {
+    const r = await patchLeadStatus(p.snapss_id, out.statut);
+    out.statutOk = r.ok;
+    if (!r.ok) out.skippedReason = out.skippedReason || `CRM statut ${r.status}`;
+    // 5. Resync base seulement si écriture réelle réussie
+    if (out.statutOk) {
+      await supabase.from('prospects').update({ statut: out.statut, updated_at: new Date().toISOString() }).eq('id', prospect.id);
+    }
+  }
+
+  // 6. Note (indépendante du statut)
+  if (wantNote) {
+    out.noteAttempted = true;
+    if (allowed) {
+      const r = await postLeadNote(p.snapss_id, note);
+      out.noteOk = r.ok;
+    }
+  }
+
+  return out;
+}
+
+module.exports = { syncConfirmedCall, resolveStatut };

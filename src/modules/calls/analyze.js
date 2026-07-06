@@ -176,4 +176,4 @@ async function analyzeTranscript(utterances) {
   }
 }
 
-module.exports = { analyzeTranscript, validateAnalysis, SYSTEM_PROMPT };
+module.exports = { analyzeTranscript, validateAnalysis, SYSTEM_PROMPT, STATUTS };

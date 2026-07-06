@@ -98,4 +98,61 @@ async function getLeads() {
   return data;
 }
 
-module.exports = { getLeads, snapssGet };
+/**
+ * Envoi authentifié (PATCH/POST) avec espacement anti-rate-limit + 1 retry 429.
+ * Ne lève JAMAIS : renvoie { ok, status, error? }. Gère 401/404/429/400 sans crash.
+ */
+async function snapssWrite(method, path, body) {
+  let config;
+  try { config = getConfig(); }
+  catch (err) { errorLog.log('snapss-client', err); return { ok: false, status: 0, error: err.message }; }
+
+  const url = `${config.baseUrl}${path}`;
+  const since = Date.now() - _lastCallAt;
+  if (since < MIN_INTERVAL_MS) await sleep(MIN_INTERVAL_MS - since);
+
+  const doFetch = async () => {
+    _lastCallAt = Date.now();
+    return fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+  };
+
+  let res;
+  try {
+    res = await doFetch();
+    if (res.status === 429) {
+      console.warn(`[snapss/client] 429 sur ${method} ${path} — backoff ${RETRY_429_BACKOFF_MS}ms`);
+      await sleep(RETRY_429_BACKOFF_MS);
+      res = await doFetch();
+    }
+  } catch (err) {
+    errorLog.log('snapss-client', err);
+    return { ok: false, status: 0, error: `NETWORK: ${err.message}` };
+  }
+
+  if (res.ok) return { ok: true, status: res.status };
+
+  const text = await res.text().catch(() => '');
+  const error = `SNAPSS_HTTP_${res.status}: ${text.slice(0, 200)}`;
+  if (res.status === 401 || res.status === 429) {
+    errorLog.log('snapss-client', Object.assign(new Error(error), { status: res.status }));
+  }
+  console.warn(`[snapss/client] ${method} ${path} → ${res.status}`);
+  return { ok: false, status: res.status, error };
+}
+
+/** PATCH /leads/:snapssId/status — corps { statut }. snapss_id (jamais l'id interne). */
+async function patchLeadStatus(snapssId, statut) {
+  return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, { statut });
+}
+
+/** POST /leads/:snapssId/note — corps { note }. snapss_id (jamais l'id interne). */
+async function postLeadNote(snapssId, note) {
+  return snapssWrite('POST', `/leads/${encodeURIComponent(snapssId)}/note`, { note });
+}
+
+module.exports = { getLeads, snapssGet, patchLeadStatus, postLeadNote };

@@ -9,6 +9,7 @@ const { downloadMedia, sendTextMessage } = require('./client');
 const { getSession } = require('./flows');
 const { saveSession } = require('./session-store');
 const { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel } = require('../snapss/matching');
+const { syncConfirmedCall } = require('../snapss/crm-sync');
 
 const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F44D})/iu;
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\b/i;
@@ -98,13 +99,32 @@ async function handleCallAudio(msg) {
   return true;
 }
 
-/** Finalise : ecrit calls.prospect_id (interne) + confirme + reset session. */
+/** Finalise : ecrit calls.prospect_id (interne), pousse statut+note au CRM Snapss, confirme, reset. */
 async function finalizeLink(from, session, callId, prospect) {
   await linkCallToProspect(callId, prospect.id);
   session.state = 'idle';
   delete session.pending_call;
   await saveSession(from, session);
-  await sendTextMessage(from, `✅ Call lie a ${prospectLabel(prospect)}.`).catch(() => {});
+
+  let crmLine = '';
+  try {
+    const r = await syncConfirmedCall(callId, prospect);
+    crmLine = formatCrmLine(prospect, r);
+  } catch (err) {
+    console.error('[calls-handler] CRM sync failed:', err.message);
+    crmLine = '\n⚠️ Écriture CRM impossible (voir logs). Call lié en base quand même.';
+  }
+  await sendTextMessage(from, `✅ Call lié à ${prospectLabel(prospect)}.${crmLine}`).catch(() => {});
+}
+
+/** Formate le compte-rendu CRM pour Arthur (réel vs simulation vs skip). */
+function formatCrmLine(prospect, r) {
+  if (r.skippedReason && !r.statut && !r.noteAttempted) return `\n⚠️ CRM non mis à jour : ${r.skippedReason}.`;
+  const bits = [];
+  if (r.statut) bits.push(r.simulated ? `statut → ${r.statut}` : (r.statutOk ? `passé en ${r.statut}` : `statut ${r.statut} (échec)`));
+  if (r.noteAttempted) bits.push(r.simulated ? 'note' : (r.noteOk ? 'note ajoutée' : 'note (échec)'));
+  const body = bits.length ? bits.join(', ') : (r.skippedReason || 'rien à écrire');
+  return r.simulated ? `\n🧪 Simulation (écriture CRM désactivée) : ${body}.` : `\n${prospect.nom_entreprise} ${body}.`;
 }
 
 /**
