@@ -27,6 +27,11 @@ function normalize(s) {
     .trim();
 }
 
+/** Forme compacte pour comparaison : normalisée SANS espaces ("UNICARouen" ≡ "unica rouen"). */
+function squash(s) {
+  return normalize(s).replace(/ /g, '');
+}
+
 /** Extrait le nom d'entreprise depuis lead_evoque ("Cameron de QC Barber" → "QC Barber"). */
 function companyFromLeadEvoque(leadEvoque) {
   if (!leadEvoque) return '';
@@ -48,8 +53,8 @@ function prospectLabel(p) {
 async function matchProspect(analysis) {
   if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
   const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
-  const target = normalize(rawTarget);
-  if (!target || target.length < 2) return { status: 'none', matches: [], target: rawTarget || '' };
+  const targetSq = squash(rawTarget);
+  if (!targetSq || targetSq.length < 2) return { status: 'none', matches: [], target: rawTarget || '' };
 
   const { data, error } = await supabase
     .from('prospects')
@@ -58,13 +63,15 @@ async function matchProspect(analysis) {
   if (error) throw new Error(`MATCH_SELECT_FAILED: ${error.message}`);
 
   const rows = data || [];
-  // 1) égalité exacte normalisée
-  let matches = rows.filter((p) => normalize(p.nom_entreprise) === target);
-  // 2) sinon, sous-chaîne dans un sens ou l'autre (>=3 car pour éviter le bruit)
-  if (matches.length === 0 && target.length >= 3) {
+  // 1) égalité exacte compacte — insensible casse/accents/ESPACES ("Unica Rouen" ≡ "UNICARouen")
+  let matches = rows.filter((p) => squash(p.nom_entreprise) === targetSq);
+  // 2) sinon, sous-chaîne compacte dans un sens ou l'autre. Exige >= 4 car des DEUX côtés :
+  //    un nom vide/trop court en base ("" ⊂ tout) ne doit JAMAIS matcher par inclusion.
+  if (matches.length === 0 && targetSq.length >= 4) {
     matches = rows.filter((p) => {
-      const ne = normalize(p.nom_entreprise);
-      return ne.includes(target) || target.includes(ne);
+      const ne = squash(p.nom_entreprise);
+      if (ne.length < 4) return false;
+      return ne.includes(targetSq) || targetSq.includes(ne);
     });
   }
 
@@ -72,7 +79,11 @@ async function matchProspect(analysis) {
   if (matches.length > 1 && analysis && analysis.lead_evoque) {
     const firstName = normalize(String(analysis.lead_evoque).split(/\bde\b|\bchez\b/i)[0]);
     if (firstName) {
-      const refined = matches.filter((p) => firstName.includes(normalize(p.nom_contact)) || normalize(p.nom_contact).includes(firstName));
+      const refined = matches.filter((p) => {
+        const nc = normalize(p.nom_contact);
+        if (!nc) return false; // contact vide : jamais par inclusion ("" ⊂ tout)
+        return firstName.includes(nc) || nc.includes(firstName);
+      });
       if (refined.length === 1) matches = refined;
     }
   }
