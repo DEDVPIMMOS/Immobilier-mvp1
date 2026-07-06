@@ -137,10 +137,6 @@ async function snapssWrite(method, path, body) {
   if (res.ok) return { ok: true, status: res.status };
 
   const text = await res.text().catch(() => '');
-  // [DEBUG TEMPORAIRE — à retirer apres diagnostic] capture complete de l'echec CRM en prod.
-  console.error(`[snapss/client][DEBUG] ${method} ${url} → HTTP ${res.status} ${res.statusText || ''}`);
-  console.error(`[snapss/client][DEBUG] body: ${text}`);
-  console.error(`[snapss/client][DEBUG] baseUrl=${config.baseUrl} key=${(config.apiKey || '').slice(0, 10)}...(${(config.apiKey || '').length} chars)`);
   const error = `SNAPSS_HTTP_${res.status}: ${text.slice(0, 200)}`;
   if (res.status === 401 || res.status === 429) {
     errorLog.log('snapss-client', Object.assign(new Error(error), { status: res.status }));
