@@ -184,6 +184,8 @@ const { startScheduler } = require('./src/modules/whatsapp/scheduler');
 startScheduler();
 
 console.log('[MVP2] Routes chargées — ' + new Date().toISOString());
+try { require('./src/modules/snapss/assistant'); console.log('[SNAPSS] ✓ assistant chargé'); }
+catch (e) { console.error('[SNAPSS] ✗ MANQUANT:', e.message); }
 const Sentry = require("@sentry/node");
 Sentry.setupExpressErrorHandler(app);
 
