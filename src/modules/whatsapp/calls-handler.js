@@ -1,7 +1,8 @@
 /**
- * calls-handler.js — Detection audio appel commercial + commande /appel + confirmation du lead.
- * Apres analyse : matching prospect → confirmation Arthur → wiring calls.prospect_id (notre base).
- * AUCUN PATCH/POST vers l'API Snapss ici (MAJ statut/note CRM = etape suivante).
+ * calls-handler.js — Detection audio appel commercial + confirmation conversationnelle du lead.
+ * Apres analyse : matching prospect → confirmation Arthur (oui/non/numero, correction texte
+ * ou vocale via confirmation-brain) → wiring calls.prospect_id + ecriture CRM (crm-sync).
+ * L'ecriture CRM ne part JAMAIS sans un « oui » explicite d'Arthur.
  */
 
 const { processCall } = require('../calls/pipeline');
@@ -10,9 +11,12 @@ const { getSession } = require('./flows');
 const { saveSession } = require('./session-store');
 const { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel } = require('../snapss/matching');
 const { syncConfirmedCall } = require('../snapss/crm-sync');
+const { interpretConfirmationReply, applyCorrections } = require('../snapss/confirmation-brain');
+const { transcribeAudio } = require('../calls/transcribe');
 
-const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F44D})/iu;
-const NO_RE = /^\s*(non|nan|no|annule|annuler)\b/i;
+// Stricts : ne matchent que la reponse SEULE. "oui mais…" → cerveau (sinon correction perdue).
+const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F44D})\s*[!.]*\s*$/iu;
+const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
 
 /**
  * Commande /appel : neutralisee. Tout vocal declenche desormais le CR directement.
@@ -25,24 +29,21 @@ async function handleAppelCommand(from) {
 /**
  * Gere tout message audio : declenche TOUJOURS un CR Snapss (plus besoin de /appel).
  * Aucun vocal ne doit atteindre le legacy immo → ne renvoie jamais false pour un audio.
- * Si une confirmation etait en cours (attente_confirmation_lead), on l'abandonne et on
- * repart sur un nouveau CR.
+ * Vocal pendant attente_confirmation_lead : interprete en contexte (correction/confirmation/
+ * choix/annulation via le cerveau de confirmation) — seul un vrai nouveau CR abandonne
+ * la confirmation en cours.
  * Download → pipeline calls → matching prospect → message de confirmation.
  * @returns {Promise<boolean>} true (l'audio est toujours pris en charge)
  */
 async function handleCallAudio(msg) {
   const from = msg.from;
   const session = await getSession(from);
-
-  // Nouveau vocal : on repart de zero. Abandonne toute confirmation en cours.
-  session.state = 'idle';
-  delete session.pending_call;
   const mediaId = msg.audio?.id;
   const mimeType = msg.audio?.mime_type || 'audio/ogg';
+  const pending = session.state === 'attente_confirmation_lead' && session.pending_call ? session.pending_call : null;
 
   if (!mediaId) {
     console.error('[calls-handler] Audio sans mediaId');
-    await saveSession(from, session);
     return true;
   }
 
@@ -54,10 +55,30 @@ async function handleCallAudio(msg) {
     console.log(`[calls-handler] Download OK (${(buffer.length / 1024).toFixed(0)} KB)`);
   } catch (err) {
     console.error('[calls-handler] Download failed:', err.message);
-    await saveSession(from, session);
     await sendTextMessage(from, "Echec du telechargement. Reenvoie l'audio.").catch(() => {});
     return true;
   }
+
+  // Vocal pendant une confirmation : reponse en contexte, pas forcement un nouveau CR.
+  if (pending) {
+    try {
+      const t = await transcribeAudio(buffer, mimeType);
+      if (t && t.transcript_raw) {
+        const decision = await interpretConfirmationReply(t.transcript_raw, pending);
+        if (decision && decision.intent !== 'nouveau_cr') {
+          await applyBrainDecision(from, session, pending, decision);
+          return true;
+        }
+      }
+    } catch (err) {
+      console.error('[calls-handler] Interpretation vocal confirmation failed:', err.message);
+    }
+    // nouveau_cr (ou transcription/interpretation KO) → flux CR normal ci-dessous
+  }
+
+  // Nouveau CR : on repart de zero. Abandonne toute confirmation en cours.
+  session.state = 'idle';
+  delete session.pending_call;
 
   let result;
   try {
@@ -128,6 +149,78 @@ function formatCrmLine(prospect, r) {
 }
 
 /**
+ * Applique la decision du cerveau de confirmation (texte ou vocal interprete).
+ * Correction → MAJ calls.analysis + re-propose. Jamais d'ecriture CRM sans « oui » explicite.
+ */
+async function applyBrainDecision(from, session, pending, decision) {
+  const candidates = pending.candidates || [];
+  const { intent, choix_numero, corrections } = decision;
+
+  if (intent === 'annuler') {
+    session.state = 'idle';
+    delete session.pending_call;
+    await saveSession(from, session);
+    await sendTextMessage(from, "OK, j'annule. Le call reste non lie.").catch(() => {});
+    return;
+  }
+
+  if (intent === 'choix' && choix_numero != null && candidates[choix_numero - 1]) {
+    await finalizeLink(from, session, pending.call_id, candidates[choix_numero - 1]);
+    return;
+  }
+
+  if (intent === 'confirmer') {
+    if (candidates.length === 1) {
+      await finalizeLink(from, session, pending.call_id, candidates[0]);
+      return;
+    }
+    await sendTextMessage(from, `Lequel ? Reponds par le numero (1-${candidates.length}) ou « non ».`).catch(() => {});
+    return;
+  }
+
+  if (intent === 'corriger' && corrections && (corrections.statut_detecte || corrections.next_action_date || corrections.rdv_texte || corrections.note_complement)) {
+    const updated = await applyCorrections(pending.call_id, corrections);
+    if (updated) {
+      pending.summary = summaryLine(updated);
+      session.pending_call = pending;
+      await saveSession(from, session);
+      const rdvBit = corrections.rdv_texte ? ` RDV: ${corrections.rdv_texte} ajoute a la note.` : '';
+      const who = candidates.length === 1 ? `${prospectLabel(candidates[0])} — ` : '';
+      await sendTextMessage(from, `📝 Corrige : ${who}${pending.summary}.${rdvBit}\nJe valide ? (oui / non)`).catch(() => {});
+      return;
+    }
+    await sendTextMessage(from, "Je n'ai pas pu appliquer la correction. Reessaie, ou reponds « oui » / « non ».").catch(() => {});
+    return;
+  }
+
+  if (intent === 'nouveau_cr') {
+    await sendTextMessage(from, 'Pour un nouveau compte-rendu, envoie un vocal.').catch(() => {});
+    return;
+  }
+
+  // autre / correction vide
+  await sendTextMessage(from, 'Tu peux repondre « oui » / « non », corriger (ex. « en fait c\'est RDV_PRIS jeudi 19h30 ») ou « annuler ».').catch(() => {});
+}
+
+/**
+ * Reponse texte non comprise par les fast-paths → cerveau de confirmation.
+ * @returns {Promise<boolean>} true (toujours gere)
+ */
+async function handleSmartReply(from, session, pending, text) {
+  const decision = await interpretConfirmationReply(text, pending);
+  if (!decision) {
+    const candidates = pending.candidates || [];
+    const fallback = candidates.length > 1
+      ? `Reponds par le numero (1-${candidates.length}) ou « non ».`
+      : 'Reponds « oui » ou « non ».';
+    await sendTextMessage(from, fallback).catch(() => {});
+    return true;
+  }
+  await applyBrainDecision(from, session, pending, decision);
+  return true;
+}
+
+/**
  * Gere la reponse d'Arthur a la confirmation de lead (etat attente_confirmation_lead).
  * @returns {Promise<boolean>} true si gere
  */
@@ -151,8 +244,7 @@ async function handleLeadConfirmation(from, text) {
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
     }
-    await sendTextMessage(from, 'Reponds « oui » ou « non ».').catch(() => {});
-    return true;
+    return handleSmartReply(from, session, pending, t);
   }
 
   // Plusieurs candidats : numero → lie, non → re-precise
@@ -169,8 +261,7 @@ async function handleLeadConfirmation(from, text) {
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
     }
-    await sendTextMessage(from, `Reponds par le numero (1-${candidates.length}) ou « non ».`).catch(() => {});
-    return true;
+    return handleSmartReply(from, session, pending, t);
   }
 
   // Aucun candidat (ou re-precision demandee) : Arthur tape un nom d'entreprise.
