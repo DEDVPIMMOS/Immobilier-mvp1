@@ -133,17 +133,19 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 
 -----
 
-## 5. Module `calls/` — squelette gardé, cerveau à réécrire
+## 5. Module `calls/` — cerveau Snapss IMPLÉMENTÉ (juillet 2026)
 
-**À CONSERVER (plomberie réutilisable)** :
+**Plomberie conservée** :
 
 - `shared/groq-client.js` — appel Groq + fallback auto 70b→8b (vide / timeout / 5xx).
 - `calls/transcribe.js` — Deepgram, 2 retries, timeout 120 s.
 - `formatTranscriptForLLM`, `extractFirstJSON`, stockage dans table `calls`, flag `analyse_partielle`.
 
-**À RÉÉCRIRE ENTIÈREMENT** : le `SYSTEM_PROMPT` et le schéma JSON de `calls/analyze.js`. L'actuel cible « vente de sites web + SEO en leasing » (Design-Me, LOCAM) → **legacy, à jeter**.
+**FAIT** : `SYSTEM_PROMPT` + schéma JSON Snapss dans `calls/analyze.js` (le legacy LOCAM est purgé). `validateAnalysis` valide chaque enum AVANT stockage (hors-liste → null + anomalie loggée). `STATUTS` est exporté (source de vérité réutilisée par `snapss/crm-sync` et `snapss/confirmation-brain`).
 
-**Schéma JSON cible Snapss** (à implémenter dans le nouveau prompt) :
+`note_fondateurs` est **structurée** en blocs `" · "` : `RDV: <date+heure>` (si RDV calé, jamais inventé) · `Offre: …` · `Relation: …` · `Prochaine action: …` · `Points clés: …` (fourre-tout factuel — aucune info dictée ne doit être perdue ; manquant → "à préciser").
+
+**Schéma JSON Snapss** (implémenté) :
 
 ```
 {
@@ -165,7 +167,18 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 
 > Le user prompt = le transcript diarisé formaté. `temperature: 0.1`, `max_tokens: 8000`, `json: true`.
 
-**⚠️ Validation = NON-NÉGOCIABLE.** Aujourd'hui le JSON Groq B2B est stocké brut, sans validation. Inacceptable maintenant : ce JSON pilote des écritures dans le CRM Snapss (qui n'est pas notre système). Avant toute écriture API, valider que `statut_detecte` ∈ statuts API §3, `secteur` ∈ secteurs §3, `freins_detectes` ⊂ freins §3. Hors-liste → ne pas écrire, demander à Arthur. + matching lead incertain → confirmer avant d'écrire (§1bis).
+**⚠️ Validation = NON-NÉGOCIABLE.** Ce JSON pilote des écritures dans le CRM Snapss (qui n'est pas notre système). Implémenté : `validateAnalysis` (stockage) + re-validation dans `crm-sync` (écriture API). Hors-liste → ne pas écrire. Matching incertain → confirmer avant d'écrire (§1bis).
+
+-----
+
+## 5bis. Flux WhatsApp post-call — IMPLÉMENTÉ (modules `snapss/`)
+
+**Tout vocal déclenche le CR** (la commande `/appel` est un no-op). Chaîne : vocal → `calls/pipeline` (transcription + analyse + persistance) → `snapss/matching` → confirmation → `snapss/crm-sync` → CRM.
+
+- `snapss/matching.js` — matching par entreprise, comparaison **compacte** (`squash` : casse/accents/espaces neutralisés, "Unica Rouen" ≡ "UNICARouen"). Fallback sous-chaîne ≥ 4 car. des deux côtés (des prospects à `nom_entreprise` vide existent en base — ne doivent jamais matcher). Écrit `calls.prospect_id` (id INTERNE, jamais `snapss_id`).
+- `snapss/confirmation-brain.js` — confirmation **conversationnelle** : pendant `attente_confirmation_lead`, tout texte non trivial et tout vocal est interprété par Groq (intents : confirmer / corriger / choix / annuler / nouveau_cr). Une correction met à jour `calls.analysis` (enums re-validés, note fusionnée de façon déterministe) puis re-propose. Un vocal qui *raconte* un appel = `nouveau_cr` → pipeline normal. **TTL 15 min** sur `pending_call` (sinon session coincée qui aspire les vocaux). Échec Groq → fallback messages simples, jamais de crash.
+- `snapss/crm-sync.js` — écriture CRM APRÈS le « oui » explicite d'Arthur uniquement : `PATCH /leads/:snapss_id/status` + `POST /leads/:snapss_id/note`, puis resync `prospects.statut`. **NRP incrémenté depuis `prospects.statut` en base** (jamais NRP_1 en dur, cap NRP_3). **Jamais de `POST /close`** (§4). Garde-fou : `SNAPSS_CRM_WRITE_MODE` = `off` (simulation, défaut) / `allowlist` (+ `SNAPSS_CRM_WRITE_ALLOWLIST` de `snapss_id`) / `on`.
+- `snapss/client.js` — lecture (`snapssGet`, lève) + écriture (`snapssWrite` → `{ ok, status, error }`, **ne lève jamais**). Espacement 1,1 s anti rate-limit + 1 retry sur 429.
 
 -----
 
@@ -256,3 +269,5 @@ Institut / Spa, Boutique / Retail, Tatoueur, Autre commerce : pas de fenêtre st
 ## 12. Variables d'environnement
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*
+
+**Écriture CRM (garde-fou §5bis)** : `SNAPSS_CRM_WRITE_MODE` (`off` = simulation, défaut · `allowlist` · `on`) + `SNAPSS_CRM_WRITE_ALLOWLIST` (liste de `snapss_id` séparés par virgule, mode allowlist uniquement).
