@@ -59,8 +59,9 @@ NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) �
 - "Offre: <plan/offre>" — le plan ou type d'offre qui intéresse le prospect, tel que dit (ex. "Offre: plan 35€"). Non mentionné → "Offre: à préciser".
 - "Relation: <état>" — où en est la relation : premier contact ou relance ; déjà pitché ou pas encore (ex. "Relation: relance, déjà pitchée la semaine dernière"). Rien de dit → "Relation: à préciser". Ne mets PAS ici le fait que le prospect doit rappeler (→ Prochaine action).
 - "Prochaine action: <action>" — la prochaine action attendue telle que dite par Arthur (ex. "Prochaine action: confirmer le RDV la veille"). Si le prospect doit rappeler (ex. "elle rappelle après avoir réfléchi") → "Prochaine action: attendre son rappel". Aucune action dite → "Prochaine action: à préciser".
+- "Points clés: <infos utiles>" — TOUT ce qu'Arthur rapporte d'utile pour le prochain contact et qui ne rentre pas dans les blocs précédents : fonctionnalités/arguments qui ont plu au prospect, objections, contexte business, détails concrets (ex. "Points clés: a beaucoup aimé les notifs géolocalisées et les campagnes marketing"). Si rien de plus n'est dit → omets ce bloc.
 
-Règles note_fondateurs : n'inclus QUE ce qu'Arthur a réellement dit ; pour chaque élément manquant écris "à préciser" (jamais d'invention, surtout aucune date ni heure) ; concis mais complet, lisible d'un coup d'œil dans le CRM ; ne duplique pas une même info dans deux champs.
+Règles note_fondateurs : n'inclus QUE ce qu'Arthur a réellement dit ; pour chaque élément manquant écris "à préciser" (jamais d'invention, surtout aucune date ni heure) ; concis mais complet, lisible d'un coup d'œil dans le CRM ; ne duplique pas une même info dans deux champs ; ne perds AUCUNE info factuelle dictée par Arthur — tout ce qui ne rentre pas ailleurs va dans "Points clés".
 
 Ne mets JAMAIS une valeur hors de ces listes. En cas de doute sur un enum fermé, mets null (ou "indetermine" pour temperature/taille_besoin/offre_suggeree, "aucun" pour message_a_rediger).`;
 
