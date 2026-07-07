@@ -36,8 +36,8 @@ async function runCommand(titre, commande, { genererSiPropose = true } = {}) {
   if (r.status === 'propose' && !genererSiPropose) return null;
   if (r.status === 'propose') console.log('(en prod : confirmation « oui/non » demandée AVANT cette génération)');
 
-  const options = { plan_force: intent.plan_force, instruction_additionnelle: intent.instruction_additionnelle };
-  const reply = await buildDraftReply(intent.type, r.matches[0], options);
+  const options = { plans_forces: intent.plans_forces, instruction_additionnelle: intent.instruction_additionnelle };
+  const { reply } = await buildDraftReply(intent.type, r.matches[0], options);
   console.log(`\n${reply}`);
   return reply;
 }

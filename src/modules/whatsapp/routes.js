@@ -133,7 +133,7 @@ async function isMessageDuplicate(messageId) {
 const fs = require('fs');
 const Groq = require('groq-sdk');
 const { handleAppelCommand, handleCallAudio, handleLeadConfirmation } = require('./calls-handler');
-const { handleRedactionCommand, handleRedactionReply } = require('../snapss/redaction-command');
+const { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche } = require('../snapss/redaction-command');
 
 /** Groq Whisper — transcription principale */
 async function transcribeWithWhisper(buffer) {
@@ -507,9 +507,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (session.state === 'attente_redaction') {
           if (await handleRedactionReply(from, cleaned)) return;
         }
-        // "recap"/"promo" n'importe ou dans la phrase → brouillon a la demande.
-        // Uniquement hors flow actif : ne vole pas un message attendu par un autre etat.
-        if ((!session.state || session.state === 'idle') && await handleRedactionCommand(from, cleaned)) return;
+        // "recap"/"promo" n'importe ou → nouvelle commande. Hors flow actif, OU pour
+        // remplacer une retouche en cours (Arthur relance un recap sur un autre lead).
+        if ((!session.state || session.state === 'idle' || session.state === 'attente_retouche_redaction') && await handleRedactionCommand(from, cleaned)) return;
+        // Retouche du dernier brouillon : remarque d'Arthur sans mot-cle recap/promo → on regenere.
+        if (session.state === 'attente_retouche_redaction') {
+          if (await handleRedactionRetouche(from, cleaned)) return;
+        }
         // Si état actif → pas de pré-filtre, on respecte le flow
         if (session.state && session.state !== 'idle') {
           await handleTextMessage(from, textBody);

@@ -100,7 +100,7 @@ function choisirOffres(callAnalysis, plansForces) {
   return offres;
 }
 
-function buildSystemPrompt(type, closerName, offres) {
+function buildSystemPrompt(type, closerName, offres, retouches) {
   const multi = offres.length > 1;
   const hasApp = offres.some((o) => o.type === 'app');
 
@@ -140,7 +140,10 @@ Règles de style, toutes obligatoires :
 - Commence par "Bonjour" suivi du prénom du prospect, et présente ${closerName} de chez Snapss si c'est un premier message écrit.
 - Si un "AJOUT DEMANDÉ PAR LE CLOSER" figure dans les données, intègre-le fidèlement au message : c'est une consigne du closer, pas une option. Ne le recopie pas tel quel, reformule-le naturellement dans le fil du message.
 - Termine par la signature "${closerName}" seule sur la dernière ligne.
-
+${(retouches && retouches.length) ? `
+RETOUCHES DEMANDÉES PAR LE CLOSER (PRIORITÉ ABSOLUE — applique-les TOUTES ; en cas de conflit elles priment sur les règles de style ci-dessus, sauf l'interdiction du caractère — et la signature) :
+${retouches.map((r) => `- ${r}`).join('\n')}
+` : ''}
 Réponds UNIQUEMENT avec le texte du message, sans commentaire ni guillemets autour.`;
 }
 
@@ -194,9 +197,10 @@ function retirerTiretsLongs(texte) {
  * @param {Object} callAnalysis - JSON validé d'analyze.js (§5)
  * @param {Object} lead - lead API Snapss ({ nom, entreprise, secteur, … })
  * @param {string} closerName - nom du closer (résolu depuis closer_id par l'appelant), utilisé en signature
- * @param {Object} [options] - { plansForces: number[], planForce: 35|59|107|599, instructionAdditionnelle: string }
+ * @param {Object} [options] - { plansForces: number[], planForce: 35|59|107|599, instructionAdditionnelle: string, retouches: string[] }
  *   plansForces (liste) ou planForce (unique) remplace le plan déduit pour cette génération.
  *   2+ plans → présentation multi-paliers. instructionAdditionnelle = consigne libre du closer.
+ *   retouches = remarques successives du closer sur un brouillon précédent (priment sur le style).
  * @returns {Promise<string|null>} texte du brouillon, ou null si échec
  */
 async function genererBrouillon(type, callAnalysis, lead, closerName, options = {}) {
@@ -209,7 +213,7 @@ async function genererBrouillon(type, callAnalysis, lead, closerName, options = 
   try {
     const response = await callGroq(
       [
-        { role: 'system', content: buildSystemPrompt(type, closerName.trim(), offres) },
+        { role: 'system', content: buildSystemPrompt(type, closerName.trim(), offres, options.retouches) },
         { role: 'user', content: buildUserPrompt(type, callAnalysis || {}, lead || {}, offres, options.instructionAdditionnelle) },
       ],
       { temperature: 0.6, max_tokens: 8000, module: 'snapss-redaction' },

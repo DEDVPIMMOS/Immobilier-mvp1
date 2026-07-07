@@ -25,7 +25,7 @@ async function showResolve(titre, nom, entreprise) {
   if (r1.status !== 'exact') throw new Error(`attendu exact, obtenu ${r1.status}`);
   if (!resolveOnly) {
     const draft1 = await buildDraftReply('recap', r1.matches[0]);
-    console.log(`\n${draft1}\n`);
+    console.log(`\n${draft1.reply}\n`);
   }
 
   // 2. Approximatif : sous-chaîne ("Restaurant du Centre" ⊂ "CAFE RESTAURANT DU CENTRE") → propose, pas de génération
@@ -74,9 +74,9 @@ async function showResolve(titre, nom, entreprise) {
   if (!resolveOnly) {
     console.log('(pause 65 s — fenêtre tokens/minute Groq…)');
     await pause(65000);
-    const draft2 = await buildDraftReply('promo', sansAppel);
-    console.log(`\n${draft2}\n`);
-    if (!draft2.includes('Aucun appel analysé')) throw new Error('avertissement « sans appel » absent');
+    const draft2 = await buildDraftReply('code_promo', sansAppel);
+    console.log(`\n${draft2.reply}\n`);
+    if (!draft2.reply.includes('Aucun appel analysé')) throw new Error('avertissement « sans appel » absent');
   }
 
   console.log('OK : résolution + génération validées sur données réelles.');
