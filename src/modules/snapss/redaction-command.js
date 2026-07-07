@@ -18,12 +18,29 @@ const { sendTextMessage } = require('../whatsapp/client');
 const { getSession } = require('../whatsapp/flows');
 const { saveSession } = require('../whatsapp/session-store');
 
-const TRIGGER_RE = /^\/?(recap|promo)\b/i;
+// « recap »/« promo » n'importe où dans la phrase (Arthur écrit « Ok je veux un recap
+// pour… »), en mot entier pour ne pas capter « promotion »/« récapitalisation ».
+const TRIGGER_RE = /\b(r[ée]caps?|r[ée]capitulatifs?|promos?|code[ -]?promos?)\b/i;
+const PROMO_RE = /\b(promos?|code[ -]?promos?)\b/i;
 const PENDING_TTL_MS = 15 * 60 * 1000;
 const MAX_LIST = 8;
 const YES_RE = /^\s*(oui|ok|yes|ouais|vas.?y|valide)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
 const PLANS_VALIDES = [35, 59, 107, 599];
+// Plans lus en CODE (pas par le 8b, peu fiable là-dessus) : tous les prix cités dans
+// la commande, dans l'ordre, dédupliqués. \b évite de capter un prix dans un autre nombre.
+// Un seul plan → offre forcée ; plusieurs → présentation multi-paliers.
+const PLAN_RE = /\b(35|59|107|599)\b/g;
+function plansMentioned(text) {
+  const found = String(text).match(PLAN_RE);
+  if (!found) return [];
+  const out = [];
+  for (const s of found) {
+    const n = Number(s);
+    if (PLANS_VALIDES.includes(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
 
 // Extraction sur le modèle 8b : tâche simple, et quota tokens/minute Groq SÉPARÉ
 // du 70b — la génération du brouillon (70b) peut partir juste derrière sans 429.
@@ -32,17 +49,16 @@ const EXTRACTION_PROMPT = `Tu extrais l'intention d'une commande envoyée par un
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
 {
   "type": "recap" | "code_promo",              // "promo", "code promo" → "code_promo" ; sinon "recap"
-  "nom": <string|null>,                        // prénom/nom du CONTACT prospect (ex. "magali"), tel qu'écrit, sinon null
-  "entreprise": <string|null>,                 // entreprise du prospect, même partielle (ex. "cafe du centre", "garage"), sans article initial, sinon null
-  "plan_force": 35 | 59 | 107 | 599 | null,    // UNIQUEMENT si un prix/plan est explicitement mentionné ("à 35", "le plan 107"…), sinon null
-  "instruction_additionnelle": <string|null>   // toute consigne à intégrer au message (ex. "je peux lui offrir 50 cartes en plus comme évoqué dans l'appel"), reprise fidèlement, sinon null
+  "nom": <string|null>,                        // prénom/nom du CONTACT prospect, tel qu'écrit dans le message, sinon null
+  "entreprise": <string|null>,                 // entreprise du prospect, même partielle, sans article initial, sinon null
+  "instruction_additionnelle": <string|null>   // la consigne du commercial à intégrer au message, RECOPIÉE mot pour mot depuis SON message ci-dessous, sinon null
 }
 
-Règles : n'invente RIEN — tout champ non mentionné vaut null. Nom et entreprise peuvent apparaître dans n'importe quel ordre et formulation ("pour magali cafe du centre", "pour Cameron du garage"). Un mot générique ("garage", "café") peut être l'entreprise. Ne mets JAMAIS dans instruction_additionnelle le nom du lead ni le plan : uniquement ce qui doit enrichir ou modifier le contenu du message.`;
+Règles STRICTES : n'invente RIEN, ne complète RIEN — tout champ non présent dans le message vaut null. Nom et entreprise peuvent apparaître dans n'importe quel ordre et formulation. Un mot générique ("garage", "café") peut être l'entreprise. Pour instruction_additionnelle : extrais UNIQUEMENT le texte réel du message du commercial (jamais un exemple, jamais une phrase inventée) ; n'y mets PAS le nom du lead ni un prix/plan ; si le commercial ne donne aucune consigne de contenu, mets null. Ne t'occupe PAS des prix ou plans mentionnés : ils sont traités ailleurs, ignore-les.`;
 
 /**
  * Interprète la commande en langage naturel via Groq (8b) et valide le JSON.
- * @returns {Promise<{type:'recap'|'code_promo'|null, nom:string|null, entreprise:string|null, plan_force:number|null, instruction_additionnelle:string|null}>}
+ * @returns {Promise<{type:'recap'|'code_promo'|null, nom:string|null, entreprise:string|null, plans_forces:number[], instruction_additionnelle:string|null}>}
  */
 async function extractIntent(text) {
   // DÉROGATION à la règle MAX_TOKENS ≥ 8000 : le quota tokens/minute Groq du 8b est
@@ -57,12 +73,11 @@ async function extractIntent(text) {
   );
   const raw = JSON.parse(extractFirstJSON(extractContent(response)) || '{}');
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  const planNum = Number(raw.plan_force);
   return {
     type: raw.type === 'code_promo' ? 'code_promo' : raw.type === 'recap' ? 'recap' : null,
     nom: str(raw.nom),
     entreprise: str(raw.entreprise),
-    plan_force: PLANS_VALIDES.includes(planNum) ? planNum : null,
+    plans_forces: plansMentioned(text), // déterministe, pas via le LLM
     instruction_additionnelle: str(raw.instruction_additionnelle),
   };
 }
@@ -203,25 +218,27 @@ function displayType(type) {
  * Génère le brouillon pour un prospect résolu et construit la réponse WhatsApp.
  * Sans appel analysé : brouillon quand même, mais signalé, et le prompt interdit
  * toute référence à une discussion passée (pas de resume_factuel fictif).
- * @param {Object} [options] - { plan_force, instruction_additionnelle } extraits de la commande.
- *   plan_force remplace le plan déduit de l'analyse pour CETTE génération (rien en base).
+ * @param {Object} [options] - { plans_forces:number[], instruction_additionnelle } extraits de la commande.
+ *   plans_forces remplace le plan déduit pour CETTE génération (rien en base) ; 2+ → multi-paliers.
  * @returns {Promise<string>} texte à renvoyer à l'expéditeur
  */
 async function buildDraftReply(type, prospect, options = {}) {
   const closerName = await getCloserName();
   const analysis = await getLatestAnalysis(prospect.id);
   const lead = { nom: prospect.nom_contact, entreprise: prospect.nom_entreprise, secteur: prospect.secteur };
+  const plansForces = Array.isArray(options.plans_forces) ? options.plans_forces : [];
 
   const generer = type === 'code_promo' ? genererCodePromo : genererRecap;
   const draft = await generer(analysis || {}, lead, closerName, {
-    planForce: options.plan_force || null,
+    plansForces,
     instructionAdditionnelle: options.instruction_additionnelle || null,
   });
   if (!draft) return '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.';
 
   const notes = [];
   if (!analysis) notes.push('⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.');
-  if (options.plan_force) notes.push(`Plan forcé par ta commande : ${options.plan_force} € (rien n'est écrit en base).`);
+  if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
+  else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
   const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
   return `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nRelis avant d'envoyer — rien ne part automatiquement.`;
 }
@@ -253,7 +270,7 @@ async function handleRedactionCommand(from, text) {
     return true;
   }
   // Type manquant dans le JSON → le mot-clé de déclenchement tranche.
-  if (!intent.type) intent.type = /^\/?promo\b/i.test(cleaned) ? 'code_promo' : 'recap';
+  if (!intent.type) intent.type = PROMO_RE.test(cleaned) ? 'code_promo' : 'recap';
 
   if (!intent.nom || !intent.entreprise) {
     await sendTextMessage(from, 'Je n\'ai pas identifié le lead : il me faut le nom ET l\'entreprise. Ex : « recap pour Magali du Café du Centre ». Rien n\'a été généré.').catch(() => {});
@@ -269,7 +286,7 @@ async function handleRedactionCommand(from, text) {
     return true;
   }
 
-  const options = { plan_force: intent.plan_force, instruction_additionnelle: intent.instruction_additionnelle };
+  const options = { plans_forces: intent.plans_forces, instruction_additionnelle: intent.instruction_additionnelle };
 
   if (resolution.status === 'none') {
     await sendTextMessage(from, `Aucun lead trouvé pour « ${intent.nom} ${intent.entreprise} » (nom + entreprise). Vérifie l'orthographe ou le nom exact de l'entreprise. Rien n'a été généré.`).catch(() => {});
@@ -291,7 +308,7 @@ async function handleRedactionCommand(from, text) {
   session.state = 'attente_redaction';
   session.pending_redaction = {
     type: intent.type,
-    plan_force: intent.plan_force,
+    plans_forces: intent.plans_forces,
     instruction_additionnelle: intent.instruction_additionnelle,
     mode: resolution.status === 'propose' ? 'confirm' : 'choose',
     candidates: resolution.matches.map((p) => ({ id: p.id, snapss_id: p.snapss_id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact, secteur: p.secteur })),
@@ -336,7 +353,7 @@ async function handleRedactionReply(from, text) {
     return true;
   }
 
-  const options = { plan_force: pending.plan_force, instruction_additionnelle: pending.instruction_additionnelle };
+  const options = { plans_forces: pending.plans_forces, instruction_additionnelle: pending.instruction_additionnelle };
 
   if (pending.mode === 'confirm') {
     if (YES_RE.test(t)) {

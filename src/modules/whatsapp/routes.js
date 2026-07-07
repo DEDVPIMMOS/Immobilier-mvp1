@@ -498,8 +498,6 @@ router.post('/webhook/whatsapp', async (req, res) => {
           await sendTextMessage(from, "OK envoie ton vocal de qualification du lead entrant.").catch(() => {});
           return;
         }
-        // recap|promo [nom] [entreprise] → brouillon a la demande (snapss/redaction-command)
-        if (await handleRedactionCommand(from, cleaned)) return;
         const session = await getSession(from);
         // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
         if (session.state === 'attente_confirmation_lead') {
@@ -509,6 +507,9 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (session.state === 'attente_redaction') {
           if (await handleRedactionReply(from, cleaned)) return;
         }
+        // "recap"/"promo" n'importe ou dans la phrase → brouillon a la demande.
+        // Uniquement hors flow actif : ne vole pas un message attendu par un autre etat.
+        if ((!session.state || session.state === 'idle') && await handleRedactionCommand(from, cleaned)) return;
         // Si état actif → pas de pré-filtre, on respecte le flow
         if (session.state && session.state !== 'idle') {
           await handleTextMessage(from, textBody);
