@@ -49,6 +49,25 @@ async function sendTextMessage(to, text) {
 }
 
 /**
+ * Marque le message lu + affiche "en train d'écrire…" (max ~25s ou jusqu'à
+ * l'envoi de la réponse). Best-effort : l'appelant catch, jamais bloquant.
+ * @param {string} messageId - wamid du message entrant
+ */
+async function sendTypingIndicator(messageId) {
+  if (!messageId) return;
+  await callMeta(messagesUrl(), {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      status: 'read',
+      message_id: messageId,
+      typing_indicator: { type: 'text' },
+    }),
+  });
+}
+
+/**
  * Envoie des boutons Quick Reply (max 3, titre max 20 chars)
  * @param {string} to
  * @param {string} bodyText - Texte du message
@@ -125,4 +144,4 @@ async function downloadMedia(mediaId) {
   return buffer;
 }
 
-module.exports = { sendTextMessage, sendQuickReplyButtons, sendTemplate, downloadMedia };
+module.exports = { sendTextMessage, sendQuickReplyButtons, sendTemplate, downloadMedia, sendTypingIndicator };

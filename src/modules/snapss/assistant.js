@@ -1,32 +1,45 @@
 /**
  * snapss/assistant.js — Assistant personnel CRM de Joachim (closing SNAPSS)
  *
- * Entrée unique du module côté WhatsApp : tryHandleSnapssMessage(from, text).
+ * Entrée unique du module côté WhatsApp : tryHandleSnapssMessage(from, text, msgId).
  * Comprend les demandes en langage naturel (routeur regex rapide, puis LLM 8b),
  * mais TOUTES les données des réponses sont calculées en JS sur la base fraîche
  * (synchro tentée avant chaque réponse) — le LLM ne produit jamais un chiffre.
  * Zéro faux signal :
  *   - "nouveaux leads" = created_at uniquement (updated_at est réécrit en bloc
- *     par la synchro → inutilisable pour détecter un changement réel)
+ *     par la synchro → banni partout, même pour trier)
+ *   - périmètre = snapshot d'IDs de la dernière synchro (la table est partagée
+ *     avec un autre compte affilié → sans ce filtre, chiffres faux)
  *   - heures de RDV jamais devinées (non fiables en base)
  *   - synchro KO ou indisponible → bandeau ⚠️ explicite dans la réponse
  *
- * Intents : plan (condensé/détail) · nouveaux · stats · fiche · libre (70b ancré).
+ * Intents : plan (condensé/détail) · nouveaux · stats · fiche · aide · libre (70b ancré).
  * Tout message non-snapss retourne false → pipeline immo intact.
  */
 
-const { supabase } = require('../../shared/supabase');
 const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client');
 const {
   buildPlan, formatPlanCondensed, formatPlanDetail, detectBriefingRequest,
   runSyncSafe, syncBanner, parisParts, parisMinutes, fmtMin, trunc, displayContact,
+  fetchProspectRows, scopeToLive,
   SLOTS_BY_METIER, SLOTS_DEFAULT, STATUT_LABEL, METIER_EMOJI, END_OF_DAY_MIN,
 } = require('./briefing');
 
-const ALL_STATUTS = ['A_CLOSER', 'RDV_PRIS', 'NRP_3', 'NRP_2', 'NRP_1', 'APPELER', 'NOUVEAU', 'GAGNE', 'PERDU', 'NO_SHOW'];
+const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, email, statut, metier, secteur, segment, frustrations, created_at';
 
 // Le "state of mind" du métier — injecté dans le LLM pour les questions libres
 const WORK_RULES = `CONTEXTE MÉTIER : Joachim est closer pour SNAPSS (cartes de fidélité digitales vendues à des commerces : restaurants, coiffeurs, instituts, retail…). Son boss ajoute des leads dans le CRM par vagues 2-3×/jour. Pipeline : NOUVEAU → APPELER → NRP_1/2/3 (pas de réponse, à relancer) → RDV_PRIS (démo calée, heure notée dans ses notes CRM, PAS en base) → A_CLOSER (chaud, priorité absolue) → GAGNE / PERDU / NO_SHOW. Segment "Gratuit + carte" = CB déjà renseignée = haute intention (💳). Créneaux d'appel réels : restaurants 9h30-11h et 14h30-17h30, coiffeurs 12h30-14h et 19h-20h, coachs larges 9h-20h, autres métiers 9h-18h.`;
+
+const AIDE_TEXT = [
+  '🤖 *Ton assistant SNAPSS* — synchro CRM fraîche à chaque réponse',
+  '• « brief » — plan d\'appels maintenant → ce soir',
+  '• « brief jusqu\'à 16h » / « j\'ai 2h » — fenêtre précise',
+  '• « détail » — liste complète du dernier plan',
+  '• « nouveaux » — leads ajoutés par ton boss',
+  '• « stats » — état global du pipeline',
+  '• « fiche Yellow pizza » — zoom sur un lead (nom ou contact)',
+  '• Question libre : « on en est où sur les coiffeurs ? »',
+].join('\n');
 
 // ------------------------------------------------------------------ routage
 
@@ -42,6 +55,7 @@ function quickIntent(raw) {
   if (/^d[ée]tails?[\s?!.]*$/i.test(t)) return { intent: 'plan', detail: true, useLastWindow: true };
   if (/^(?:nouveaux?|du\s+nouveau|quoi\s+de\s+neuf)[\s?!.]*$/i.test(t)) return { intent: 'nouveaux', periode: null };
   if (/^(?:stats?|pipeline)[\s?!.]*$/i.test(t)) return { intent: 'stats' };
+  if (/^(?:aide|help|menu|commandes?)[\s?!.]*$/i.test(t)) return { intent: 'aide' };
   const m = t.match(/^(?:cherche|fiche|statut)\s+(.{2,60})$/i);
   if (m) return { intent: 'fiche', cible: m[1].trim() };
   // Filets déterministes pour les questions fréquentes — fonctionnent même LLM down
@@ -53,7 +67,7 @@ function quickIntent(raw) {
     const untilMin = uh ? parseInt(uh[1], 10) * 60 + parseInt(uh[2] || '0', 10) : null;
     return { intent: 'plan', untilMin, durationMin: null, detail: false };
   }
-  if (/^o[uù]\s+j'?en\s+suis[\s?!.]*$/i.test(t)) return { intent: 'stats' };
+  if (/^(?:o[uù]\s+j'?en\s+suis|j'?en\s+suis\s+o[uù])[\s?!.]*$/i.test(t)) return { intent: 'stats' };
   return null;
 }
 
@@ -106,16 +120,6 @@ async function classifySnapss(text) {
 
 // ------------------------------------------------------------- data helpers
 
-async function fetchAllProspects() {
-  const { data, error } = await supabase
-    .from('prospects')
-    .select('id, nom_entreprise, nom_contact, telephone, statut, metier, segment, frustrations, created_at, updated_at')
-    .in('statut', ALL_STATUTS)
-    .limit(1000);
-  if (error) throw new Error(`Lecture prospects: ${error.message}`);
-  return data || [];
-}
-
 /** "17h28" (aujourd'hui) / "hier 17h28" / "sam. 4 juillet 17h28" — heure Paris. */
 function fmtParisWhen(date, now) {
   const d = parisParts(date);
@@ -151,7 +155,8 @@ function lastArrival(prospects, now) {
   if (!maxIso) return null;
   const maxTs = new Date(maxIso).getTime();
   const batch = prospects.filter((p) => p.created_at && maxTs - new Date(p.created_at).getTime() < 90_000);
-  return { when: fmtParisWhen(new Date(maxIso), now), count: batch.length };
+  const label = batch.length >= 50 ? `${batch.length} leads — import initial` : `${batch.length} lead${batch.length > 1 ? 's' : ''}`;
+  return { when: fmtParisWhen(new Date(maxIso), now), count: batch.length, label };
 }
 
 function countBy(arr, key) {
@@ -162,7 +167,7 @@ function countBy(arr, key) {
 
 // ---------------------------------------------------------------- résolveurs
 
-async function resolvePlan(it, session, now, sync) {
+async function resolvePlan(it, session, now, sync, prospects) {
   let until = null;
   const nowMin = parisMinutes(now);
   let untilMin = it.untilMin;
@@ -177,8 +182,15 @@ async function resolvePlan(it, session, now, sync) {
   } else if (it.durationMin != null && it.durationMin > 0) {
     until = new Date(now.getTime() + Math.min(it.durationMin, END_OF_DAY_MIN - nowMin) * 60000);
   }
-  const plan = await buildPlan(now, until);
+  const plan = await buildPlan(now, until, prospects);
   plan.sync = sync;
+  // Hint proactif : nouveaux leads depuis le dernier point → jamais raté
+  const last = session && session.snapssLastCheck ? new Date(session.snapssLastCheck) : null;
+  if (last && !isNaN(last)) {
+    const lastIso = last.toISOString();
+    plan.freshCount = prospects.filter((p) => p.created_at && p.created_at >= lastIso).length;
+    plan.freshLabel = `depuis ${fmtParisWhen(last, now)}`;
+  }
   if (session) session.snapssWindow = { untilMin: plan.endOfDay ? null : plan.untilMin, ts: now.toISOString() };
   return it.detail ? formatPlanDetail(plan) : formatPlanCondensed(plan);
 }
@@ -194,14 +206,16 @@ async function resolveNouveaux(it, session, now, sync, prospects) {
   if (fresh.length === 0) {
     lines.push(`😴 Aucun nouveau lead ${label}.`);
     const arr = lastArrival(prospects, now);
-    if (arr) lines.push(`Dernier arrivage : ${arr.when} (${arr.count} lead${arr.count > 1 ? 's' : ''}).`);
+    if (arr) lines.push(`Dernier arrivage : ${arr.when} (${arr.label}).`);
   } else {
-    lines.push(`📥 ${fresh.length} nouveau${fresh.length > 1 ? 'x' : ''} lead${fresh.length > 1 ? 's' : ''} ${label} :`);
-    for (const p of fresh.slice(0, 6)) {
+    lines.push(fresh.length >= 50
+      ? `📥 Arrivage massif : ${fresh.length} leads ${label} (import ou gros ajout) :`
+      : `📥 ${fresh.length} nouveau${fresh.length > 1 ? 'x' : ''} lead${fresh.length > 1 ? 's' : ''} ${label} :`);
+    for (const p of fresh.slice(0, 8)) {
       const seg = p.segment === 'Gratuit + carte' ? ' 💳' : '';
       lines.push(`• ${trunc(p.nom_entreprise, 28)} — ${METIER_EMOJI[p.metier] || '🏪'} ${p.metier || '?'} · ${STATUT_LABEL[p.statut] || p.statut}${seg}`);
     }
-    if (fresh.length > 6) lines.push(`… +${fresh.length - 6} autres`);
+    if (fresh.length > 8) lines.push(`… +${fresh.length - 8} autres`);
     lines.push('« brief » pour les caser dans ta journée.');
   }
   return lines.join('\n');
@@ -214,14 +228,14 @@ async function resolveStats(session, now, sync, prospects) {
   const today0Iso = new Date(now.getTime() - parisMinutes(now) * 60000).toISOString();
   const todayCount = prospects.filter((p) => p.created_at && p.created_at >= today0Iso).length;
   const arr = lastArrival(prospects, now);
-  const lines = [`📊 *Pipeline* — ${prospects.length} leads ${sync && sync.ok ? '✅' : '⚠️'}`];
+  const lines = [`📊 *Pipeline SNAPSS* — ${prospects.length} leads ${sync && sync.ok ? '✅' : '⚠️'}`];
   const banner = syncBanner(sync);
   if (banner) lines.push(banner);
   lines.push(
-    `🔥 ${n('A_CLOSER')} à closer · 📌 ${n('RDV_PRIS')} RDV · ☎️ ${nrp} NRP (×3:${n('NRP_3')} ×2:${n('NRP_2')} ×1:${n('NRP_1')})`,
-    `📞 ${n('APPELER')} à appeler · 🆕 ${n('NOUVEAU')} nouveaux`,
-    `🏁 ${n('GAGNE')} gagnés · ${n('PERDU')} perdus · ${n('NO_SHOW')} no-show`,
-    `📥 ${todayCount} arrivé${todayCount > 1 ? 's' : ''} aujourd'hui${arr ? ` (dernier : ${arr.when})` : ''}`,
+    `🔥 ${n('A_CLOSER')} à closer · 📌 ${n('RDV_PRIS')} RDV pris · 🆕 ${n('NOUVEAU')} nouveau${n('NOUVEAU') > 1 ? 'x' : ''}`,
+    `☎️ ${nrp} NRP (×1:${n('NRP_1')} · ×2:${n('NRP_2')} · ×3:${n('NRP_3')}) · 📞 ${n('APPELER')} à appeler`,
+    `🏁 ${n('GAGNE')} gagné${n('GAGNE') > 1 ? 's' : ''} · ${n('PERDU')} perdu${n('PERDU') > 1 ? 's' : ''} · ${n('NO_SHOW')} no-show`,
+    `📥 ${todayCount} arrivé${todayCount > 1 ? 's' : ''} aujourd'hui${arr ? ` · dernier arrivage : ${arr.when}${arr.count >= 50 ? ' (import)' : ''}` : ''}`,
   );
   return lines.join('\n');
 }
@@ -231,24 +245,30 @@ function normalizeName(s) {
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/** Score de correspondance nom ↔ requête : 100 exact, 80 inclusion, 40+ mots communs. */
+function matchScore(name, q) {
+  if (!name) return 0;
+  if (name === q) return 100;
+  if (name.includes(q) || (name.length >= 3 && q.includes(name))) return 80;
+  const qt = new Set(q.split(' ').filter((w) => w.length > 2));
+  const hits = name.split(' ').filter((w) => qt.has(w)).length;
+  return hits > 0 ? 40 + hits * 10 : 0;
+}
+
 async function resolveFiche(it, now, sync, prospects) {
   const q = normalizeName(it.cible);
   if (!q) return '🤷 Dis-moi le nom du commerce (« fiche Yellow pizza »).';
   const scored = prospects.map((p) => {
-    const name = normalizeName(p.nom_entreprise);
-    if (!name) return { p, score: 0 }; // nom vide : ne doit jamais matcher
-    let score = 0;
-    if (name === q) score = 100;
-    else if (name.includes(q) || (name.length >= 3 && q.includes(name))) score = 80;
-    else {
-      const qt = new Set(q.split(' ').filter((w) => w.length > 2));
-      const hits = name.split(' ').filter((w) => qt.has(w)).length;
-      score = hits > 0 ? 40 + hits * 10 : 0;
-    }
+    // Le nom du contact est une clé de recherche réelle ("fiche Magali") —
+    // légèrement pénalisé pour qu'un nom de commerce exact gagne toujours
+    const score = Math.max(
+      matchScore(normalizeName(p.nom_entreprise), q),
+      Math.min(matchScore(normalizeName(p.nom_contact), q), 95),
+    );
     return { p, score };
   }).filter((x) => x.score >= 50).sort((a, b) => b.score - a.score);
 
-  if (scored.length === 0) return `🤷 Rien trouvé pour « ${it.cible} » dans les ${prospects.length} leads.`;
+  if (scored.length === 0) return `🤷 Rien trouvé pour « ${it.cible} » dans tes ${prospects.length} leads.`;
   if (scored.length > 1 && scored[0].score < 100 && scored[1].score >= scored[0].score - 10) {
     const names = scored.slice(0, 3).map((x) => trunc(x.p.nom_entreprise, 24));
     return `🤔 Plusieurs leads matchent : ${names.join(' · ')} — précise ?`;
@@ -262,10 +282,11 @@ async function resolveFiche(it, now, sync, prospects) {
   const seg = p.segment === 'Gratuit + carte' ? ' · 💳 CB ajoutée' : (p.segment ? ` · ${p.segment}` : '');
   lines.push(`${STATUT_LABEL[p.statut] || p.statut} · ${METIER_EMOJI[p.metier] || '🏪'} ${p.metier || 'métier ?'}${seg}`);
   if (p.telephone) lines.push(`📞 ${p.telephone}`);
+  if (p.email) lines.push(`✉️ ${p.email}`);
   const slots = SLOTS_BY_METIER[p.metier] || SLOTS_DEFAULT;
   lines.push(`🕐 À appeler : ${slots.map(([a, b]) => `${fmtMin(a)}-${fmtMin(b)}`).join(' / ')}`);
   if (p.frustrations) lines.push(`📝 ${trunc(p.frustrations, 140)}`);
-  if (p.created_at) lines.push(`Arrivé ${fmtParisWhen(new Date(p.created_at), now)} · statut ${p.statut === 'RDV_PRIS' ? '(heure du RDV : tes notes CRM)' : 'à jour de la dernière synchro'}`);
+  if (p.created_at) lines.push(`Arrivé ${fmtParisWhen(new Date(p.created_at), now)}${p.statut === 'RDV_PRIS' ? ' · heure du RDV : tes notes CRM' : ''}`);
   return lines.join('\n');
 }
 
@@ -276,7 +297,7 @@ function buildDigest(prospects, now, sync) {
   const hot = prospects.filter((x) => x.statut === 'A_CLOSER')
     .map((x) => `${x.nom_entreprise} (${x.metier || '?'}${x.segment === 'Gratuit + carte' ? ', CB ajoutée' : ''})`);
   const rdv = prospects.filter((x) => x.statut === 'RDV_PRIS')
-    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
     .slice(0, 5).map((x) => x.nom_entreprise);
   const today0Iso = new Date(now.getTime() - parisMinutes(now) * 60000).toISOString();
   const todayNew = prospects.filter((x) => x.created_at && x.created_at >= today0Iso).map((x) => x.nom_entreprise);
@@ -286,8 +307,8 @@ function buildDigest(prospects, now, sync) {
     `SYNCHRO CRM : ${sync && sync.ok ? 'OK (données fraîches)' : 'INDISPONIBLE (données de la dernière synchro réussie)'}`,
     `PIPELINE (${prospects.length} leads) : ${Object.entries(s).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     `A_CLOSER : ${hot.join(' ; ') || 'aucun'}`,
-    `RDV_PRIS récents (heure exacte inconnue en base, notée dans les notes de Joachim) : ${rdv.join(' ; ') || 'aucun'}`,
-    `NOUVEAUX AUJOURD'HUI : ${todayNew.length ? todayNew.join(' ; ') : 'aucun'}${arr ? ` — dernier arrivage ${arr.when} (${arr.count} leads)` : ''}`,
+    `RDV_PRIS (exemples, heure exacte inconnue en base — notée dans les notes de Joachim) : ${rdv.join(' ; ') || 'aucun'} — total ${s.RDV_PRIS || 0}`,
+    `NOUVEAUX AUJOURD'HUI : ${todayNew.length ? todayNew.join(' ; ') : 'aucun'}${arr ? ` — dernier arrivage ${arr.when} (${arr.label})` : ''}`,
     `MÉTIERS : ${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
   ].join('\n');
 }
@@ -325,22 +346,25 @@ async function resolveLibre(text, session, now, sync, prospects) {
 
 /** Résolution pure (testable) : intent déjà classifié → texte de réponse. */
 async function resolveSnapss(it, session, now, text) {
+  if (it.intent === 'aide') return AIDE_TEXT;
   const sync = await runSyncSafe(); // à jour à chaque instant — avant CHAQUE réponse
-  if (it.intent === 'plan') return await resolvePlan(it, session, now, sync);
-  const prospects = await fetchAllProspects();
-  let reply;
-  if (it.intent === 'nouveaux') reply = await resolveNouveaux(it, session, now, sync, prospects);
-  else if (it.intent === 'stats') reply = await resolveStats(session, now, sync, prospects);
-  else if (it.intent === 'fiche') reply = await resolveFiche(it, now, sync, prospects);
-  else reply = await resolveLibre(text, session, now, sync, prospects);
-  return reply;
+  const rows = await fetchProspectRows(SELECT_COLS);
+  const prospects = scopeToLive(rows, sync); // MES leads uniquement (table partagée)
+  if (it.intent === 'plan') return await resolvePlan(it, session, now, sync, prospects);
+  if (it.intent === 'nouveaux') return await resolveNouveaux(it, session, now, sync, prospects);
+  if (it.intent === 'stats') return await resolveStats(session, now, sync, prospects);
+  if (it.intent === 'fiche') return await resolveFiche(it, now, sync, prospects);
+  return await resolveLibre(text, session, now, sync, prospects);
 }
 
 /**
  * Point d'entrée appelé par whatsapp/routes.js sur chaque texte en session idle.
+ * @param {string} from - numéro WhatsApp
+ * @param {string} text - corps du message
+ * @param {string} [messageId] - wamid du message entrant (indicateur "écrit…")
  * @returns {Promise<boolean>} true si le message était pour l'assistant snapss.
  */
-async function tryHandleSnapssMessage(from, text) {
+async function tryHandleSnapssMessage(from, text, messageId) {
   let it;
   try {
     it = await classifySnapss(text);
@@ -350,25 +374,32 @@ async function tryHandleSnapssMessage(from, text) {
   }
   if (!it) return false;
 
-  const { sendTextMessage } = require('../whatsapp/client');
+  const client = require('../whatsapp/client');
   const { getSession } = require('../whatsapp/flows');
+  const { saveSession } = require('../whatsapp/session-store');
   const now = new Date();
   console.log(`[SNAPSS-ASSISTANT] ${from} → intent:${it.intent}`);
-  await sendTextMessage(from, '🔄').catch(() => {});
+  // Accusé de lecture + "en train d'écrire" — remplace l'ancien message 🔄
+  if (messageId && typeof client.sendTypingIndicator === 'function') {
+    client.sendTypingIndicator(messageId).catch(() => {});
+  }
 
   let session = null;
   try { session = await getSession(from); } catch (_) { /* session KO ≠ réponse KO */ }
 
   try {
     const reply = await resolveSnapss(it, session, now, text);
-    await sendTextMessage(from, reply);
-    // Baseline "depuis la dernière fois" — après réponse porteuse d'état
+    await client.sendTextMessage(from, reply);
+    // Baseline "depuis la dernière fois" — horodatée APRÈS la synchro pour ne
+    // pas re-signaler les leads insérés pendant cette réponse. getSession ne
+    // persiste rien : saveSession obligatoire.
     if (session && ['plan', 'nouveaux', 'stats'].includes(it.intent)) {
-      session.snapssLastCheck = now.toISOString();
+      session.snapssLastCheck = new Date().toISOString();
+      await saveSession(from, session); // ne throw jamais (catch interne)
     }
   } catch (err) {
     console.error('[SNAPSS-ASSISTANT] échec réponse:', err.message);
-    await sendTextMessage(from, '❌ Couac en lisant la base — réessaie dans 1 min.').catch(() => {});
+    await client.sendTextMessage(from, '❌ Couac en lisant la base — réessaie dans 1 min.').catch(() => {});
   }
   return true;
 }

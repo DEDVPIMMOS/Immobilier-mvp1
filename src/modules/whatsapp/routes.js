@@ -481,7 +481,7 @@ router.post('/webhook/whatsapp', async (req, res) => {
         // "fiche X", questions libres closing) — session idle uniquement : ne
         // court-circuite jamais un flow en cours (confirmation lead, CR, score…)
         const { tryHandleSnapssMessage } = require('../snapss/assistant');
-        if (await tryHandleSnapssMessage(from, textBody)) return;
+        if (await tryHandleSnapssMessage(from, textBody, messageId)) return;
         const handled = await tryHandleByRules(from, textBody);
         if (!handled) await handleTextMessage(from, textBody);
       })().catch((err) => errorLog.log('whatsapp', err));

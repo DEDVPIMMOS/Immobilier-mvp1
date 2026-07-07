@@ -25,6 +25,16 @@ class SnapssAuthError extends Error {
   constructor(msg) { super(msg); this.name = 'SnapssAuthError'; }
 }
 
+// Snapshot des snapss_id renvoyés par la dernière synchro réussie DE CE COMPTE.
+// La table `prospects` est partagée (autre compte affilié + leads supprimés côté
+// SNAPSS y laissent des lignes) : ce Set est le seul périmètre fiable "mes leads".
+let liveIds = null;
+let liveAt = 0;
+
+function getLiveSnapshot() {
+  return { ids: liveIds, at: liveAt };
+}
+
 function chunk(arr, size) {
   const out = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -113,7 +123,11 @@ async function syncLeads() {
   const t0 = Date.now();
 
   const raws = await fetchLeads();
-  if (!raws.length) return { ok: true, total: 0, nouveaux: 0, mis_a_jour: 0, duree_ms: Date.now() - t0 };
+  if (!raws.length) {
+    // API vide : on ne blanchit PAS le snapshot (une réponse [] fugace ≠ CRM vidé)
+    console.warn('[SNAPSS-SYNC] API a renvoyé 0 lead — snapshot conservé');
+    return { ok: true, total: 0, nouveaux: 0, mis_a_jour: 0, duree_ms: Date.now() - t0 };
+  }
 
   const mapped = raws.map(mapLead).filter(Boolean);
 
@@ -132,6 +146,9 @@ async function syncLeads() {
     if (error) throw new Error(`Supabase upsert prospects : ${error.message}`);
   }
 
+  liveIds = new Set(mapped.map((r) => r.snapss_id));
+  liveAt = Date.now();
+
   const result = {
     ok: true,
     total: mapped.length,
@@ -143,4 +160,4 @@ async function syncLeads() {
   return result;
 }
 
-module.exports = { syncLeads };
+module.exports = { syncLeads, getLiveSnapshot };
