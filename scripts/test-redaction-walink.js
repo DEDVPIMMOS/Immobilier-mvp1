@@ -30,17 +30,23 @@ console.log(`Numéro absent → ${normalizePhone(null)} (attendu null)`);
 (async () => {
   if (!okNorm) throw new Error('normalizePhone : au moins un cas KO');
 
-  // 2. Lien sous le vrai brouillon de Faouzi
+  // 2. Deux messages séparés : brouillon propre puis lien
   const r = await resolveLead('Faouzi', 'DIAMOND LOUNGE 91');
   if (r.status === 'none') throw new Error('lead Faouzi introuvable');
   const prospect = r.matches[0];
-  console.log(`\n--- Brouillon + lien (tel base: ${prospect.telephone}) ---`);
-  const { reply, draft } = await buildDraftReply('recap', prospect, { plans_forces: [35] });
+  console.log(`\n===== MESSAGE 1 (brouillon seul, tel base: ${prospect.telephone}) =====`);
+  const { reply, linkMessage, draft } = await buildDraftReply('recap', prospect, { plans_forces: [35] });
   console.log(reply);
+  console.log(`\n===== MESSAGE 2 (lien, séparé) =====`);
+  console.log(linkMessage);
+
+  console.log('\n--- Contrôles séparation ---');
+  console.log(`Brouillon SANS lien : ${/wa\.me\//.test(reply) ? 'NON ✗' : 'oui ✓'}`);
+  console.log(`Message 2 = "Lien direct pour envoyer à <prénom>" : ${/Lien direct pour envoyer à \S+/.test(linkMessage || '') ? 'oui ✓' : 'NON ✗'}`);
 
   // 3. Contrôle du lien : bon numéro + le texte décodé == le brouillon
-  const m = reply.match(/https:\/\/wa\.me\/(\d+)\?text=(\S+)/);
-  if (!m) throw new Error('aucun lien wa.me dans la réponse');
+  const m = (linkMessage || '').match(/https:\/\/wa\.me\/(\d+)\?text=(\S+)/);
+  if (!m) throw new Error('aucun lien wa.me dans le second message');
   const [, num, enc] = m;
   const decoded = decodeURIComponent(enc);
   console.log('\n--- Contrôles lien ---');
@@ -53,8 +59,8 @@ console.log(`Numéro absent → ${normalizePhone(null)} (attendu null)`);
   const sansTel = { id: prospect.id, nom_entreprise: prospect.nom_entreprise, nom_contact: prospect.nom_contact, secteur: prospect.secteur, telephone: null };
   const r2 = await buildDraftReply('recap', sansTel, { plans_forces: [35] });
   console.log('\n--- Lead sans numéro ---');
-  console.log(`Mention "indisponible" : ${/lien wa\.me indisponible/i.test(r2.reply) ? 'oui ✓' : 'NON ✗'}`);
-  console.log(`Aucun lien cassé : ${/wa\.me\//.test(r2.reply) ? 'NON ✗' : 'oui ✓'}`);
+  console.log(`Mention "indisponible" dans le brouillon : ${/lien wa\.me indisponible/i.test(r2.reply) ? 'oui ✓' : 'NON ✗'}`);
+  console.log(`Pas de second message lien : ${r2.linkMessage === null ? 'oui ✓' : 'NON ✗'}`);
 
   console.log('\nOK : normalisation + lien wa.me validés.');
   process.exit(0);

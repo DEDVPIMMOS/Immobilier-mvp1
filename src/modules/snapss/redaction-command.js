@@ -252,7 +252,9 @@ function displayType(type) {
  * @param {Object} [options] - { plans_forces:number[], instruction_additionnelle, retouches:string[] } extraits de la commande.
  *   plans_forces remplace le plan déduit pour CETTE génération (rien en base) ; 2+ → multi-paliers.
  *   retouches = remarques successives du closer sur un brouillon précédent.
- * @returns {Promise<{reply:string, ok:boolean, draft:string|null}>}
+ * Renvoie DEUX messages séparés : `reply` (le brouillon propre, sans le lien) et
+ * `linkMessage` (le lien wa.me seul, ou null si pas de numéro), à envoyer l'un après l'autre.
+ * @returns {Promise<{reply:string, linkMessage:string|null, ok:boolean, draft:string|null}>}
  */
 async function buildDraftReply(type, prospect, options = {}) {
   const closerName = await getCloserName();
@@ -266,22 +268,27 @@ async function buildDraftReply(type, prospect, options = {}) {
     instructionAdditionnelle: options.instruction_additionnelle || null,
     retouches: Array.isArray(options.retouches) ? options.retouches : [],
   });
-  if (!draft) return { reply: '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.', ok: false, draft: null };
+  if (!draft) return { reply: '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.', linkMessage: null, ok: false, draft: null };
 
   const notes = [];
   if (!analysis) notes.push('⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.');
   if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
   else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
-  const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
 
   // Lien wa.me pré-rempli (n'envoie rien : Arthur clique et valide l'envoi lui-même).
+  // Envoyé dans un SECOND message pour ne pas polluer le texte du brouillon avec l'URL.
   const lien = waLink(prospect.telephone, draft);
-  const blocLien = lien
-    ? `\n\n🔗 Lien direct : clique et t'as juste à envoyer\n${lien}`
-    : '\n\nℹ️ Pas de numéro pour ce lead, lien wa.me indisponible.';
+  let linkMessage = null;
+  if (lien) {
+    const prenom = prospect.nom_contact ? String(prospect.nom_contact).split(/\s+/)[0] : 'le prospect';
+    linkMessage = `🔗 Lien direct pour envoyer à ${prenom} :\n${lien}`;
+  } else {
+    notes.push('ℹ️ Pas de numéro pour ce lead, lien wa.me indisponible.');
+  }
 
-  const reply = `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}${blocLien}\n\nTu peux me demander des retouches (ex : « tutoie », « plus court », « ajoute … », « termine par … ») ou dire « c'est bon ». Rien ne part automatiquement.`;
-  return { reply, ok: true, draft };
+  const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
+  const reply = `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nTu peux me demander des retouches (ex : « tutoie », « plus court », « ajoute … », « termine par … ») ou dire « c'est bon ». Rien ne part automatiquement.`;
+  return { reply, linkMessage, ok: true, draft };
 }
 
 /**
@@ -299,6 +306,8 @@ async function generateAndSend(from, type, prospect, options = {}) {
   }
   await sendTextMessage(from, result.reply).catch(() => {});
   if (!result.ok) return;
+  // Le lien wa.me part dans un SECOND message, juste après le brouillon.
+  if (result.linkMessage) await sendTextMessage(from, result.linkMessage).catch(() => {});
 
   // Boucle de retouche : on garde le contexte pour régénérer sur remarque d'Arthur.
   const session = await getSession(from);
