@@ -6,8 +6,14 @@
  */
 
 const { supabase } = require('../../shared/supabase');
+const { syncLeads } = require('./sync');
 
 const MAX_CANDIDATES = 8; // au-delà, on tronque la liste affichée (nom trop générique)
+
+// Filet anti « lead pas encore syncé » : sur un match vide, on resynchronise depuis l'API
+// Snapss puis on retente UNE fois. Cooldown pour ne pas marteler l'API sur des noms bidons.
+let _lastAutoSyncAt = 0;
+const AUTO_SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 
 const FRUSTRATION_LABELS = {
   paper_card: 'carte papier',
@@ -45,12 +51,12 @@ function prospectLabel(p) {
 }
 
 /**
- * Cherche le prospect correspondant au lead évoqué dans le vocal.
+ * Cherche le prospect correspondant au lead évoqué dans le vocal (une passe, base locale).
  * Priorité à l'entreprise (plus discriminant que le prénom).
  * @param {{societe?:string, lead_evoque?:string}} analysis
  * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
  */
-async function matchProspect(analysis) {
+async function matchProspectOnce(analysis) {
   if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
   const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
   const targetSq = squash(rawTarget);
@@ -93,6 +99,27 @@ async function matchProspect(analysis) {
   const truncated = matches.length > MAX_CANDIDATES;
   if (truncated) matches = matches.slice(0, MAX_CANDIDATES);
   return { status, matches, target: rawTarget || '', truncated };
+}
+
+/**
+ * matchProspectOnce + filet : si aucun match, le lead vient peut-être d'être créé dans le
+ * CRM Snapss et n'est pas encore dans notre miroir → resync (GET /leads) puis retry UNE fois.
+ * @param {{societe?:string, lead_evoque?:string}} analysis
+ * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
+ */
+async function matchProspect(analysis) {
+  const first = await matchProspectOnce(analysis);
+  if (first.status !== 'none' || !first.target) return first;
+  if (Date.now() - _lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) return first;
+  _lastAutoSyncAt = Date.now();
+  try {
+    console.log(`[snapss/matching] aucun match pour « ${first.target} » — resync leads Snapss puis retry`);
+    await syncLeads();
+    return await matchProspectOnce(analysis);
+  } catch (err) {
+    console.error('[snapss/matching] resync failed:', err.message);
+    return first;
+  }
 }
 
 /** Résumé compact de l'analyse pour la confirmation. */
