@@ -124,12 +124,23 @@ function buildSystemPrompt(type, closerName, offres, retouches) {
     consigneApp = 'L\'offre est une offre lite : ne mentionne JAMAIS l\'app dédiée ni ses fonctionnalités (géoloc, campagnes, jeux, espace membre).';
   }
 
-  const budgetPhrases = multi ? '5 à 8 phrases maximum' : '4 à 6 phrases maximum';
+  // Exigences de FOND propres au récap : registre, mécanisme, illustration, rythme, fin sèche.
+  const exigencesRecap = type === 'recap' ? `
+
+Exigences de FOND pour un récap (obligatoires, c'est ce qui fait la différence avec un message plat) :
+- REGISTRE : TUTOIE le prospect par DÉFAUT — ce sont des commerces de proximité (restaurant, bar, bar à chicha, barbier, coiffeur, prothésiste ongulaire, food truck, salle de sport, boutique…). Emploie le "tu" direct, comme entre pros qui se sont bien entendus au téléphone. Ne passe au vouvoiement QUE si le CONTEXTE DE L'APPEL indique explicitement un registre formel. Bannis le "vous pourrez / nous vous offrons" corporate qui met de la distance.
+- EXPLIQUE LE FONCTIONNEMENT concrètement, ne liste JAMAIS des specs sèches. Décris le mécanisme réel en NOMMANT le flyer : Snapss te fournit un flyer personnalisé à ton enseigne avec un QR code ; le client le scanne (par exemple en caisse), et sa carte de fidélité se met directement dans son Wallet (Apple ou Google), sans rien installer ; il cumule à chaque passage, et toi tu récupères son contact. Interdit de citer un nombre de cartes ou de notifications sans dire ce que ça permet concrètement.
+- ILLUSTRE l'usage des notifications avec 1 ou 2 exemples CONCRETS, inventés pour CE commerce précis (déduis le type de commerce du nom de l'entreprise et du secteur fournis). Au moins un exemple formulé comme un vrai message que le commerçant enverrait à ses clients. Esprit : un garage → "-20% sur la révision avant l'hiver" ; une prothésiste ongulaire → "ton vernis commence à dater, on te remet à neuf ?" ; un bar à chicha → "soirée narguilé jeudi, réserve ta table".
+- TRADUIS chaque avantage en bénéfice concret, jamais en caractéristique brute. Au lieu de "notification lue à 90%", écris le bénéfice : "tu relances tes clients direct sur leur écran verrouillé, et 9 sur 10 l'ouvrent".
+- RYTHME : des phrases COURTES qui rebondissent. INTERDIT d'enchaîner de longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à", "ainsi". Coupe. Esprit : "Le SMS, tu le payais à l'unité. La notif, c'est compris."
+- TERMINE SEC : la DERNIÈRE phrase est COURTE et nette = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). Jamais une phrase bancale qui traîne. AUCUNE formule creuse : interdits "je me réjouis d'avance", "j'ai hâte de vous voir", "au plaisir de collaborer", "ravi de".` : '';
+
+  const budgetPhrases = (multi || type === 'recap') ? '5 à 8 phrases maximum' : '4 à 6 phrases maximum';
 
   return `Tu es l'assistant de rédaction de ${closerName}, commercial chez Snapss (programme de fidélité digitale pour les commerces). Tu rédiges un BROUILLON de message WhatsApp destiné au prospect, envoyé depuis le numéro de ${closerName}, qui le relira avant envoi.
 
 ${consigneType}
-${consigneApp}
+${consigneApp}${exigencesRecap}
 
 Règles de style, toutes obligatoires :
 - Français naturel, chaleureux et professionnel. ${budgetPhrases}. Texte fluide, aucune liste à puces, aucun emoji.
@@ -150,7 +161,8 @@ Réponds UNIQUEMENT avec le texte du message, sans commentaire ni guillemets aut
 function buildUserPrompt(type, callAnalysis, lead, offres, instruction) {
   const lignes = [];
   lignes.push(`TYPE DE MESSAGE : ${type}`);
-  lignes.push(`PROSPECT : ${lead.nom || 'prénom inconnu'}${lead.entreprise ? ` (${lead.entreprise})` : ''}`);
+  const secteur = callAnalysis.secteur || lead.secteur;
+  lignes.push(`PROSPECT : ${lead.nom || 'prénom inconnu'}${lead.entreprise ? ` (${lead.entreprise})` : ''}${secteur ? ` — secteur ${secteur}` : ''} → déduis le TYPE DE COMMERCE de ce nom et ce secteur pour adapter les exemples de notifications.`);
   if (offres.length === 1) {
     lignes.push(`OFFRE : ${offres[0].libelle} — inclus : ${offres[0].inclus}`);
   } else {
