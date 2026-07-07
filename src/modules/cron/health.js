@@ -136,6 +136,22 @@ router.get('/api/cron/notifications', requireCronAuth, async (req, res) => {
 });
 
 /**
+ * GET /api/cron/sync-snapss — Synchro leads Snapss (GET /leads) → table prospects
+ */
+router.get('/api/cron/sync-snapss', requireCronAuth, async (req, res) => {
+  try {
+    const { syncLeads } = require('../snapss');
+    const result = await syncLeads();
+    cronHealth.record('sync-snapss', { success: true, ...result });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('[CRON] sync-snapss erreur:', err.message);
+    cronHealth.record('sync-snapss', { success: false, error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
  * GET /api/health/crons — État de tous les cron jobs
  */
 router.get('/api/health/crons', requireAdmin, (req, res) => {

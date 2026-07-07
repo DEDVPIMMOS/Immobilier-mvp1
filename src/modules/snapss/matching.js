@@ -6,8 +6,14 @@
  */
 
 const { supabase } = require('../../shared/supabase');
+const { syncLeads } = require('./sync');
 
 const MAX_CANDIDATES = 8; // au-delà, on tronque la liste affichée (nom trop générique)
+
+// Filet anti « lead pas encore syncé » : sur un match vide, on resynchronise depuis l'API
+// Snapss puis on retente UNE fois. Cooldown pour ne pas marteler l'API sur des noms bidons.
+let _lastAutoSyncAt = 0;
+const AUTO_SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 
 const FRUSTRATION_LABELS = {
   paper_card: 'carte papier',
@@ -39,27 +45,29 @@ function companyFromLeadEvoque(leadEvoque) {
   return (m ? m[1] : leadEvoque).trim();
 }
 
-/** Étiquette lisible d'un prospect : "QC Barber (Cameron)". */
+/** Étiquette lisible d'un prospect : "QC Barber (Cameron)". Lead sans entreprise → nom du contact. */
 function prospectLabel(p) {
+  if (!p.nom_entreprise) return p.nom_contact || '(lead sans nom)';
   return p.nom_contact ? `${p.nom_entreprise} (${p.nom_contact})` : p.nom_entreprise;
 }
 
 /**
- * Cherche le prospect correspondant au lead évoqué dans le vocal.
+ * Cherche le prospect correspondant au lead évoqué dans le vocal (une passe, base locale).
  * Priorité à l'entreprise (plus discriminant que le prénom).
  * @param {{societe?:string, lead_evoque?:string}} analysis
  * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
  */
-async function matchProspect(analysis) {
+async function matchProspectOnce(analysis) {
   if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
   const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
   const targetSq = squash(rawTarget);
   if (!targetSq || targetSq.length < 2) return { status: 'none', matches: [], target: rawTarget || '' };
 
+  // Pas de filtre sur nom_entreprise : certains leads Snapss n'ont QUE le nom du contact
+  // (ex. lead WhatsApp entrant) — ils doivent rester trouvables via le contact (étapes 3-4).
   const { data, error } = await supabase
     .from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact')
-    .not('nom_entreprise', 'is', null);
+    .select('id, snapss_id, nom_entreprise, nom_contact');
   if (error) throw new Error(`MATCH_SELECT_FAILED: ${error.message}`);
 
   const rows = data || [];
@@ -72,6 +80,19 @@ async function matchProspect(analysis) {
       const ne = squash(p.nom_entreprise);
       if (ne.length < 4) return false;
       return ne.includes(targetSq) || targetSq.includes(ne);
+    });
+  }
+  // 3) sinon, égalité exacte sur le CONTACT (Arthur dicte le nom de la personne quand
+  //    le lead n'a pas d'entreprise : « Zimouche » → nom_contact "Zimouche")
+  if (matches.length === 0) {
+    matches = rows.filter((p) => squash(p.nom_contact) === targetSq);
+  }
+  // 4) sinon, sous-chaîne compacte sur le contact (mêmes gardes >= 4 des deux côtés)
+  if (matches.length === 0 && targetSq.length >= 4) {
+    matches = rows.filter((p) => {
+      const nc = squash(p.nom_contact);
+      if (nc.length < 4) return false;
+      return nc.includes(targetSq) || targetSq.includes(nc);
     });
   }
 
@@ -93,6 +114,27 @@ async function matchProspect(analysis) {
   const truncated = matches.length > MAX_CANDIDATES;
   if (truncated) matches = matches.slice(0, MAX_CANDIDATES);
   return { status, matches, target: rawTarget || '', truncated };
+}
+
+/**
+ * matchProspectOnce + filet : si aucun match, le lead vient peut-être d'être créé dans le
+ * CRM Snapss et n'est pas encore dans notre miroir → resync (GET /leads) puis retry UNE fois.
+ * @param {{societe?:string, lead_evoque?:string}} analysis
+ * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
+ */
+async function matchProspect(analysis) {
+  const first = await matchProspectOnce(analysis);
+  if (first.status !== 'none' || !first.target) return first;
+  if (Date.now() - _lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) return first;
+  _lastAutoSyncAt = Date.now();
+  try {
+    console.log(`[snapss/matching] aucun match pour « ${first.target} » — resync leads Snapss puis retry`);
+    await syncLeads();
+    return await matchProspectOnce(analysis);
+  } catch (err) {
+    console.error('[snapss/matching] resync failed:', err.message);
+    return first;
+  }
 }
 
 /** Résumé compact de l'analyse pour la confirmation. */

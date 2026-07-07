@@ -152,7 +152,7 @@ function formatCrmLine(prospect, r) {
   if (r.statut) bits.push(r.simulated ? `statut → ${r.statut}` : (r.statutOk ? `passé en ${r.statut}` : `statut ${r.statut} (échec)`));
   if (r.noteAttempted) bits.push(r.simulated ? 'note' : (r.noteOk ? 'note ajoutée' : 'note (échec)'));
   const body = bits.length ? bits.join(', ') : (r.skippedReason || 'rien à écrire');
-  return r.simulated ? `\n🧪 Simulation (écriture CRM désactivée) : ${body}.` : `\n${prospect.nom_entreprise} ${body}.`;
+  return r.simulated ? `\n🧪 Simulation (écriture CRM désactivée) : ${body}.` : `\n${prospectLabel(prospect)} ${body}.`;
 }
 
 /**
