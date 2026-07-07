@@ -26,6 +26,9 @@ const PENDING_TTL_MS = 15 * 60 * 1000;
 const MAX_LIST = 8;
 const YES_RE = /^\s*(oui|ok|yes|ouais|vas.?y|valide)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
+// Message ENTIER d'approbation → on sort de la boucle de retouche (pas d'auto-envoi).
+// "ok mais tutoie" ne matche pas (ancré début→fin) → traité comme une retouche.
+const APPROVE_RE = /^\s*(c'?est bon|c'?est parfait|parfait|nickel|impec+able?|impec|ok|okay|ça me va|ca me va|ça marche|ca marche|valid[ée]|merci|c'?est tout bon|top|envoie|envoie[ -]?le)\s*[!.…]*\s*$/i;
 const PLANS_VALIDES = [35, 59, 107, 599];
 // Plans lus en CODE (pas par le 8b, peu fiable là-dessus) : tous les prix cités dans
 // la commande, dans l'ordre, dédupliqués. \b évite de capter un prix dans un autre nombre.
@@ -103,37 +106,39 @@ function levenshtein(a, b) {
   return prev[b.length];
 }
 
-/** Tous les mots (≥ 2 car) se retrouvent dans la forme compacte, et la couvrent à 80 %.
- *  Gère l'ordre inversé face aux noms collés en base ("Rouen Unica" ≡ "UNICARouen"). */
-function tokensCoverSquash(tokens, sq) {
-  if (!tokens.length || !sq) return false;
-  let total = 0;
-  for (const t of tokens) {
-    if (t.length < 2 || !sq.includes(t)) return false;
-    total += t.length;
+/** Un mot saisi correspond-il à AU MOINS un mot du nom en base ? (égalité, inclusion, ou typo). */
+function tokenMatchesAny(tok, baseTokens) {
+  for (const b of baseTokens) {
+    if (tok === b) return true;
+    if (tok.length >= 4 && b.length >= 4 && (b.includes(tok) || tok.includes(b))) return true;
+    const tol = Math.max(tok.length, b.length) >= 7 ? 2 : 1; // 1 faute (mots courts), 2 (mots longs)
+    if (Math.abs(tok.length - b.length) <= tol && levenshtein(tok, b) <= tol) return true;
   }
-  return total >= sq.length * 0.8;
+  return false;
 }
 
-/** 'exact' | 'fuzzy' | null — tolère typo (lev ≤ 2), ordre des mots, inclusion. */
+/**
+ * 'exact' | 'fuzzy' | null. Tolérant : nom partiel + faute de frappe gérés par
+ * recouvrement de tokens (≥ 60 % des mots saisis retrouvés dans le nom en base,
+ * chaque mot à ± 1-2 fautes près). Tout non-exact → proposé/listé, jamais auto-utilisé.
+ */
 function matchLevel(saisie, valeurBase) {
   const a = squash(saisie);
   const b = squash(valeurBase);
   if (!a || !b) return null;
   if (a === b) return 'exact';
-  // même ensemble de mots, ordre différent ("Centre du Restaurant" ≡ "Restaurant du Centre")
-  const ta = normalize(saisie).split(' ').sort().join(' ');
-  const tb = normalize(valeurBase).split(' ').sort().join(' ');
-  if (ta && ta === tb) return 'fuzzy';
-  const wordsA = normalize(saisie).split(' ').filter(Boolean);
+  const wordsA = normalize(saisie).split(' ').filter((w) => w.length >= 2);
   const wordsB = normalize(valeurBase).split(' ').filter(Boolean);
-  if (tokensCoverSquash(wordsA, b) || tokensCoverSquash(wordsB, a)) return 'fuzzy';
-  // tous les mots saisis sont des mots du nom en base ("cafe du centre" ⊆ "CAFE RESTAURANT DU CENTRE")
-  if (wordsA.length >= 2 && wordsA.join('').length >= 6 && wordsA.every((t) => wordsB.includes(t))) return 'fuzzy';
-  if (a.length >= 4 && b.length >= 4) {
-    if (a.includes(b) || b.includes(a)) return 'fuzzy';
-    if (levenshtein(a, b) <= 2) return 'fuzzy';
-  }
+  if (!wordsA.length || !wordsB.length) return null;
+  // mêmes mots significatifs, ordre différent → aussi bon qu'exact
+  const sig = (arr) => arr.filter((w) => w.length >= 2).sort().join(' ');
+  if (sig(wordsA) && sig(wordsA) === sig(wordsB)) return 'exact';
+  // recouvrement de tokens avec tolérance de faute (partiel + typo)
+  const matched = wordsA.filter((t) => tokenMatchesAny(t, wordsB)).length;
+  if (matched / wordsA.length >= 0.6) return 'fuzzy';
+  // noms d'un seul bloc : inclusion ou faute globale
+  if (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a))) return 'fuzzy';
+  if (a.length >= 5 && b.length >= 5 && levenshtein(a, b) <= 2) return 'fuzzy';
   return null;
 }
 
@@ -218,9 +223,10 @@ function displayType(type) {
  * Génère le brouillon pour un prospect résolu et construit la réponse WhatsApp.
  * Sans appel analysé : brouillon quand même, mais signalé, et le prompt interdit
  * toute référence à une discussion passée (pas de resume_factuel fictif).
- * @param {Object} [options] - { plans_forces:number[], instruction_additionnelle } extraits de la commande.
+ * @param {Object} [options] - { plans_forces:number[], instruction_additionnelle, retouches:string[] } extraits de la commande.
  *   plans_forces remplace le plan déduit pour CETTE génération (rien en base) ; 2+ → multi-paliers.
- * @returns {Promise<string>} texte à renvoyer à l'expéditeur
+ *   retouches = remarques successives du closer sur un brouillon précédent.
+ * @returns {Promise<{reply:string, ok:boolean, draft:string|null}>}
  */
 async function buildDraftReply(type, prospect, options = {}) {
   const closerName = await getCloserName();
@@ -232,24 +238,47 @@ async function buildDraftReply(type, prospect, options = {}) {
   const draft = await generer(analysis || {}, lead, closerName, {
     plansForces,
     instructionAdditionnelle: options.instruction_additionnelle || null,
+    retouches: Array.isArray(options.retouches) ? options.retouches : [],
   });
-  if (!draft) return '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.';
+  if (!draft) return { reply: '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.', ok: false, draft: null };
 
   const notes = [];
   if (!analysis) notes.push('⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.');
   if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
   else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
   const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
-  return `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nRelis avant d'envoyer — rien ne part automatiquement.`;
+  const reply = `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nTu peux me demander des retouches (ex : « tutoie », « plus court », « ajoute … », « termine par … ») ou dire « c'est bon ». Rien ne part automatiquement.`;
+  return { reply, ok: true, draft };
 }
 
-async function generateAndSend(from, type, prospect, options) {
+/**
+ * Génère un brouillon, l'envoie, et arme l'état de retouche si la génération a réussi
+ * (le prochain message d'Arthur sera interprété comme une retouche à appliquer).
+ */
+async function generateAndSend(from, type, prospect, options = {}) {
+  let result;
   try {
-    await sendTextMessage(from, await buildDraftReply(type, prospect, options)).catch(() => {});
+    result = await buildDraftReply(type, prospect, options);
   } catch (err) {
     console.error(`[redaction-command] Génération failed: ${err.message}`);
     await sendTextMessage(from, `⚠️ Impossible de générer le brouillon : ${err.message}`).catch(() => {});
+    return;
   }
+  await sendTextMessage(from, result.reply).catch(() => {});
+  if (!result.ok) return;
+
+  // Boucle de retouche : on garde le contexte pour régénérer sur remarque d'Arthur.
+  const session = await getSession(from);
+  session.state = 'attente_retouche_redaction';
+  session.pending_retouche = {
+    type,
+    prospect: { id: prospect.id, snapss_id: prospect.snapss_id, nom_entreprise: prospect.nom_entreprise, nom_contact: prospect.nom_contact, secteur: prospect.secteur },
+    plans_forces: Array.isArray(options.plans_forces) ? options.plans_forces : [],
+    instruction_additionnelle: options.instruction_additionnelle || null,
+    retouches: Array.isArray(options.retouches) ? options.retouches.slice() : [],
+    created_at: Date.now(),
+  };
+  await saveSession(from, session);
 }
 
 /**
@@ -300,11 +329,14 @@ async function handleRedactionCommand(from, text) {
   }
 
   // propose / multiple → il faut une réponse d'Arthur : on pose un état de session.
+  // Une nouvelle commande peut remplacer une confirmation ou une retouche en cours.
   const session = await getSession(from);
-  if (session.state && session.state !== 'idle' && session.state !== 'attente_redaction') {
+  const remplacable = !session.state || session.state === 'idle' || session.state === 'attente_redaction' || session.state === 'attente_retouche_redaction';
+  if (!remplacable) {
     await sendTextMessage(from, 'Tu as une validation en cours. Termine-la (ou réponds « non »), puis relance la commande.').catch(() => {});
     return true;
   }
+  delete session.pending_retouche;
   session.state = 'attente_redaction';
   session.pending_redaction = {
     type: intent.type,
@@ -385,4 +417,53 @@ async function handleRedactionReply(from, text) {
   return true;
 }
 
-module.exports = { handleRedactionCommand, handleRedactionReply, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis };
+/**
+ * Retouche du dernier brouillon (état attente_retouche_redaction). Message d'Arthur :
+ *  - approbation seule ("c'est bon", "parfait") → on sort de la boucle ;
+ *  - sinon = remarque de retouche → on l'ajoute et on régénère le brouillon.
+ * Une nouvelle commande recap/promo est gérée AILLEURS (handleRedactionCommand passe avant).
+ * @returns {Promise<boolean>} true si géré
+ */
+async function handleRedactionRetouche(from, text) {
+  const session = await getSession(from);
+  if (session.state !== 'attente_retouche_redaction' || !session.pending_retouche) return false;
+
+  const pending = session.pending_retouche;
+  const t = (text || '').trim();
+
+  if (!pending.created_at || Date.now() - pending.created_at > PENDING_TTL_MS) {
+    session.state = 'idle';
+    delete session.pending_retouche;
+    await saveSession(from, session);
+    return false; // périmé → laisse le message suivre le routing normal
+  }
+
+  // Approbation seule → fin de boucle (pas d'envoi auto : Arthur envoie lui-même).
+  if (APPROVE_RE.test(t)) {
+    session.state = 'idle';
+    delete session.pending_retouche;
+    await saveSession(from, session);
+    await sendTextMessage(from, 'Parfait, le brouillon est prêt. Copie-le et envoie-le quand tu veux.').catch(() => {});
+    return true;
+  }
+
+  if (!t) return true; // message vide, on ne fait rien
+
+  // Sinon : c'est une retouche. On l'empile et on régénère.
+  pending.retouches = Array.isArray(pending.retouches) ? pending.retouches : [];
+  pending.retouches.push(t);
+  pending.created_at = Date.now(); // l'interaction garde la boucle fraîche
+  session.pending_retouche = pending;
+  await saveSession(from, session);
+
+  await sendTextMessage(from, 'Je réécris avec ta remarque…').catch(() => {});
+  // generateAndSend ré-arme l'état de retouche (avec la liste de retouches à jour).
+  await generateAndSend(from, pending.type, pending.prospect, {
+    plans_forces: pending.plans_forces,
+    instruction_additionnelle: pending.instruction_additionnelle,
+    retouches: pending.retouches,
+  });
+  return true;
+}
+
+module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis };

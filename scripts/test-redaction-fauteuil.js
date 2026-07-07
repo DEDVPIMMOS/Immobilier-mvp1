@@ -22,7 +22,7 @@ const COMMANDE = "Ok maintenant je veux un recap pour Léo MOUGENE de Le Fauteui
   console.log(`Résolution : ${r.status}${detail ? ` — ${detail}` : ''}`);
   if (r.status === 'none') { console.log('→ Aucun lead. STOP.'); process.exit(1); }
 
-  const reply = await buildDraftReply(intent.type, r.matches[0], {
+  const { reply } = await buildDraftReply(intent.type, r.matches[0], {
     plans_forces: intent.plans_forces,
     instruction_additionnelle: intent.instruction_additionnelle,
   });
