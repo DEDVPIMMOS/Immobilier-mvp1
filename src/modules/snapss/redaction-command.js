@@ -24,8 +24,8 @@ const TRIGGER_RE = /\b(r[ée]caps?|r[ée]capitulatifs?|promos?|code[ -]?promos?)
 const PROMO_RE = /\b(promos?|code[ -]?promos?)\b/i;
 const PENDING_TTL_MS = 15 * 60 * 1000;
 const MAX_LIST = 8;
-const YES_RE = /^\s*(oui|ok|yes|ouais|vas.?y|valide)\s*[!.]*\s*$/i;
-const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
+const YES_RE = /^\s*(oui|ok|yes|ouais|vas.?y|valide|c'?est bon|parfait|carr[ée]ment)\s*[!.]*\s*$/i;
+const NO_RE = /^\s*(non|nan|no|annule|annuler|pas lui|pas elle|mauvais|pas le bon|pas la bonne|c'?est pas (lui|elle|le bon|la bonne|[çc]a))\s*[!.]*\s*$/i;
 // Message ENTIER d'approbation → on sort de la boucle de retouche (pas d'auto-envoi).
 // "ok mais tutoie" ne matche pas (ancré début→fin) → traité comme une retouche.
 const APPROVE_RE = /^\s*(c'?est bon|c'?est parfait|parfait|nickel|impec+able?|impec|ok|okay|ça me va|ca me va|ça marche|ca marche|valid[ée]|merci|c'?est tout bon|top|envoie|envoie[ -]?le)\s*[!.…]*\s*$/i;
@@ -302,6 +302,7 @@ async function generateAndSend(from, type, prospect, options = {}) {
 
   // Boucle de retouche : on garde le contexte pour régénérer sur remarque d'Arthur.
   const session = await getSession(from);
+  delete session.pending_call; // au cas où on a préempté une confirmation post-appel
   session.state = 'attente_retouche_redaction';
   session.pending_retouche = {
     type,
@@ -362,14 +363,16 @@ async function handleRedactionCommand(from, text) {
   }
 
   // propose / multiple → il faut une réponse d'Arthur : on pose un état de session.
-  // Une nouvelle commande peut remplacer une confirmation ou une retouche en cours.
+  // Une nouvelle commande recap/promo REMPLACE toute confirmation/retouche en cours
+  // (y compris une confirmation de CR post-appel, qu'on abandonne alors proprement).
   const session = await getSession(from);
-  const remplacable = !session.state || session.state === 'idle' || session.state === 'attente_redaction' || session.state === 'attente_retouche_redaction';
-  if (!remplacable) {
-    await sendTextMessage(from, 'Tu as une validation en cours. Termine-la (ou réponds « non »), puis relance la commande.').catch(() => {});
+  const REMPLACABLES = ['idle', 'attente_redaction', 'attente_retouche_redaction', 'attente_confirmation_lead'];
+  if (session.state && !REMPLACABLES.includes(session.state)) {
+    await sendTextMessage(from, 'Tu as une action en cours. Termine-la (ou réponds « non »), puis relance la commande.').catch(() => {});
     return true;
   }
   delete session.pending_retouche;
+  delete session.pending_call; // abandonne une confirmation de CR post-appel avalée
   session.state = 'attente_redaction';
   session.pending_redaction = {
     type: intent.type,
@@ -413,8 +416,13 @@ async function handleRedactionReply(from, text) {
 
   const t = (text || '').trim();
   if (NO_RE.test(t)) {
+    // Rejet du lead proposé : en mode "choose" il reste peut-être d'autres candidats,
+    // sinon on sort proprement (jamais de boucle). Le closer reformule s'il veut.
     await reset();
-    await sendTextMessage(from, 'OK, annulé. Rien n\'a été généré.').catch(() => {});
+    const msg = pending.mode === 'choose'
+      ? 'OK, aucun de ces leads. Reformule ta commande (nom + entreprise) et je réessaie. Rien n\'a été généré.'
+      : 'OK, ce n\'est pas le bon lead. Reformule ta commande (nom + entreprise) et je réessaie. Rien n\'a été généré.';
+    await sendTextMessage(from, msg).catch(() => {});
     return true;
   }
 
