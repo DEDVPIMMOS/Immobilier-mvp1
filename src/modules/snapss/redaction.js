@@ -124,17 +124,32 @@ function buildSystemPrompt(type, closerName, offres, retouches) {
     consigneApp = 'L\'offre est une offre lite : ne mentionne JAMAIS l\'app dédiée ni ses fonctionnalités (géoloc, campagnes, jeux, espace membre).';
   }
 
+  // Le contenu chiffré se traite différemment selon plan unique vs comparaison de plans.
+  const bulletMecanisme = multi
+    ? '- MÉCANISME : explique le mécanisme réel en NOMMANT le flyer — Snapss te fournit un flyer personnalisé à ton enseigne avec un QR code ; le client le scanne (par exemple en caisse), sa carte de fidélité se met directement dans son Wallet (Apple ou Google) sans rien installer ; il cumule à chaque passage, et toi tu récupères son contact. (Le contenu chiffré est régi par la règle MONTÉE EN GAMME ci-dessous, pas ici.)'
+    : '- MÉCANISME + CHIFFRES, toujours LES DEUX intégrés dans la phrase (jamais en liste à puces) : (a) explique le mécanisme réel en NOMMANT le flyer — Snapss te fournit un flyer personnalisé à ton enseigne avec un QR code ; le client le scanne (par exemple en caisse), sa carte de fidélité se met directement dans son Wallet (Apple ou Google) sans rien installer ; il cumule à chaque passage, et toi tu récupères son contact. (b) donne le CONTENU CHIFFRÉ du plan EN CLAIR : combien de cartes et combien de notifications par mois le prospect obtient pour son prix (ex. pour le lite à 35 € : "t\'as 65 cartes et 500 notifications par mois"). Le mécanisme sans les chiffres est incomplet ; les chiffres sans le mécanisme sont secs. Utilise les nombres FOURNIS dans les données, n\'en invente aucun.';
+
+  // Cas comparaison de plans : montée en gamme lisible, pas un dump de specs.
+  const blocMontee = multi ? `
+- MONTÉE EN GAMME (plusieurs plans présentés) — règle SPÉCIALE qui remplace le réflexe "lister les specs" : ne liste JAMAIS toutes les specs de chaque plan (ça fait fiche technique illisible). À chaque palier, dis SEULEMENT ce que le prospect DÉBLOQUE en plus par rapport au précédent, et pourquoi ça vaut le coup.
+- Le lite (35 €) = la BASE : la carte de fidélité dans le Wallet + les notifications push, 65 cartes. C'est le point de départ.
+- L'offre app (59 €) = ce qui change VRAIMENT : l'application dédiée à l'image de ton commerce avec les campagnes marketing, et tu montes à 115 cartes. C'est ÇA l'argument (l'app + les campagnes + le volume qui grimpe), pas une liste de quotas. Le setup de 300 € une fois se mentionne mais DISCRÈTEMENT.
+- Le palier au-dessus (107 €) = deux fois plus de campagnes (10 au lieu de 5) et tu passes à 235 cartes, pour un commerce qui veut pousser plus fort.
+- Le VOLUME DE CARTES se dit à chaque palier, mais formulé comme une PROGRESSION ("tu montes à 115", "tu passes à 235") : un bénéfice de la montée, jamais une caractéristique sèche isolée. Cartes et campagnes sont les DEUX chiffres qui portent la montée en gamme.
+- Les notifications push restent SECONDAIRES dans la comparaison : ne détaille PAS 500 / 2000 / 5000. Les chiffres fins d'un plan (notifs, scanners) ne se donnent QUE si le prospect choisit CE plan, pas dans la comparaison des trois. La comparaison reste sur ce que chaque palier APPORTE.
+- UN SEUL levier promo, cohérent, JAMAIS un par plan (pas de "50 cartes avec le lite et 100 avec l'app" en même temps). Mentionne-le une seule fois, rattaché au geste global ("pour te lancer je t'offre des cartes en plus le premier mois"), sans le décliner par palier.` : '';
+
   // Exigences de FOND propres au récap : registre, mécanisme, illustration, rythme, fin sèche.
   const exigencesRecap = type === 'recap' ? `
 
 Exigences de FOND pour un récap (obligatoires, c'est ce qui fait la différence avec un message plat) :
 - REGISTRE : TUTOIE le prospect par DÉFAUT — ce sont des commerces de proximité (restaurant, bar, bar à chicha, barbier, coiffeur, prothésiste ongulaire, food truck, salle de sport, boutique…). Emploie le "tu" direct, comme entre pros qui se sont bien entendus au téléphone. Ne passe au vouvoiement QUE si le CONTEXTE DE L'APPEL indique explicitement un registre formel. Bannis le "vous pourrez / nous vous offrons" corporate qui met de la distance.
 - OUVERTURE : après "Bonjour [prénom], c'est ${closerName} de chez Snapss", entre DIRECTEMENT dans le concret. INTERDIT toute phrase d'échauffement vide avant le sujet : "on a bien discuté de", "suite à notre échange", "comme on en a parlé", "merci pour ton temps". Ouvre comme "voilà le récap de ce qu'on s'est dit pour ton [commerce]", puis enchaîne direct sur le fonctionnement.
-- MÉCANISME + CHIFFRES, toujours LES DEUX intégrés dans la phrase (jamais en liste à puces) : (a) explique le mécanisme réel en NOMMANT le flyer — Snapss te fournit un flyer personnalisé à ton enseigne avec un QR code ; le client le scanne (par exemple en caisse), sa carte de fidélité se met directement dans son Wallet (Apple ou Google) sans rien installer ; il cumule à chaque passage, et toi tu récupères son contact. (b) donne le CONTENU CHIFFRÉ du plan EN CLAIR : combien de cartes et combien de notifications par mois le prospect obtient pour son prix (ex. pour le lite à 35 € : "t'as 65 cartes et 500 notifications par mois"). Le mécanisme sans les chiffres est incomplet ; les chiffres sans le mécanisme sont secs. Utilise les nombres FOURNIS dans les données, n'en invente aucun.
+${bulletMecanisme}
 - ILLUSTRE l'usage des notifications avec 1 ou 2 exemples CONCRETS, inventés pour CE commerce précis (déduis le type de commerce du nom de l'entreprise et du secteur fournis). Au moins un exemple formulé comme un vrai message que le commerçant enverrait à ses clients. Esprit : un garage → "-20% sur la révision avant l'hiver" ; une prothésiste ongulaire → "ton vernis commence à dater, on te remet à neuf ?" ; un bar à chicha → "soirée narguilé jeudi, réserve ta table".
 - TRADUIS chaque avantage en bénéfice concret, jamais en caractéristique brute. Au lieu de "notification lue à 90%", écris le bénéfice : "tu relances tes clients direct sur leur écran verrouillé, et 9 sur 10 l'ouvrent".
 - RYTHME : des phrases COURTES qui rebondissent. INTERDIT d'enchaîner de longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à", "ainsi". Coupe. Esprit : "Le SMS, tu le payais à l'unité. La notif, c'est compris."
-- TERMINE SEC : la DERNIÈRE phrase est COURTE et nette = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). Jamais une phrase bancale qui traîne. AUCUNE formule creuse : interdits "je me réjouis d'avance", "j'ai hâte de vous voir", "au plaisir de collaborer", "ravi de".` : '';
+- TERMINE SEC : la DERNIÈRE phrase est COURTE et nette = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). Jamais une phrase bancale qui traîne. AUCUNE formule creuse : interdits "je me réjouis d'avance", "j'ai hâte de vous voir", "au plaisir de collaborer", "ravi de".${blocMontee}` : '';
 
   const budgetPhrases = (multi || type === 'recap') ? '5 à 8 phrases maximum' : '4 à 6 phrases maximum';
 
@@ -229,7 +244,11 @@ async function genererBrouillon(type, callAnalysis, lead, closerName, options = 
         { role: 'system', content: buildSystemPrompt(type, closerName.trim(), offres, options.retouches) },
         { role: 'user', content: buildUserPrompt(type, callAnalysis || {}, lead || {}, offres, options.instructionAdditionnelle) },
       ],
-      { temperature: 0.6, max_tokens: 8000, module: 'snapss-redaction' },
+      // max_tokens 1500 (pas 8000) : un brouillon fait ~300 tokens ; réserver 8000 sature
+      // le quota tokens/min Groq (429 sur 70b, 413 sur 8b) dès qu'on enchaîne les générations.
+      // Dérogation ASSUMÉE à la règle "MAX_TOKENS ≥ 8000" (qui vise l'analyse, gros JSON) —
+      // ici un message court, aucune troncature possible avec 4× de marge.
+      { temperature: 0.6, max_tokens: 1500, module: 'snapss-redaction', ...(options.model ? { model: options.model } : {}) },
     );
     const texte = retirerTiretsLongs(extractContent(response)).trim();
     return texte || null;
