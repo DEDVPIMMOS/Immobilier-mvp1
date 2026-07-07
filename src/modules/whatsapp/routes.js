@@ -499,6 +499,11 @@ router.post('/webhook/whatsapp', async (req, res) => {
           return;
         }
         const session = await getSession(from);
+        // Une commande recap/promo (mot-cle present) PRIME sur toute confirmation en cours :
+        // evite qu'un "recap pour ..." soit avale comme un nom d'entreprise par la
+        // confirmation de lead post-appel (et parte en boucle). handleRedactionCommand
+        // se garde lui-meme (TRIGGER_RE) et renvoie false si ce n'est pas une commande.
+        if (await handleRedactionCommand(from, cleaned)) return;
         // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
         if (session.state === 'attente_confirmation_lead') {
           if (await handleLeadConfirmation(from, cleaned)) return;
@@ -507,9 +512,6 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (session.state === 'attente_redaction') {
           if (await handleRedactionReply(from, cleaned)) return;
         }
-        // "recap"/"promo" n'importe ou → nouvelle commande. Hors flow actif, OU pour
-        // remplacer une retouche en cours (Arthur relance un recap sur un autre lead).
-        if ((!session.state || session.state === 'idle' || session.state === 'attente_retouche_redaction') && await handleRedactionCommand(from, cleaned)) return;
         // Retouche du dernier brouillon : remarque d'Arthur sans mot-cle recap/promo → on regenere.
         if (session.state === 'attente_retouche_redaction') {
           if (await handleRedactionRetouche(from, cleaned)) return;
