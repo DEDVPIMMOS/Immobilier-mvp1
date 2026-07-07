@@ -1,13 +1,16 @@
 /**
- * snapss/redaction-command.js — Commande WhatsApp « recap|promo [nom] [entreprise] ».
- * Génération de brouillon à la demande, EN PARALLÈLE du flux automatique post-call
- * (message_a_rediger) — ne le remplace pas, ne le modifie pas.
- * Résolution du lead : exact (nom + entreprise) → approximatif proposé (typo, ordre
- * des mots) → liste numérotée si ambigu → refus clair si rien. Jamais de génération
- * sur un lead incertain, jamais d'envoi au prospect : brouillon à valider.
+ * snapss/redaction-command.js — Commande WhatsApp « recap|promo … » en langage naturel
+ * (ex. « recap de l'offre à 35 pour magali cafe du centre »). Génération de brouillon
+ * à la demande, EN PARALLÈLE du flux automatique post-call (message_a_rediger).
+ * Le texte est interprété par Groq (type, lead, plan forcé, instruction additionnelle),
+ * puis : résolution du lead exact (nom + entreprise) → approximatif proposé (typo,
+ * ordre des mots) → liste numérotée si ambigu → refus clair si rien. Jamais de
+ * génération sur un lead incertain, jamais d'envoi au prospect : brouillon à valider.
  */
 
 const { supabase } = require('../../shared/supabase');
+const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client');
+const { sanitizeForPrompt, extractFirstJSON } = require('../../shared/helpers');
 const { snapssGet } = require('./client');
 const { normalize } = require('./matching');
 const { genererRecap, genererCodePromo } = require('./redaction');
@@ -15,11 +18,54 @@ const { sendTextMessage } = require('../whatsapp/client');
 const { getSession } = require('../whatsapp/flows');
 const { saveSession } = require('../whatsapp/session-store');
 
-const CMD_RE = /^\/?(recap|promo)\s+(\S+)\s+(.+)$/i;
+const TRIGGER_RE = /^\/?(recap|promo)\b/i;
 const PENDING_TTL_MS = 15 * 60 * 1000;
 const MAX_LIST = 8;
 const YES_RE = /^\s*(oui|ok|yes|ouais|vas.?y|valide)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|annule|annuler)\s*[!.]*\s*$/i;
+const PLANS_VALIDES = [35, 59, 107, 599];
+
+// Extraction sur le modèle 8b : tâche simple, et quota tokens/minute Groq SÉPARÉ
+// du 70b — la génération du brouillon (70b) peut partir juste derrière sans 429.
+const EXTRACTION_PROMPT = `Tu extrais l'intention d'une commande envoyée par un commercial Snapss à son assistant. La commande demande un brouillon de message pour un prospect, en langage libre.
+
+Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
+{
+  "type": "recap" | "code_promo",              // "promo", "code promo" → "code_promo" ; sinon "recap"
+  "nom": <string|null>,                        // prénom/nom du CONTACT prospect (ex. "magali"), tel qu'écrit, sinon null
+  "entreprise": <string|null>,                 // entreprise du prospect, même partielle (ex. "cafe du centre", "garage"), sans article initial, sinon null
+  "plan_force": 35 | 59 | 107 | 599 | null,    // UNIQUEMENT si un prix/plan est explicitement mentionné ("à 35", "le plan 107"…), sinon null
+  "instruction_additionnelle": <string|null>   // toute consigne à intégrer au message (ex. "je peux lui offrir 50 cartes en plus comme évoqué dans l'appel"), reprise fidèlement, sinon null
+}
+
+Règles : n'invente RIEN — tout champ non mentionné vaut null. Nom et entreprise peuvent apparaître dans n'importe quel ordre et formulation ("pour magali cafe du centre", "pour Cameron du garage"). Un mot générique ("garage", "café") peut être l'entreprise. Ne mets JAMAIS dans instruction_additionnelle le nom du lead ni le plan : uniquement ce qui doit enrichir ou modifier le contenu du message.`;
+
+/**
+ * Interprète la commande en langage naturel via Groq (8b) et valide le JSON.
+ * @returns {Promise<{type:'recap'|'code_promo'|null, nom:string|null, entreprise:string|null, plan_force:number|null, instruction_additionnelle:string|null}>}
+ */
+async function extractIntent(text) {
+  // DÉROGATION à la règle MAX_TOKENS ≥ 8000 : le quota tokens/minute Groq du 8b est
+  // < 8000, donc max_tokens 8000 → HTTP 413 systématique sur ce modèle. La règle vise
+  // les gros JSON d'analyse tronqués ; ici la sortie fait ~100 tokens, 1000 est large.
+  const response = await callGroq(
+    [
+      { role: 'system', content: EXTRACTION_PROMPT },
+      { role: 'user', content: sanitizeForPrompt(text, 2000) },
+    ],
+    { temperature: 0.1, max_tokens: 1000, json: true, module: 'snapss-redaction-intent', model: MODEL_8B, timeout: 30000 },
+  );
+  const raw = JSON.parse(extractFirstJSON(extractContent(response)) || '{}');
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const planNum = Number(raw.plan_force);
+  return {
+    type: raw.type === 'code_promo' ? 'code_promo' : raw.type === 'recap' ? 'recap' : null,
+    nom: str(raw.nom),
+    entreprise: str(raw.entreprise),
+    plan_force: PLANS_VALIDES.includes(planNum) ? planNum : null,
+    instruction_additionnelle: str(raw.instruction_additionnelle),
+  };
+}
 
 /** Forme compacte : normalisée sans espaces ("UNICARouen" ≡ "unica rouen"). */
 function squash(s) {
@@ -67,6 +113,8 @@ function matchLevel(saisie, valeurBase) {
   const wordsA = normalize(saisie).split(' ').filter(Boolean);
   const wordsB = normalize(valeurBase).split(' ').filter(Boolean);
   if (tokensCoverSquash(wordsA, b) || tokensCoverSquash(wordsB, a)) return 'fuzzy';
+  // tous les mots saisis sont des mots du nom en base ("cafe du centre" ⊆ "CAFE RESTAURANT DU CENTRE")
+  if (wordsA.length >= 2 && wordsA.join('').length >= 6 && wordsA.every((t) => wordsB.includes(t))) return 'fuzzy';
   if (a.length >= 4 && b.length >= 4) {
     if (a.includes(b) || b.includes(a)) return 'fuzzy';
     if (levenshtein(a, b) <= 2) return 'fuzzy';
@@ -80,12 +128,22 @@ function label(p) {
   return p.secteur ? `${base} — ${p.secteur}` : base;
 }
 
+// Articles/prépositions en tête d'entreprise ("du garage" → "garage") : l'extraction LLM
+// est censée les retirer mais n'est pas fiable — on nettoie toujours côté code.
+const ARTICLES = new Set(['le', 'la', 'les', 'l', 'un', 'une', 'du', 'de', 'des', 'd', 'au', 'aux', 'chez']);
+function stripLeadingArticles(s) {
+  const mots = normalize(s).split(' ').filter(Boolean);
+  while (mots.length > 1 && ARTICLES.has(mots[0])) mots.shift();
+  return mots.join(' ');
+}
+
 /**
  * Résout « nom + entreprise » contre la table prospects (les DEUX ensemble, pas le nom seul).
  * @returns {Promise<{status:'exact'|'propose'|'multiple'|'none', matches:Array}>}
  */
-async function resolveLead(nom, entreprise) {
+async function resolveLead(nom, entrepriseBrute) {
   if (!supabase) throw new Error('REDACTION_UNAVAILABLE: Supabase non configuré');
+  const entreprise = stripLeadingArticles(entrepriseBrute);
   const { data, error } = await supabase
     .from('prospects')
     .select('id, snapss_id, nom_entreprise, nom_contact, secteur')
@@ -136,30 +194,41 @@ async function getCloserName() {
   return _closerCache.nom;
 }
 
+/** "code_promo" → "promo" pour les messages à Arthur. */
+function displayType(type) {
+  return type === 'code_promo' ? 'promo' : type;
+}
+
 /**
  * Génère le brouillon pour un prospect résolu et construit la réponse WhatsApp.
  * Sans appel analysé : brouillon quand même, mais signalé, et le prompt interdit
  * toute référence à une discussion passée (pas de resume_factuel fictif).
+ * @param {Object} [options] - { plan_force, instruction_additionnelle } extraits de la commande.
+ *   plan_force remplace le plan déduit de l'analyse pour CETTE génération (rien en base).
  * @returns {Promise<string>} texte à renvoyer à l'expéditeur
  */
-async function buildDraftReply(type, prospect) {
+async function buildDraftReply(type, prospect, options = {}) {
   const closerName = await getCloserName();
   const analysis = await getLatestAnalysis(prospect.id);
   const lead = { nom: prospect.nom_contact, entreprise: prospect.nom_entreprise, secteur: prospect.secteur };
 
-  const generer = type === 'promo' ? genererCodePromo : genererRecap;
-  const draft = await generer(analysis || {}, lead, closerName);
+  const generer = type === 'code_promo' ? genererCodePromo : genererRecap;
+  const draft = await generer(analysis || {}, lead, closerName, {
+    planForce: options.plan_force || null,
+    instructionAdditionnelle: options.instruction_additionnelle || null,
+  });
   if (!draft) return '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.';
 
-  const avertissement = analysis
-    ? ''
-    : '\n\n⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.';
-  return `📝 Brouillon ${type} pour ${label(prospect)} :\n\n${draft}${avertissement}\n\nRelis avant d'envoyer — rien ne part automatiquement.`;
+  const notes = [];
+  if (!analysis) notes.push('⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.');
+  if (options.plan_force) notes.push(`Plan forcé par ta commande : ${options.plan_force} € (rien n'est écrit en base).`);
+  const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
+  return `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nRelis avant d'envoyer — rien ne part automatiquement.`;
 }
 
-async function generateAndSend(from, type, prospect) {
+async function generateAndSend(from, type, prospect, options) {
   try {
-    await sendTextMessage(from, await buildDraftReply(type, prospect)).catch(() => {});
+    await sendTextMessage(from, await buildDraftReply(type, prospect, options)).catch(() => {});
   } catch (err) {
     console.error(`[redaction-command] Génération failed: ${err.message}`);
     await sendTextMessage(from, `⚠️ Impossible de générer le brouillon : ${err.message}`).catch(() => {});
@@ -167,39 +236,49 @@ async function generateAndSend(from, type, prospect) {
 }
 
 /**
- * Point d'entrée texte : « recap|promo [nom] [entreprise] ».
+ * Point d'entrée texte : commande en langage naturel commençant par recap|promo.
+ * Ex. « recap de l'offre à 35 pour magali cafe du centre », « promo Cameron QC Barber ».
  * @returns {Promise<boolean>} true si le texte était une commande recap/promo (gérée)
  */
 async function handleRedactionCommand(from, text) {
   const cleaned = (text || '').trim();
-  if (!/^\/?(recap|promo)\b/i.test(cleaned)) return false;
+  if (!TRIGGER_RE.test(cleaned)) return false;
 
-  const m = cleaned.match(CMD_RE);
-  if (!m) {
-    await sendTextMessage(from, 'Format : « recap [nom] [entreprise] » ou « promo [nom] [entreprise] ». Ex : recap Cameron Garage du Centre').catch(() => {});
+  let intent;
+  try {
+    intent = await extractIntent(cleaned);
+  } catch (err) {
+    console.error(`[redaction-command] Extraction intention failed: ${err.message}`);
+    await sendTextMessage(from, '⚠️ Je n\'ai pas réussi à interpréter ta commande (voir logs). Réessaie.').catch(() => {});
     return true;
   }
-  const type = m[1].toLowerCase();
-  const nom = m[2];
-  const entreprise = m[3].trim();
+  // Type manquant dans le JSON → le mot-clé de déclenchement tranche.
+  if (!intent.type) intent.type = /^\/?promo\b/i.test(cleaned) ? 'code_promo' : 'recap';
+
+  if (!intent.nom || !intent.entreprise) {
+    await sendTextMessage(from, 'Je n\'ai pas identifié le lead : il me faut le nom ET l\'entreprise. Ex : « recap pour Magali du Café du Centre ». Rien n\'a été généré.').catch(() => {});
+    return true;
+  }
 
   let resolution;
   try {
-    resolution = await resolveLead(nom, entreprise);
+    resolution = await resolveLead(intent.nom, intent.entreprise);
   } catch (err) {
     console.error(`[redaction-command] Résolution failed: ${err.message}`);
     await sendTextMessage(from, '⚠️ Recherche du lead impossible (voir logs). Réessaie.').catch(() => {});
     return true;
   }
 
+  const options = { plan_force: intent.plan_force, instruction_additionnelle: intent.instruction_additionnelle };
+
   if (resolution.status === 'none') {
-    await sendTextMessage(from, `Aucun lead trouvé pour « ${nom} ${entreprise} » (nom + entreprise). Vérifie l'orthographe ou le nom exact de l'entreprise. Rien n'a été généré.`).catch(() => {});
+    await sendTextMessage(from, `Aucun lead trouvé pour « ${intent.nom} ${intent.entreprise} » (nom + entreprise). Vérifie l'orthographe ou le nom exact de l'entreprise. Rien n'a été généré.`).catch(() => {});
     return true;
   }
 
   if (resolution.status === 'exact') {
-    await sendTextMessage(from, `Je rédige le brouillon ${type} pour ${label(resolution.matches[0])}…`).catch(() => {});
-    await generateAndSend(from, type, resolution.matches[0]);
+    await sendTextMessage(from, `Je rédige le brouillon ${displayType(intent.type)} pour ${label(resolution.matches[0])}…`).catch(() => {});
+    await generateAndSend(from, intent.type, resolution.matches[0], options);
     return true;
   }
 
@@ -211,7 +290,9 @@ async function handleRedactionCommand(from, text) {
   }
   session.state = 'attente_redaction';
   session.pending_redaction = {
-    type,
+    type: intent.type,
+    plan_force: intent.plan_force,
+    instruction_additionnelle: intent.instruction_additionnelle,
     mode: resolution.status === 'propose' ? 'confirm' : 'choose',
     candidates: resolution.matches.map((p) => ({ id: p.id, snapss_id: p.snapss_id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact, secteur: p.secteur })),
     created_at: Date.now(),
@@ -219,10 +300,10 @@ async function handleRedactionCommand(from, text) {
   await saveSession(from, session);
 
   if (resolution.status === 'propose') {
-    await sendTextMessage(from, `Pas de correspondance exacte pour « ${nom} ${entreprise} ». Tu veux dire ${label(resolution.matches[0])} ? (oui / non)`).catch(() => {});
+    await sendTextMessage(from, `Pas de correspondance exacte pour « ${intent.nom} ${intent.entreprise} ». Tu veux dire ${label(resolution.matches[0])} ? (oui / non)`).catch(() => {});
   } else {
     const list = resolution.matches.map((p, i) => `${i + 1}. ${label(p)}`).join('\n');
-    await sendTextMessage(from, `Plusieurs leads possibles pour « ${nom} ${entreprise} » :\n${list}\nLequel ? (réponds par le numéro, ou « non »)`).catch(() => {});
+    await sendTextMessage(from, `Plusieurs leads possibles pour « ${intent.nom} ${intent.entreprise} » :\n${list}\nLequel ? (réponds par le numéro, ou « non »)`).catch(() => {});
   }
   return true;
 }
@@ -255,12 +336,14 @@ async function handleRedactionReply(from, text) {
     return true;
   }
 
+  const options = { plan_force: pending.plan_force, instruction_additionnelle: pending.instruction_additionnelle };
+
   if (pending.mode === 'confirm') {
     if (YES_RE.test(t)) {
       const prospect = pending.candidates[0];
       await reset();
-      await sendTextMessage(from, `Je rédige le brouillon ${pending.type} pour ${label(prospect)}…`).catch(() => {});
-      await generateAndSend(from, pending.type, prospect);
+      await sendTextMessage(from, `Je rédige le brouillon ${displayType(pending.type)} pour ${label(prospect)}…`).catch(() => {});
+      await generateAndSend(from, pending.type, prospect, options);
       return true;
     }
     await sendTextMessage(from, 'Réponds « oui » pour ce lead, ou « non » pour annuler.').catch(() => {});
@@ -274,8 +357,8 @@ async function handleRedactionReply(from, text) {
     if (idx >= 0 && idx < pending.candidates.length) {
       const prospect = pending.candidates[idx];
       await reset();
-      await sendTextMessage(from, `Je rédige le brouillon ${pending.type} pour ${label(prospect)}…`).catch(() => {});
-      await generateAndSend(from, pending.type, prospect);
+      await sendTextMessage(from, `Je rédige le brouillon ${displayType(pending.type)} pour ${label(prospect)}…`).catch(() => {});
+      await generateAndSend(from, pending.type, prospect, options);
       return true;
     }
     await sendTextMessage(from, `Numéro invalide. Choisis entre 1 et ${pending.candidates.length}, ou « non ».`).catch(() => {});
@@ -285,4 +368,4 @@ async function handleRedactionReply(from, text) {
   return true;
 }
 
-module.exports = { handleRedactionCommand, handleRedactionReply, resolveLead, buildDraftReply, getLatestAnalysis };
+module.exports = { handleRedactionCommand, handleRedactionReply, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis };
