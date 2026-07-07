@@ -157,6 +157,32 @@ function stripLeadingArticles(s) {
   return mots.join(' ');
 }
 
+// Normalise un numéro pour wa.me : chiffres seuls, indicatif pays, sans "+" ni 0 initial.
+// "0665291626" et "+33 6 65 29 16 26" → "33665291626". Défaut France (33) si numéro national.
+const DEFAULT_CC = '33';
+function normalizePhone(raw) {
+  if (!raw) return null;
+  const hadPlus = String(raw).trim().startsWith('+');
+  let s = String(raw).replace(/\D/g, ''); // enlève +, espaces, points, tirets, parenthèses
+  if (!s) return null;
+  if (hadPlus) {
+    // "+..." → indicatif pays déjà présent, on garde tel quel
+  } else if (s.startsWith('00')) {
+    s = s.slice(2); // préfixe international "00"
+  } else if (s.startsWith('0')) {
+    s = DEFAULT_CC + s.slice(1); // numéro national FR → 33 + reste
+  }
+  // sinon (ni +, ni 0 initial) : on suppose l'indicatif déjà présent
+  return s.length >= 8 && s.length <= 15 ? s : null; // garde-fou longueur E.164
+}
+
+/** Lien wa.me pré-rempli avec le message (URL-encodé), ou null si pas de numéro exploitable. */
+function waLink(telephone, message) {
+  const num = normalizePhone(telephone);
+  if (!num) return null;
+  return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
+}
+
 /**
  * Résout « nom + entreprise » contre la table prospects (les DEUX ensemble, pas le nom seul).
  * @returns {Promise<{status:'exact'|'propose'|'multiple'|'none', matches:Array}>}
@@ -166,7 +192,7 @@ async function resolveLead(nom, entrepriseBrute) {
   const entreprise = stripLeadingArticles(entrepriseBrute);
   const { data, error } = await supabase
     .from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone')
     .not('nom_entreprise', 'is', null);
   if (error) throw new Error(`REDACTION_SELECT_FAILED: ${error.message}`);
 
@@ -247,7 +273,14 @@ async function buildDraftReply(type, prospect, options = {}) {
   if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
   else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
   const suffixe = notes.length ? `\n\n${notes.join('\n')}` : '';
-  const reply = `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}\n\nTu peux me demander des retouches (ex : « tutoie », « plus court », « ajoute … », « termine par … ») ou dire « c'est bon ». Rien ne part automatiquement.`;
+
+  // Lien wa.me pré-rempli (n'envoie rien : Arthur clique et valide l'envoi lui-même).
+  const lien = waLink(prospect.telephone, draft);
+  const blocLien = lien
+    ? `\n\n🔗 Lien direct : clique et t'as juste à envoyer\n${lien}`
+    : '\n\nℹ️ Pas de numéro pour ce lead, lien wa.me indisponible.';
+
+  const reply = `📝 Brouillon ${displayType(type)} pour ${label(prospect)} :\n\n${draft}${suffixe}${blocLien}\n\nTu peux me demander des retouches (ex : « tutoie », « plus court », « ajoute … », « termine par … ») ou dire « c'est bon ». Rien ne part automatiquement.`;
   return { reply, ok: true, draft };
 }
 
@@ -272,7 +305,7 @@ async function generateAndSend(from, type, prospect, options = {}) {
   session.state = 'attente_retouche_redaction';
   session.pending_retouche = {
     type,
-    prospect: { id: prospect.id, snapss_id: prospect.snapss_id, nom_entreprise: prospect.nom_entreprise, nom_contact: prospect.nom_contact, secteur: prospect.secteur },
+    prospect: { id: prospect.id, snapss_id: prospect.snapss_id, nom_entreprise: prospect.nom_entreprise, nom_contact: prospect.nom_contact, secteur: prospect.secteur, telephone: prospect.telephone },
     plans_forces: Array.isArray(options.plans_forces) ? options.plans_forces : [],
     instruction_additionnelle: options.instruction_additionnelle || null,
     retouches: Array.isArray(options.retouches) ? options.retouches.slice() : [],
@@ -343,7 +376,7 @@ async function handleRedactionCommand(from, text) {
     plans_forces: intent.plans_forces,
     instruction_additionnelle: intent.instruction_additionnelle,
     mode: resolution.status === 'propose' ? 'confirm' : 'choose',
-    candidates: resolution.matches.map((p) => ({ id: p.id, snapss_id: p.snapss_id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact, secteur: p.secteur })),
+    candidates: resolution.matches.map((p) => ({ id: p.id, snapss_id: p.snapss_id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact, secteur: p.secteur, telephone: p.telephone })),
     created_at: Date.now(),
   };
   await saveSession(from, session);
@@ -466,4 +499,4 @@ async function handleRedactionRetouche(from, text) {
   return true;
 }
 
-module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis };
+module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis, normalizePhone, waLink };
