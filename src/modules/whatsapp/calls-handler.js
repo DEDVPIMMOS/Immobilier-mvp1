@@ -10,7 +10,7 @@ const { downloadMedia, sendTextMessage } = require('./client');
 const { getSession } = require('./flows');
 const { saveSession } = require('./session-store');
 const { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel } = require('../snapss/matching');
-const { syncConfirmedCall } = require('../snapss/crm-sync');
+const { syncConfirmedCall, applyLocalScheduling } = require('../snapss/crm-sync');
 const { interpretConfirmationReply, applyCorrections } = require('../snapss/confirmation-brain');
 const { transcribeAudio } = require('../calls/transcribe');
 
@@ -130,6 +130,9 @@ async function handleCallAudio(msg) {
 /** Finalise : ecrit calls.prospect_id (interne), pousse statut+note au CRM Snapss, confirme, reset. */
 async function finalizeLink(from, session, callId, prospect) {
   await linkCallToProspect(callId, prospect.id);
+  // Écrit rdv_datetime / date_relance (depuis l'analyse) + dernier_appel_at sur le prospect.
+  // Local, non-destructif, indépendant du mode d'écriture CRM.
+  await applyLocalScheduling(callId, prospect.id).catch((e) => console.error('[calls-handler] scheduling KO:', e.message));
   session.state = 'idle';
   delete session.pending_call;
   await saveSession(from, session);

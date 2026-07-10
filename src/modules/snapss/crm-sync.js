@@ -87,4 +87,35 @@ async function syncConfirmedCall(callId, prospect) {
   return out;
 }
 
-module.exports = { syncConfirmedCall, resolveStatut };
+/**
+ * Écrit en LOCAL (table prospects) les colonnes de planning issues de l'analyse du call :
+ *  - rdv_datetime / date_relance : repris de calls.analysis (extraits par analyze.js), écrits
+ *    SEULEMENT s'ils sont non-null (un call sans RDV n'efface pas un RDV déjà noté).
+ *  - dernier_appel_at : horodatage courant, TOUJOURS mis à jour (rotation anti-rappel).
+ * Indépendant du mode d'écriture CRM (données LOCALES, jamais poussées à l'API Snapss).
+ * Ne lève jamais. @returns {{ok:boolean, rdv_datetime:?string, date_relance:?string, dernier_appel_at:string}}
+ */
+async function applyLocalScheduling(callId, prospectId) {
+  const nowIso = new Date().toISOString();
+  const out = { ok: false, rdv_datetime: null, date_relance: null, dernier_appel_at: nowIso };
+  if (!supabase) return out;
+  try {
+    const { data: call } = await supabase.from('calls').select('analysis').eq('id', callId).maybeSingle();
+    const analysis = (call && call.analysis) || {};
+    const patch = { dernier_appel_at: nowIso };
+    if (analysis.rdv_datetime) patch.rdv_datetime = analysis.rdv_datetime;
+    if (analysis.date_relance) patch.date_relance = analysis.date_relance;
+
+    const { error } = await supabase.from('prospects').update(patch).eq('id', prospectId);
+    if (error) { console.error('[crm-sync] applyLocalScheduling KO:', error.message); return out; }
+    out.ok = true;
+    out.rdv_datetime = patch.rdv_datetime || null;
+    out.date_relance = patch.date_relance || null;
+    return out;
+  } catch (err) {
+    console.error('[crm-sync] applyLocalScheduling KO:', err.message);
+    return out;
+  }
+}
+
+module.exports = { syncConfirmedCall, resolveStatut, applyLocalScheduling };

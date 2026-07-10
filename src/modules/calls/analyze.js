@@ -36,6 +36,8 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
   "statut_detecte": <enum STATUTS>,    // le statut pipeline à proposer, VALEUR MACHINE (voir STATUTS)
   "next_action": <string|null>,        // prochaine action concrète dite par Arthur, sinon null
   "next_action_date": <string|null>,   // date/heure ISO8601 si Arthur la dicte (ex. rappel, RDV), sinon null
+  "rdv_datetime": <string|null>,       // date+heure ISO8601 du RDV si un RDV/démo est CALÉ avec une heure précise (ex. "2026-07-14T15:30"), sinon null
+  "date_relance": <string|null>,       // date "YYYY-MM-DD" si Arthur dit de rappeler PLUS TARD (report), sinon null
   "message_a_rediger": "code_promo"|"recap"|"aucun",  // si Arthur veut envoyer un code promo / un récap, sinon "aucun"
   "note_fondateurs": <string>,         // note structurée pour préparer le prochain contact (voir NOTE_FONDATEURS)
   "resume_factuel": <string>           // 1-2 phrases, faits uniquement, aucun conseil
@@ -63,6 +65,11 @@ NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) �
 
 Règles note_fondateurs : n'inclus QUE ce qu'Arthur a réellement dit ; pour chaque élément manquant écris "à préciser" (jamais d'invention, surtout aucune date ni heure) ; concis mais complet, lisible d'un coup d'œil dans le CRM ; ne duplique pas une même info dans deux champs ; ne perds AUCUNE info factuelle dictée par Arthur — tout ce qui ne rentre pas ailleurs va dans "Points clés".
 
+DATES STRUCTURÉES (rdv_datetime et date_relance) — deux champs SÉPARÉS et indépendants, en plus de note_fondateurs. La date d'AUJOURD'HUI t'est donnée en tête du message : résous TOUS les jours relatifs par rapport à elle.
+- "rdv_datetime" : UNIQUEMENT si un rendez-vous/démo est calé ET qu'une heure précise est dite. Format ISO8601 "YYYY-MM-DDTHH:MM". Résous les jours relatifs ("demain", "mardi", "jeudi prochain") par rapport à aujourd'hui (ex. aujourd'hui mardi + "RDV jeudi 14h" → le jeudi de cette semaine à 14h00). Aucun RDV calé, OU heure non dite (ex. "on se voit jeudi" sans heure, "jeudi matin") → null. N'invente JAMAIS une heure.
+- "date_relance" : UNIQUEMENT si Arthur dit de recontacter/rappeler PLUS TARD (report). Format "YYYY-MM-DD". Résous : "dans 2 semaines" = aujourd'hui + 14 jours ; "lundi prochain" = le prochain lundi après aujourd'hui ; "en septembre" (mois seul, sans jour) = le 1er de ce mois ("YYYY-09-01"). Aucun report dit, ou trop vague pour une date → null.
+- En cas de doute sur une date, mets null : une date fausse est PIRE que pas de date. Ces deux champs n'affectent pas les autres (statut, note_fondateurs, next_action_date restent calculés comme avant).
+
 Ne mets JAMAIS une valeur hors de ces listes. En cas de doute sur un enum fermé, mets null (ou "indetermine" pour temperature/taille_besoin/offre_suggeree, "aucun" pour message_a_rediger).`;
 
 /**
@@ -80,6 +87,27 @@ function formatTranscriptForLLM(utterances) {
 }
 
 const cleanStr = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+// Date+heure ISO ("2026-07-14T15:30" éventuellement suffixée s/offset) → gardée si parsable, sinon null.
+function validDateTime(v, anomalies) {
+  const s = cleanStr(v);
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) || isNaN(new Date(s).getTime())) {
+    anomalies.push(`rdv_datetime invalide (ignoré): ${JSON.stringify(v)}`);
+    return null;
+  }
+  return s;
+}
+// Date seule "YYYY-MM-DD" → gardée si parsable, sinon null.
+function validDate(v, anomalies) {
+  const s = cleanStr(v);
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || isNaN(new Date(s + 'T00:00:00Z').getTime())) {
+    anomalies.push(`date_relance invalide (ignorée): ${JSON.stringify(v)}`);
+    return null;
+  }
+  return s;
+}
 
 /**
  * Valide le JSON Groq contre les enums machine (CONTEXT §3) AVANT stockage.
@@ -135,6 +163,8 @@ function validateAnalysis(raw) {
     statut_detecte: enumOrNull(a.statut_detecte, STATUTS, 'statut_detecte'),
     next_action: cleanStr(a.next_action),
     next_action_date: cleanStr(a.next_action_date),
+    rdv_datetime: validDateTime(a.rdv_datetime, anomalies),
+    date_relance: validDate(a.date_relance, anomalies),
     message_a_rediger: enumOrDefault(a.message_a_rediger, MESSAGES, 'aucun', 'message_a_rediger'),
     note_fondateurs: cleanStr(a.note_fondateurs) || '',
     resume_factuel: cleanStr(a.resume_factuel) || '',
@@ -143,12 +173,21 @@ function validateAnalysis(raw) {
   return { analysis, anomalies };
 }
 
+/** Contexte temporel Paris pour résoudre les jours relatifs — "jeudi 2026-07-10". */
+function parisDateContext(now) {
+  const d = now instanceof Date && !isNaN(now) ? now : new Date();
+  const iso = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const weekday = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(d);
+  return { iso, weekday };
+}
+
 /**
  * Analyse un vocal post-call Snapss via Groq, puis valide le JSON.
  * @param {Array} utterances - utterances Deepgram
+ * @param {Date} [now] - date de référence pour résoudre les jours relatifs (défaut: maintenant)
  * @returns {Object|null} analyse validée, ou null si échec/JSON imparsable (→ analyse_partielle)
  */
-async function analyzeTranscript(utterances) {
+async function analyzeTranscript(utterances, now = new Date()) {
   const formattedTranscript = sanitizeForPrompt(formatTranscriptForLLM(utterances), 30000);
 
   if (!formattedTranscript) {
@@ -156,11 +195,14 @@ async function analyzeTranscript(utterances) {
     return null;
   }
 
+  const { iso, weekday } = parisDateContext(now);
+  const dateLine = `AUJOURD'HUI = ${weekday} ${iso} (Europe/Paris). Résous tous les jours relatifs (demain, mardi, jeudi prochain, la semaine prochaine…) par rapport à cette date.\n\n---\n\n`;
+
   try {
     const response = await callGroq(
       [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: formattedTranscript },
+        { role: 'user', content: dateLine + formattedTranscript },
       ],
       { temperature: 0.1, max_tokens: 8000, json: true, module: 'calls-analyze', timeout: 60000 },
     );
