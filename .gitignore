@@ -16,3 +16,7 @@ reports/
 .claude/skills/ui-ux-pro-max
 deer-flow
 .mcp.json
+
+# Logs de test locaux (Étape 1 déploiement dialer)
+err.txt
+out.txt
