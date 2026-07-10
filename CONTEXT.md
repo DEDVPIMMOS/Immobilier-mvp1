@@ -234,7 +234,7 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 
 - Repo `origin` : `github.com/DEDVPIMMOS/Immobilier-mvp1` · `gitlab` : `gitlab.com/awtznation/immobilier-mvp1` (les deux nommés « mvp1 » par legacy ; **aucune branche mvp1 n'existe**).
 - Branches réelles : `main`, **`mvp2`** (courante, pivot Snapss), 2 `feature/*`. `main` et `mvp2` ont **divergé sans ancêtre commun** (main = doc/CRM immo « Phase 3»). → **`main` est legacy. Ne jamais s'y référer ni y commiter.**
-- URL prod : `https://immobilier-mvp2-production.up.railway.app` *(le « production-production » qui traîne dans `docs/` est une faute de copier-coller — ignorer.)*
+- URL prod (VÉRIFIÉE 2026-07-10) : `https://immobilier-mvp2-production-production.up.railway.app` — **double `production`**, c'est bien la vraie URL du service Railway (répond 200 sur `/`). ⚠️ L'URL à un seul `production` (`immobilier-mvp2-production.up.railway.app`) **n'existe pas** : elle renvoie le fallback edge Railway « Application not found » (`x-railway-fallback: true`). Ne pas s'y fier.
 - Supabase ref : `fiideudnmdeuwlmyhiut`.
 
 -----
