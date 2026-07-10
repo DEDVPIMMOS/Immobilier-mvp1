@@ -5,7 +5,8 @@
 > à closer plus. Tu n’es PAS Immos. Tu construis Immos.
 
 **Stack repo** : Node.js / Express · **CommonJS** (`module.exports`, jamais `import`) ·
-Supabase (PostgreSQL) · Groq · Deepgram · WhatsApp (Meta Business API v21) · Railway.
+Supabase (PostgreSQL) · Groq · Deepgram · WhatsApp (Meta Business API v21) · Railway ·
+Twilio (dialer, module `src/modules/dialer/`).
 
 ## Avant TOUTE tâche
 

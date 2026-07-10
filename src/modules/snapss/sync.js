@@ -1,82 +1,163 @@
 /**
- * snapss/sync.js — Synchronise les leads Snapss (GET /leads) vers NOTRE table prospects.
- * LECTURE SEULE côté Snapss. Écriture uniquement dans notre Supabase.
- * Idempotent (upsert sur snapss_id), conçu pour appel manuel ET cron quotidien.
- * Voir CONTEXT.md §2 (prospect_id), §3 (enums), §6 (schéma).
+ * snapss/sync.js — Synchro SNAPSS API → table `prospects` (Supabase ImmOS)
+ *
+ * Seul export public : syncLeads() — appelé par assistant.js avant chaque réponse.
+ * LECTURE SNAPSS + ÉCRITURE Supabase uniquement (prospects), jamais de PATCH/POST vers SNAPSS.
+ *
+ * Mapping : snapss_id = clé de dédup (UPSERT ON CONFLICT snapss_id).
+ * Les champs locaux (frustrations si enrichis manuellement, updated_at auto) ne sont pas
+ * écrasés par des valeurs null — on n'envoi que les colonnes disponibles dans la réponse.
+ *
+ * Token : SNAPSS_TOKEN dans .env (JWT affilié, ~7j — régénérer sur le portail affilié si 401).
+ * Base URL : SNAPSS_CRM_BASE_URL dans .env (ex: https://cms-api.snapss.io/snapss-crm/api/partner/v1)
  */
+
+'use strict';
 
 const { supabase } = require('../../shared/supabase');
-const { getLeads } = require('./client');
-const errorLog = require('../../shared/error-logger');
 
-/**
- * Mappe un lead API Snapss vers une ligne de la table prospects.
- * Mapping (cf. CONTEXT §3/§4) :
- *   lead.id         -> snapss_id   (clé de sync, UNIQUE, futur prospect_id)
- *   lead.entreprise -> nom_entreprise   (réutilise la colonne existante, pas de doublon)
- *   lead.nom        -> nom_contact
- *   lead.email      -> email
- *   lead.telephone  -> telephone   (colonne existante)
- *   lead.secteur    -> secteur     (colonne existante)
- *   lead.statut     -> statut
- *   lead.segment    -> segment
- *   lead.metier     -> metier
- * NB: frustrations absent de GET /leads (seulement dans GET /leads/:id) -> non rempli ici.
- * Les colonnes legacy (siret, ca_estime, anciennete_ans, locam_eligible) ne sont PAS touchées.
- */
-function mapLeadToProspect(lead) {
+const BASE_URL = (process.env.SNAPSS_CRM_BASE_URL || '').replace(/\/+$/, '');
+const LEADS_PATH = '/leads';
+const FETCH_TIMEOUT_MS = 25_000;
+const UPSERT_CHUNK = 300;
+
+class SnapssAuthError extends Error {
+  constructor(msg) { super(msg); this.name = 'SnapssAuthError'; }
+}
+
+// Snapshot des snapss_id renvoyés par la dernière synchro réussie DE CE COMPTE.
+// La table `prospects` est partagée (autre compte affilié + leads supprimés côté
+// SNAPSS y laissent des lignes) : ce Set est le seul périmètre fiable "mes leads".
+let liveIds = null;
+let liveAt = 0;
+
+function getLiveSnapshot() {
+  return { ids: liveIds, at: liveAt };
+}
+
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+function first(...vals) {
+  return vals.find((v) => v !== undefined && v !== null) ?? null;
+}
+
+/** Normalise un lead brut SNAPSS → colonnes de la table `prospects` ImmOS. */
+function mapLead(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const snapssId = String(first(raw.id, raw._id, raw.uuid, raw.leadId, raw.lead_id) ?? '');
+  if (!snapssId) return null;
+
+  const prenom = first(raw.prenom, raw.firstName, raw.first_name, '') || '';
+  const nom = first(raw.nom, raw.lastName, raw.last_name, raw.name, raw.fullName, '') || '';
+  const nomContact = [prenom, nom].filter(Boolean).join(' ').trim() || null;
+
   return {
-    snapss_id: lead.id,
-    nom_entreprise: lead.entreprise ?? null,
-    nom_contact: lead.nom ?? null,
-    email: lead.email ?? null,
-    telephone: lead.telephone ?? null,
-    secteur: lead.secteur ?? null,
-    statut: lead.statut ?? null,
-    segment: lead.segment ?? null,
-    metier: lead.metier ?? null,
-    updated_at: new Date().toISOString(),
+    snapss_id: snapssId,
+    nom_entreprise: first(raw.entreprise, raw.company, raw.companyName, raw.business, raw.nom_entreprise) || null,
+    nom_contact: nomContact,
+    telephone: first(raw.telephone, raw.phone, raw.tel, raw.phoneNumber, raw.mobile) || null,
+    email: first(raw.email, raw.mail) || null,
+    statut: first(raw.statut, raw.status, raw.state) || 'NOUVEAU',
+    metier: first(raw.metier, raw.job, raw.poste) || null,
+    secteur: first(raw.secteur, raw.sector, raw.industry, raw.category) || null,
+    segment: first(raw.segment, raw.plan, raw.offre, raw.tier) || null,
+    // frustrations : on écrit seulement si le champ SNAPSS est renseigné (pour ne pas
+    // écraser les notes saisies localement)
+    ...(raw.notes || raw.frustrations
+      ? { frustrations: first(raw.notes, raw.frustrations) || null }
+      : {}),
   };
 }
 
-/**
- * Pull GET /leads -> upsert dans prospects sur snapss_id.
- * @returns {Promise<{total:number, created:number, updated:number, skipped:number}>}
- */
-async function syncLeads() {
-  if (!supabase) throw new Error('SYNC_UNAVAILABLE: Supabase non configuré');
-
-  const leads = await getLeads();
-  console.log(`[snapss/sync] ${leads.length} leads reçus de l'API`);
-
-  // On ne garde que les leads ayant un id exploitable (clé de sync).
-  const rows = leads.filter((l) => l && l.id).map(mapLeadToProspect);
-  const skipped = leads.length - rows.length;
-  if (rows.length === 0) {
-    console.warn('[snapss/sync] aucun lead avec id — rien à upsert');
-    return { total: leads.length, created: 0, updated: 0, skipped };
+function unwrap(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (payload && typeof payload === 'object') {
+    for (const k of ['data', 'leads', 'items', 'results', 'rows']) {
+      if (Array.isArray(payload[k])) return payload[k];
+    }
   }
-
-  // Compte created vs updated : on lit les snapss_id déjà connus avant l'upsert.
-  const { data: existing, error: selErr } = await supabase
-    .from('prospects')
-    .select('snapss_id')
-    .not('snapss_id', 'is', null);
-  if (selErr) throw new Error(`SYNC_SELECT_FAILED: ${selErr.message}`);
-  const known = new Set((existing || []).map((r) => r.snapss_id));
-
-  const { error: upErr } = await supabase
-    .from('prospects')
-    .upsert(rows, { onConflict: 'snapss_id' });
-  if (upErr) {
-    errorLog.log('snapss-sync', upErr);
-    throw new Error(`SYNC_UPSERT_FAILED: ${upErr.message}`);
-  }
-
-  const created = rows.filter((r) => !known.has(r.snapss_id)).length;
-  const updated = rows.length - created;
-  console.log(`[snapss/sync] OK — ${created} créés, ${updated} mis à jour, ${skipped} ignorés (sans id)`);
-  return { total: leads.length, created, updated, skipped };
+  return [];
 }
 
-module.exports = { syncLeads, mapLeadToProspect };
+async function fetchLeads() {
+  const token = process.env.SNAPSS_CRM_API_KEY || process.env.SNAPSS_TOKEN;
+  if (!token) throw new SnapssAuthError('SNAPSS_CRM_API_KEY manquant dans .env. Ajoute-le et redémarre.');
+  if (!BASE_URL) throw new Error('SNAPSS_CRM_BASE_URL manquant dans .env.');
+
+  const url = BASE_URL + LEADS_PATH;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    throw new Error(`Réseau SNAPSS : ${e.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    throw new SnapssAuthError(
+      `SNAPSS a refusé le token (HTTP ${res.status}). Rafraîchis SNAPSS_TOKEN sur le portail affilié.`,
+    );
+  }
+  if (!res.ok) throw new Error(`SNAPSS HTTP ${res.status} sur ${url}`);
+
+  const json = await res.json().catch(() => { throw new Error('Réponse SNAPSS non-JSON.'); });
+  return unwrap(json);
+}
+
+/**
+ * Synchronise les leads SNAPSS → table `prospects` (Supabase).
+ * Retourne { ok, total, nouveaux, mis_a_jour, duree_ms }.
+ */
+async function syncLeads() {
+  if (!supabase) throw new Error('Supabase non configuré.');
+  const t0 = Date.now();
+
+  const raws = await fetchLeads();
+  if (!raws.length) {
+    // API vide : on ne blanchit PAS le snapshot (une réponse [] fugace ≠ CRM vidé)
+    console.warn('[SNAPSS-SYNC] API a renvoyé 0 lead — snapshot conservé');
+    return { ok: true, total: 0, nouveaux: 0, mis_a_jour: 0, duree_ms: Date.now() - t0 };
+  }
+
+  const mapped = raws.map(mapLead).filter(Boolean);
+
+  // IDs déjà en base → calculer nouveaux vs mis à jour
+  const snapssIds = mapped.map((r) => r.snapss_id);
+  const { data: existing } = await supabase
+    .from('prospects').select('snapss_id').in('snapss_id', snapssIds.slice(0, 1000));
+  const existingSet = new Set((existing || []).map((r) => r.snapss_id));
+  const nouveaux = mapped.filter((r) => !existingSet.has(r.snapss_id)).length;
+
+  // UPSERT par chunks (evite le dépassement de requête Supabase)
+  for (const ch of chunk(mapped, UPSERT_CHUNK)) {
+    const { error } = await supabase
+      .from('prospects')
+      .upsert(ch, { onConflict: 'snapss_id' });
+    if (error) throw new Error(`Supabase upsert prospects : ${error.message}`);
+  }
+
+  liveIds = new Set(mapped.map((r) => r.snapss_id));
+  liveAt = Date.now();
+
+  const result = {
+    ok: true,
+    total: mapped.length,
+    nouveaux,
+    mis_a_jour: mapped.length - nouveaux,
+    duree_ms: Date.now() - t0,
+  };
+  console.log(`[SNAPSS-SYNC] ✓ ${result.total} leads · ${result.nouveaux} nouveaux · ${result.duree_ms}ms`);
+  return result;
+}
+
+module.exports = { syncLeads, getLiveSnapshot };
