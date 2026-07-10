@@ -1,0 +1,55 @@
+# SNAPSS — Assistant personnel CRM closing (WhatsApp, compte Joachim)
+
+Assistant conversationnel branché sur le CRM affilié SNAPSS (cartes de fidélité).
+Répond sur WhatsApp aux questions closing : plan d'appels, nouveaux leads, stats,
+fiches, questions libres. Synchro API SNAPSS → Supabase avant CHAQUE réponse.
+
+## Fichiers
+| Fichier | Rôle |
+|---------|------|
+| assistant.js | Entrée `tryHandleSnapssMessage(from, text, msgId)` — routage (regex → LLM 8b) + résolveurs (plan/nouveaux/stats/fiche/aide/libre 70b ancré) |
+| briefing.js | Mécanique pure : buildPlan (créneaux par métier, heure Paris), formats condensé/détaillé, runSyncSafe, lecture paginée |
+| sync.js | GET /leads SNAPSS → UPSERT `prospects` (ON CONFLICT snapss_id) + snapshot d'IDs vivants |
+
+## Branchement
+`whatsapp/routes.js` (~l.484) : hook AVANT `tryHandleByRules`, UNIQUEMENT en session
+idle. Tout message non-snapss retourne `false` → pipeline immo intact.
+
+## Anti-faux-signaux (INVARIANTS — ne jamais casser)
+1. **`updated_at` BANNI** de tout tri/label/détection : réécrit en bloc par chaque
+   synchro (prouvé : 432/433 lignes même minute). Seul `created_at` (stable) sert
+   de repère temporel. "Nouveau lead" = `created_at` ≥ baseline.
+2. **Périmètre = snapshot d'IDs de la dernière synchro OK** (`sync.getLiveSnapshot()`).
+   La table `prospects` est PARTAGÉE (autre compte affilié + leads supprimés côté
+   SNAPSS y laissent ~433 lignes fantômes). Sans ce filtre : chiffres faux.
+   Jamais de DELETE (cohabitation avec l'autre compte).
+3. **Heures de RDV jamais devinées** — pas fiables en base → "tes notes CRM".
+4. Synchro KO → bandeau ⚠️ explicite, jamais de réponse silencieusement périmée.
+5. Le LLM ne produit JAMAIS un chiffre : réponses libres ancrées sur digest JS.
+
+## Session (sessions_whatsapp.data)
+- `snapssLastCheck` : baseline "depuis ton dernier point" — horodaté APRÈS la
+  synchro, persisté via `saveSession()` (getSession ne persiste RIEN tout seul).
+- `snapssWindow` : fenêtre du dernier plan (pour « détail »).
+
+## Env (Railway + .env local)
+- `SNAPSS_CRM_BASE_URL` = https://cms-api.snapss.io/snapss-crm/api/partner/v1
+- `SNAPSS_CRM_API_KEY` (fallback legacy `SNAPSS_TOKEN`) — token affilié ~7j,
+  401/403 → régénérer sur le portail affilié puis `railway variables set`.
+
+## API SNAPSS (rétro-ingéniérée)
+- GET /leads → array direct, PAS de pagination (368 leads = snapshot complet).
+- Champs : id, nom, email, telephone, entreprise, secteur, statut, createdAt,
+  segment, metier, paymentPending.
+- Statuts = les nôtres à l'identique (NOUVEAU…NO_SHOW). Segment "Gratuit + carte"
+  = CB déjà renseignée = haute intention (💳).
+
+## Créneaux d'appel réels (§11bis)
+restaurant 9h30-11h + 14h30-17h30 · coiffeur 12h30-14h + 19h-20h · coach 9h-20h ·
+défaut (institut, retail, autre, null) 9h-18h. Priorité : A_CLOSER > RDV_PRIS >
+NRP_3 > NRP_2 > NRP_1 > APPELER > NOUVEAU. GAGNE/PERDU/NO_SHOW jamais dans le plan.
+
+## Commandes utilisateur
+brief · brief jusqu'à 16h · j'ai 2h · détail · nouveaux · stats · fiche [nom] ·
+aide · questions libres ("mon boss m'a rajouté des leads ?", "on en est où sur
+les coiffeurs ?").

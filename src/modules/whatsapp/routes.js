@@ -521,10 +521,15 @@ router.post('/webhook/whatsapp', async (req, res) => {
           await handleTextMessage(from, textBody);
           return;
         }
-        // Fall-through : aucun chemin Snapss n'a capté ce texte. On NE le passe PLUS au
-        // pré-filtre d'intention immo legacy (tryHandleByRules → query.js/commands.js →
-        // table `acquereurs` → « acquéreur non trouvé »). Message Snapss neutre à la place.
-        // Le code legacy reste en place, juste court-circuité à ce point d'entrée.
+        // Assistant snapss ("brief", "nouveaux ?", "mon boss a rajouté des leads ?",
+        // "fiche X", questions libres closing) — session idle uniquement : ne
+        // court-circuite jamais un flow en cours (confirmation lead, CR, score…)
+        const { tryHandleSnapssMessage } = require('../snapss/assistant');
+        if (await tryHandleSnapssMessage(from, textBody, messageId)) return;
+        // Fall-through : aucun chemin Snapss (ni l'assistant) n'a capté ce texte. On NE le
+        // passe PLUS au pré-filtre d'intention immo legacy (tryHandleByRules →
+        // query.js/commands.js → table `acquereurs` → « acquéreur non trouvé »). Message
+        // Snapss neutre à la place. Le code legacy reste en place, juste court-circuité ici.
         await sendTextMessage(from, "J'ai pas capté. Pour un recap tape « recap [nom] [entreprise] », pour une offre « promo [nom] [entreprise] », ou dicte un vocal après un appel.").catch(() => {});
       })().catch((err) => errorLog.log('whatsapp', err));
     }

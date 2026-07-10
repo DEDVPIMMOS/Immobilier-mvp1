@@ -180,6 +180,13 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 - `snapss/crm-sync.js` — écriture CRM APRÈS le « oui » explicite d'Arthur uniquement : `PATCH /leads/:snapss_id/status` + `POST /leads/:snapss_id/note`, puis resync `prospects.statut`. **NRP incrémenté depuis `prospects.statut` en base** (jamais NRP_1 en dur, cap NRP_3). **Jamais de `POST /close`** (§4). Garde-fou : `SNAPSS_CRM_WRITE_MODE` = `off` (simulation, défaut) / `allowlist` (+ `SNAPSS_CRM_WRITE_ALLOWLIST` de `snapss_id`) / `on`.
 - `snapss/client.js` — lecture (`snapssGet`, lève) + écriture (`snapssWrite` → `{ ok, status, error }`, **ne lève jamais**). Espacement 1,1 s anti rate-limit + 1 retry sur 429.
 
+**Dialer snapss** (`src/modules/dialer/`, backend prêt — **pas encore live**) :
+
+- `POST /api/calls/initiate` (`X-Admin-Secret`) → Twilio appelle le lead (numéro FR/UK selon l'indicatif), bridge le closer, enregistre, AMD async.
+- Webhook `/webhooks/twilio/call-status` (signé) → mp3 → Deepgram nova-2 diarize → Groq 70b (ou `DIALER_LLM=claude` opt-in) → table `calls` + `prospects.dernier_appel_*`.
+- **Bloquants avant le premier appel** : compte Twilio + 5 vars `TWILIO_*` (§12), migration `020_dialer_calls.sql` passée dans Supabase.
+- V1 mono-ligne volontaire — mesurer ~50 appels avant tout dialer parallèle.
+
 -----
 
 ## 6. Schéma Supabase
@@ -281,3 +288,5 @@ Institut / Spa, Boutique / Retail, Tatoueur, Autre commerce : pas de fenêtre st
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*
 
 **Écriture CRM (garde-fou §5bis)** : `SNAPSS_CRM_WRITE_MODE` (`off` = simulation, défaut · `allowlist` · `on`) + `SNAPSS_CRM_WRITE_ALLOWLIST` (liste de `snapss_id` séparés par virgule, mode allowlist uniquement).
+
+**Dialer Twilio (§5bis, optionnelles — les 5 `TWILIO_*` ensemble sinon fail fast)** : `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_NUMBER_FR`, `TWILIO_NUMBER_UK`, `TWILIO_CLOSER_NUMBER`, `TWILIO_WEBHOOK_BASE_URL` (défaut `APP_URL`), `DIALER_LLM` (`groq` par défaut).
