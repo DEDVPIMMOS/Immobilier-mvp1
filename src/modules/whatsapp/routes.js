@@ -473,7 +473,6 @@ router.post('/webhook/whatsapp', async (req, res) => {
     if (textBody) {
       (async () => {
         const { getSession } = require('./flows');
-        const { tryHandleByRules } = require('./intent');
         const cleaned = textBody.trim();
         console.log('[CALLS DEBUG] textBody:', JSON.stringify(textBody));
         console.log('[CALLS DEBUG] cleaned:', JSON.stringify(cleaned));
