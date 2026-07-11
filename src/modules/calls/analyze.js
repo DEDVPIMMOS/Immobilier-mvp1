@@ -39,7 +39,7 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
   "rdv_datetime": <string|null>,       // date+heure ISO8601 du RDV si un RDV/démo est CALÉ avec une heure précise (ex. "2026-07-14T15:30"), sinon null
   "date_relance": <string|null>,       // date "YYYY-MM-DD" si Arthur dit de rappeler PLUS TARD (report), sinon null
   "message_a_rediger": "code_promo"|"recap"|"aucun",  // si Arthur veut envoyer un code promo / un récap, sinon "aucun"
-  "note_fondateurs": <string>,         // note structurée pour préparer le prochain contact (voir NOTE_FONDATEURS)
+  "note_fondateurs": <string>,         // note COURTE en langage naturel pour le prochain contact (voir NOTE_FONDATEURS)
   "resume_factuel": <string>           // 1-2 phrases, faits uniquement, aucun conseil
 }
 
@@ -56,14 +56,12 @@ FREINS (codes machine — choisis 0 à 2, uniquement si Arthur rapporte que le p
 - "promos_no_impact" : promos sans aucun impact
 - "no_communication" : ne communique pas avec ses clients
 
-NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) — construis-la à partir des SEULS éléments dits par Arthur, sur UNE seule ligne, dans cet ordre, séparés par " · " :
-- "RDV: <date + heure>" — UNIQUEMENT si un rendez-vous/démo est calé. Reprends la date ET l'heure telles que dictées (ex. "RDV: 9 juillet 10h30"). Si l'heure n'est pas donnée, écris "RDV: 9 juillet, heure à préciser". N'INVENTE JAMAIS une date ni une heure : si aucune date n'est dite, n'écris pas de bloc "RDV:".
-- "Offre: <plan/offre>" — le plan ou type d'offre qui intéresse le prospect, tel que dit (ex. "Offre: plan 35€"). Non mentionné → "Offre: à préciser".
-- "Relation: <état>" — où en est la relation : premier contact ou relance ; déjà pitché ou pas encore (ex. "Relation: relance, déjà pitchée la semaine dernière"). Rien de dit → "Relation: à préciser". Ne mets PAS ici le fait que le prospect doit rappeler (→ Prochaine action).
-- "Prochaine action: <action>" — la prochaine action attendue telle que dite par Arthur (ex. "Prochaine action: confirmer le RDV la veille"). Si le prospect doit rappeler (ex. "elle rappelle après avoir réfléchi") → "Prochaine action: attendre son rappel". Aucune action dite → "Prochaine action: à préciser".
-- "Points clés: <infos utiles>" — TOUT ce qu'Arthur rapporte d'utile pour le prochain contact et qui ne rentre pas dans les blocs précédents : fonctionnalités/arguments qui ont plu au prospect, objections, contexte business, détails concrets (ex. "Points clés: a beaucoup aimé les notifs géolocalisées et les campagnes marketing"). Si rien de plus n'est dit → omets ce bloc.
-
-Règles note_fondateurs : n'inclus QUE ce qu'Arthur a réellement dit ; pour chaque élément manquant écris "à préciser" (jamais d'invention, surtout aucune date ni heure) ; concis mais complet, lisible d'un coup d'œil dans le CRM ; ne duplique pas une même info dans deux champs ; ne perds AUCUNE info factuelle dictée par Arthur — tout ce qui ne rentre pas ailleurs va dans "Points clés".
+NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) — une note COURTE en langage naturel, 1 à 3 phrases de prose, qui ne contient QUE ce qui a réellement été dit dans le vocal :
+- AUCUN label ("Offre:", "Relation:", "Points clés:"…), AUCUN "à préciser", AUCUN champ vide : si une info n'a pas été dite, elle n'apparaît tout simplement pas.
+- Phrases courtes et naturelles, comme une note qu'un commercial écrirait à la main. Exemple : Arthur dicte un RDV le 15 mars à 14h30, le prospect veut fidéliser dès l'ouverture de son salon lundi et attend un récap → "RDV le 15 mars à 14h30. Veut fidéliser dès l'ouverture du salon lundi, à lui envoyer un récap des offres."
+- Le RDV (date + heure telles que dictées) ouvre la note s'il y en a un. N'INVENTE JAMAIS une date ni une heure.
+- Inclus TOUT détail concret dicté : prix/plan mentionné (ex. "intéressé par l'offre à 59€"), besoin exprimé, objection, contexte business, prochaine action. Ne perds AUCUNE info factuelle — mais rien de plus que ce qui est dit.
+- Ne duplique pas mot à mot resume_factuel : la note est orientée "préparer le prochain contact".
 
 DATES STRUCTURÉES (rdv_datetime et date_relance) — deux champs SÉPARÉS et indépendants, en plus de note_fondateurs. La date d'AUJOURD'HUI t'est donnée en tête du message : résous TOUS les jours relatifs par rapport à elle.
 - "rdv_datetime" : UNIQUEMENT si un rendez-vous/démo est calé ET qu'une heure précise est dite. Format ISO8601 "YYYY-MM-DDTHH:MM". Résous les jours relatifs ("demain", "mardi", "jeudi prochain") par rapport à aujourd'hui (ex. aujourd'hui mardi + "RDV jeudi 14h" → le jeudi de cette semaine à 14h00). Aucun RDV calé, OU heure non dite (ex. "on se voit jeudi" sans heure, "jeudi matin") → null. N'invente JAMAIS une heure.

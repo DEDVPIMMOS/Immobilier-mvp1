@@ -102,17 +102,25 @@ async function interpretConfirmationReply(replyText, pending) {
 }
 
 /**
- * Met a jour la note_fondateurs de facon deterministe (blocs " · ").
- * rdv_texte → remplace le bloc "RDV: …" ou l'insere en tete ; note_complement → ajoute en fin.
+ * Met a jour la note_fondateurs de facon deterministe. La note est desormais de la PROSE courte
+ * (plus les blocs " · " historiques — encore geres pour les anciens calls) :
+ * rdv_texte → remplace la phrase/le bloc RDV existant et ouvre la note ; note_complement → phrase en fin.
  */
 function mergeNote(note, corrections) {
-  let blocks = (note || '').split(' · ').map((b) => b.trim()).filter(Boolean);
+  const legacy = (note || '').includes(' · ');
+  // On travaille en "segments" : blocs legacy, ou phrases pour la prose.
+  let parts = legacy
+    ? (note || '').split(' · ').map((b) => b.trim()).filter(Boolean)
+    : (note || '').split(/(?<=\.)\s+/).map((s) => s.trim()).filter(Boolean);
   if (corrections.rdv_texte) {
-    blocks = blocks.filter((b) => !/^RDV\s*:/i.test(b));
-    blocks.unshift(`RDV: ${corrections.rdv_texte}`);
+    parts = parts.filter((p) => !/^RDV\b/i.test(p)); // enleve l'ancienne mention RDV (bloc "RDV:" ou phrase "RDV …")
+    parts.unshift(legacy ? `RDV: ${corrections.rdv_texte}` : `RDV ${corrections.rdv_texte}.`.replace(/\.\.$/, '.'));
   }
-  if (corrections.note_complement) blocks.push(corrections.note_complement);
-  return blocks.join(' · ');
+  if (corrections.note_complement) {
+    const c = corrections.note_complement.trim();
+    parts.push(legacy ? c : (/[.!?]$/.test(c) ? c : c + '.'));
+  }
+  return parts.join(legacy ? ' · ' : ' ');
 }
 
 /**
