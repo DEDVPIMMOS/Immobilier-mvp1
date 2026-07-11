@@ -66,13 +66,13 @@ async function syncConfirmedCall(callId, prospect) {
 
   // 4. Écriture statut (si valide + autorisé)
   if (out.statut && allowed) {
+    const nowIso = new Date().toISOString();
+    // LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects, il doit refléter
+    // l'action tout de suite (avant même la réponse CRM). L'échec CRM ne défait pas le local.
+    await supabase.from('prospects').update({ statut: out.statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospect.id);
     const r = await patchLeadStatus(p.snapss_id, out.statut);
     out.statutOk = r.ok;
     if (!r.ok) out.skippedReason = out.skippedReason || `CRM statut ${r.status}`;
-    // 5. Resync base seulement si écriture réelle réussie
-    if (out.statutOk) {
-      await supabase.from('prospects').update({ statut: out.statut, updated_at: new Date().toISOString() }).eq('id', prospect.id);
-    }
   }
 
   // 6. Note (indépendante du statut)
@@ -120,8 +120,10 @@ async function applyLocalScheduling(callId, prospectId) {
 
 /**
  * Écrit un statut donné sur un prospect (bouton NRP du tunnel) — même garde-fou que syncConfirmedCall.
- * Valide l'enum, respecte SNAPSS_CRM_WRITE_MODE (off = simulation), et ne MAJ `prospects.statut`
- * qu'après un PATCH réel réussi (en simulation on ne touche pas la base, la sync API fait foi).
+ * Valide l'enum, respecte SNAPSS_CRM_WRITE_MODE (off = simulation, rien écrit). En mode réel :
+ * écrit `prospects.statut` + `dernier_appel_at` en LOCAL IMMÉDIATEMENT (avant/indépendamment du PATCH
+ * CRM, pour que le trieur reflète l'action tout de suite), PUIS pousse au CRM. Un échec CRM laisse le
+ * local en avance ; la resync réconcilie mais la garde "local récent gagne" (sync.js) protège 30 min.
  * Ne lève jamais. @returns {{ok:boolean, simulated:boolean, statut:?string, skippedReason:?string}}
  */
 async function writeStatut(prospectId, statut) {
@@ -136,10 +138,14 @@ async function writeStatut(prospectId, statut) {
   out.simulated = !allowed;
   if (!allowed) return out; // simulation : rien écrit (ni CRM ni base)
 
+  const nowIso = new Date().toISOString();
+  // 1. LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects : le local doit
+  //    refléter l'action TOUT DE SUITE, sans attendre la propagation CRM ni la resync 20 min.
+  await supabase.from('prospects').update({ statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospectId);
+  // 2. CRM distant (l'échec CRM ne défait pas le local ; la resync réconcilie)
   const r = await patchLeadStatus(p.snapss_id, statut);
   out.ok = r.ok;
-  if (!r.ok) { out.skippedReason = `CRM statut ${r.status}`; return out; }
-  await supabase.from('prospects').update({ statut, updated_at: new Date().toISOString() }).eq('id', prospectId);
+  if (!r.ok) out.skippedReason = `CRM statut ${r.status}`;
   return out;
 }
 

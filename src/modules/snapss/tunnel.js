@@ -102,15 +102,33 @@ async function showCurrentLead(from, session) {
 
 // ------------------------------------------------------------- progression
 
-/** Avance après une action. Termine quand N leads sont TERMINÉS (répondu+nrp) ou la file vide. */
+/** Avance après une action. Marque le lead en mémoire de session (traité/passé). */
 async function avancer(from, session, outcome) {
   const t = session.tunnel;
-  if (!t) return;
+  if (!t || !t.ids.length) return;
+  const leadId = t.ids[0];
+  if (!Array.isArray(session.tunnel_traites)) session.tunnel_traites = [];
+  if (!Array.isArray(session.tunnel_passes)) session.tunnel_passes = [];
   t.counts[outcome] = (t.counts[outcome] || 0) + 1;
-  if (outcome === 'passer') t.ids.push(t.ids.shift()); // redescend en fin de file → reviendra plus tard
-  else t.ids.shift();                                   // répondu/nrp : terminal, quitte la file
-  // Fin sur les TERMINÉS, pas sur les "passer" : sinon un lead passé ne reviendrait jamais (cf. spec).
-  if (doneCount(t) >= t.n || t.ids.length === 0) return endSprint(from, session);
+
+  if (outcome === 'passer') {
+    if (!session.tunnel_passes.includes(leadId)) session.tunnel_passes.push(leadId); // passé cette session
+    t.ids.push(t.ids.shift()); // bas de file : revient après les AUTRES dans ce sprint
+    t.passStreak = (t.passStreak || 0) + 1;
+  } else {
+    // répondu/nrp : terminal → traité (et retiré des "passés" s'il y était)
+    session.tunnel_passes = session.tunnel_passes.filter((id) => id !== leadId);
+    if (!session.tunnel_traites.includes(leadId)) session.tunnel_traites.push(leadId);
+    t.ids.shift();
+    t.passStreak = 0; // un traitement casse la série de "passer"
+  }
+
+  // Fin de sprint : N leads TERMINÉS, OU file vide, OU tour complet de "passer" (tous les restants
+  // passés d'affilée → on ne boucle JAMAIS sur les mêmes leads). Les passés restent exclus des "go"
+  // suivants (mémoire de session) jusqu'à un "reset".
+  if (doneCount(t) >= t.n || t.ids.length === 0 || (outcome === 'passer' && t.passStreak >= t.ids.length)) {
+    return endSprint(from, session);
+  }
   await saveSession(from, session);
   return showCurrentLead(from, session);
 }
@@ -132,15 +150,25 @@ async function startSprint(from, session, n) {
   if (trieur.cacheInfo().at === 0) await trieur.refreshCache(); // premier "go" : amorcer le cache
   const info = trieur.cacheInfo();
   const file = trieur.getFileAppels(new Date());
-  const size = Math.min(n, MAX_SPRINT, file.length);
+  // Mémoire de session (persiste entre les "go", reset via "reset") : on ne re-propose jamais
+  // un lead déjà traité (Répondu/NRP) ou passé cette session.
+  if (!Array.isArray(session.tunnel_traites)) session.tunnel_traites = [];
+  if (!Array.isArray(session.tunnel_passes)) session.tunnel_passes = [];
+  const vus = new Set([...session.tunnel_traites, ...session.tunnel_passes]);
+  const dispo = file.filter((l) => !vus.has(l.id));
+  const size = Math.min(n, MAX_SPRINT, dispo.length);
   if (size === 0) {
-    await sendTextMessage(from, "Aucun lead appelable dans la file pour l'instant.").catch(() => {});
+    const msg = file.length === 0
+      ? "Aucun lead appelable dans la file pour l'instant."
+      : "Tous les leads dispo ont déjà été traités ou passés cette session. Tape « reset » pour repartir de zéro.";
+    await sendTextMessage(from, msg).catch(() => {});
     return;
   }
   session.tunnel = {
-    ids: file.slice(0, size).map((l) => l.id),
+    ids: dispo.slice(0, size).map((l) => l.id),
     n: size,
     counts: { repondu: 0, nrp: 0, passer: 0 },
+    passStreak: 0,
     started_at: Date.now(),
   };
   session.state = 'idle';
@@ -161,6 +189,19 @@ async function startSprint(from, session, n) {
 async function handleTunnelText(from, text) {
   const session = await getSession(from);
   const t = (text || '').trim();
+
+  // 0. Reset : efface la mémoire de session (leads traités/passés) → repart de zéro au prochain "go".
+  if (/^(reset|go\s+reset|remise\s+[àa]\s+z[ée]ro)\s*[!.?]*$/i.test(t)) {
+    delete session.tunnel;
+    delete session.tunnel_traites;
+    delete session.tunnel_passes;
+    delete session.tunnel_lead_id;
+    delete session.tunnel_recap;
+    session.state = 'idle';
+    await saveSession(from, session);
+    await sendTextMessage(from, '🔄 Tunnel réinitialisé (mémoire des leads traités/passés effacée). Tape « go [N] ».').catch(() => {});
+    return true;
+  }
 
   // 1. Attente du nombre de leads (après "go" sans nombre)
   if (session.state === 'attente_nombre_leads') {
@@ -268,8 +309,21 @@ async function envoyerRecap(from, leadId) {
 
 // -------------------------------------------------------------- boutons
 
-/** tunnel_repondu_ / tunnel_nrp_ / tunnel_passer_ <leadId>. */
+// Verrou anti double-clic / retry webhook : un seul traitement de bouton tunnel à la fois par numéro.
+// Sans ça, deux webhooks du MÊME bouton avant le saveSession du 1er passent tous deux le garde
+// t.ids[0]===leadId et avancent deux fois (revue TOCTOU).
+const _tunnelBtnInFlight = new Set();
+
+/** tunnel_repondu_ / tunnel_nrp_ / tunnel_passer_ <leadId>. Verrouillé par `from`. */
 async function handleTunnelButton(from, buttonId) {
+  if (!/^tunnel_(repondu|nrp|passer)_/.test(buttonId)) return;
+  if (_tunnelBtnInFlight.has(from)) { console.warn('[tunnel] clic ignoré (déjà en cours):', from); return; }
+  _tunnelBtnInFlight.add(from);
+  try { return await handleTunnelButtonInner(from, buttonId); }
+  finally { _tunnelBtnInFlight.delete(from); }
+}
+
+async function handleTunnelButtonInner(from, buttonId) {
   const m = buttonId.match(/^tunnel_(repondu|nrp|passer)_(.+)$/);
   if (!m) return;
   const action = m[1];
@@ -304,6 +358,7 @@ async function handleTunnelButton(from, buttonId) {
     let ligne = `📵 ${p ? prospectLabel(p) : 'Lead'} → ${next}`;
     try {
       const r = await writeStatut(leadId, next);
+      if (!r.simulated) trieur.patchCacheLead(leadId, { statut: next, dernier_appel_at: new Date().toISOString() });
       if (r.simulated) ligne += ' (simulation)';
       else if (!r.ok) ligne += ` (⚠️ CRM : ${r.skippedReason || 'échec'})`;
     } catch (e) { ligne += ` (⚠️ ${e.message})`; }
@@ -365,10 +420,18 @@ async function handleRepondVocal(msg, session) {
   try { await linkCallToProspect(result.callId, leadId); } catch (e) { console.error('[tunnel] link KO:', e.message); }
   await applyLocalScheduling(result.callId, leadId).catch((e) => console.error('[tunnel] scheduling KO:', e.message));
   let crmBits = '';
+  let r = null;
   try {
-    const r = await syncConfirmedCall(result.callId, p);
+    r = await syncConfirmedCall(result.callId, p);
     crmBits = r.simulated ? ' (simulation CRM)' : (r.statutOk ? ` → ${r.statut}` : '');
   } catch (e) { crmBits = ' (⚠️ CRM voir logs)'; }
+  // Patch cache trieur : dernier_appel_at + rdv/relance (écrits en local par applyLocalScheduling)
+  // toujours ; statut seulement en écriture réelle. → getFileAppels reflète l'action tout de suite.
+  const patch = { dernier_appel_at: new Date().toISOString() };
+  if (result.analysis.rdv_datetime) patch.rdv_datetime = result.analysis.rdv_datetime;
+  if (result.analysis.date_relance) patch.date_relance = result.analysis.date_relance;
+  if (r && r.statut && !r.simulated) patch.statut = r.statut;
+  trieur.patchCacheLead(leadId, patch);
   await sendTextMessage(from, `✅ ${prospectLabel(p)} traité${crmBits}.`).catch(() => {});
 
   // Proposition de recap (oui/non) — l'avancée au lead suivant se fait après la réponse.

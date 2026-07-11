@@ -123,6 +123,18 @@ function relanceFuture(lead, now) {
   return !!d && d > parisDay(now);
 }
 
+/**
+ * Appelé aujourd'hui (jour de Paris de dernier_appel_at == aujourd'hui) → on ne le re-propose plus
+ * dans la file aujourd'hui. Garde persistante (dernier_appel_at survit à la resync) : un lead traité
+ * dans le tunnel — même NRP/NOUVEAU qui restent "appelables" par statut — ne ressort pas le jour même,
+ * y compris après un "reset" ou une nouvelle session. Repart appelable le lendemain.
+ */
+function appeleAujourdhui(lead, now) {
+  if (!lead.dernier_appel_at) return false;
+  const jour = parisDay(lead.dernier_appel_at); // null si date invalide
+  return jour !== null && jour === parisDay(now);
+}
+
 // ------------------------------------------------------------------- tri PUR
 
 /**
@@ -143,6 +155,7 @@ function trierFile(leads, now = new Date()) {
         continue;
       }
       if (!BASE_STATUTS.includes(lead.statut)) continue; // PERDU / GAGNE / DEMO_FAITE exclus
+      if (appeleAujourdhui(lead, now)) continue;         // déjà appelé aujourd'hui → pas re-proposé aujourd'hui
       // A_CLOSER sans rdv (ou rdv invalide) : priorité haute, jamais exclu par une relance.
       if (lead.statut !== 'A_CLOSER' && relanceFuture(lead, now)) continue;
       base.push(lead);
@@ -213,12 +226,23 @@ function getFileAppels(now = new Date()) {
 /** Métadonnées du cache (pour le tunnel / debug). */
 function cacheInfo() { return { at: _cache.at, scoped: _cache.scoped, count: _cache.count }; }
 
+/**
+ * Met à jour un lead DANS le cache en mémoire après une écriture du tunnel (statut, dernier_appel_at…).
+ * Sans ça, getFileAppels lirait l'ancien instantané jusqu'à la prochaine resync (20 min) et re-proposerait
+ * un lead qu'on vient de traiter. Ne fait rien si le lead n'est pas dans le cache.
+ */
+function patchCacheLead(leadId, patch) {
+  if (!_cache || !Array.isArray(_cache.leads) || !leadId || !patch) return;
+  const i = _cache.leads.findIndex((l) => l && l.id === leadId);
+  if (i >= 0) _cache.leads[i] = { ..._cache.leads[i], ...patch };
+}
+
 /** Tests uniquement : injecte un cache sans réseau. */
 function _setCacheForTest(leads, scoped = true) { _cache = { leads, at: Date.now(), scoped, count: leads.length }; }
 
 module.exports = {
   // tri pur + API
-  trierFile, getFileAppels, cacheInfo,
+  trierFile, getFileAppels, cacheInfo, patchCacheLead,
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)

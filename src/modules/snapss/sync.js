@@ -20,6 +20,9 @@ const BASE_URL = (process.env.SNAPSS_CRM_BASE_URL || '').replace(/\/+$/, '');
 const LEADS_PATH = '/leads';
 const FETCH_TIMEOUT_MS = 25_000;
 const UPSERT_CHUNK = 300;
+// "Local récent gagne" : un statut écrit localement il y a moins de ça n'est pas écrasé par la resync.
+const PROTECT_RECENT_MIN = 30;
+const PROTECT_RECENT_MS = PROTECT_RECENT_MIN * 60 * 1000;
 
 class SnapssAuthError extends Error {
   constructor(msg) { super(msg); this.name = 'SnapssAuthError'; }
@@ -138,8 +141,20 @@ async function syncLeads() {
   const existingSet = new Set((existing || []).map((r) => r.snapss_id));
   const nouveaux = mapped.filter((r) => !existingSet.has(r.snapss_id)).length;
 
+  // GARDE "local récent gagne" : un lead dont l'action locale (dernier_appel_at) date de moins de
+  // PROTECT_RECENT_MIN vient d'être écrit par le tunnel (statut + dernier_appel_at) → le local fait
+  // foi. On l'EXCLUT de l'upsert (sinon la valeur CRM, potentiellement pas encore propagée, écraserait
+  // le statut fraîchement posé). Il reste dans le snapshot live et sera re-synchronisé au cycle suivant.
+  // (dernier_appel_at n'est de toute façon jamais dans l'upsert — mapLead ne le mappe pas.)
+  const cutoff = new Date(Date.now() - PROTECT_RECENT_MS).toISOString();
+  const { data: recents } = await supabase
+    .from('prospects').select('snapss_id').not('snapss_id', 'is', null).gte('dernier_appel_at', cutoff);
+  const proteges = new Set((recents || []).map((r) => r.snapss_id));
+  const aUpserter = mapped.filter((r) => !proteges.has(r.snapss_id));
+  if (proteges.size) console.log(`[SNAPSS-SYNC] ${proteges.size} lead(s) protégé(s) (action locale < ${PROTECT_RECENT_MIN}min) — statut non écrasé`);
+
   // UPSERT par chunks (evite le dépassement de requête Supabase)
-  for (const ch of chunk(mapped, UPSERT_CHUNK)) {
+  for (const ch of chunk(aUpserter, UPSERT_CHUNK)) {
     const { error } = await supabase
       .from('prospects')
       .upsert(ch, { onConflict: 'snapss_id' });
