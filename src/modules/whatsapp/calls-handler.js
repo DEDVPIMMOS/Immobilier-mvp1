@@ -60,6 +60,13 @@ async function handleCallAudio(msg) {
     return await handleRepondVocal(msg, session);
   }
 
+  // ⭐ TUNNEL — vocal pendant la boucle de retouche du recap : c'est une instruction de modif
+  // dictée, PAS un nouveau CR. Même impératif : EN AMONT du matching.
+  if (session.state === 'tunnel_retouche_recap' && session.tunnel_recap) {
+    const { handleRecapRetoucheVocal } = require('../snapss/tunnel');
+    return await handleRecapRetoucheVocal(msg, session);
+  }
+
   console.log(`[calls-handler] Audio appel recu de ${from} — mediaId: ${mediaId}`);
 
   let buffer;

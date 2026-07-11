@@ -250,11 +250,18 @@ async function handleTunnelText(from, text) {
   if (session.state === 'tunnel_attente_recap' && session.tunnel_recap) {
     const rec = session.tunnel_recap;
     if (YES_RE.test(t)) {
-      session.state = 'idle';
-      delete session.tunnel_recap;
+      const ok = await envoyerRecap(from, rec.leadId, []);
+      if (!ok) { // génération KO → pas de boucle de retouche sur du vide, on avance
+        session.state = 'idle';
+        delete session.tunnel_recap;
+        await saveSession(from, session);
+        await finishRepondu(from);
+        return true;
+      }
+      // Boucle de modification : texte OU vocal = instruction de retouche, jusqu'à « c'est bon ».
+      session.state = 'tunnel_retouche_recap';
+      session.tunnel_recap = { ...rec, retouches: [] };
       await saveSession(from, session);
-      await envoyerRecap(from, rec.leadId);
-      await finishRepondu(from);
       return true;
     }
     if (NO_RE.test(t)) {
@@ -265,6 +272,12 @@ async function handleTunnelText(from, text) {
       return true;
     }
     await sendTextMessage(from, 'Recap ? réponds « oui » ou « non ».').catch(() => {});
+    return true;
+  }
+
+  // 3ter. Boucle de modification du recap : tout texte = instruction de retouche, sortie sur validation.
+  if (session.state === 'tunnel_retouche_recap' && session.tunnel_recap) {
+    await appliquerRetoucheRecap(from, session, t);
     return true;
   }
 
@@ -306,19 +319,76 @@ async function handleTunnelText(from, text) {
 // recharge la session (elle contient encore le tunnel avec ids[0] = lead répondu) puis avance.
 async function finishRepondu(from) { const s = await getSession(from); await avancer(from, s, 'repondu'); }
 
-/** Génère + envoie le brouillon recap (draft + lien wa.me), sans armer la boucle de retouche. */
-async function envoyerRecap(from, leadId) {
+/**
+ * Génère + envoie le brouillon recap (draft + lien wa.me). Jamais d'envoi auto au prospect.
+ * @param {string[]} [retouches] - instructions de modification accumulées (boucle de retouche)
+ * @returns {Promise<boolean>} true si un brouillon a bien été envoyé
+ */
+async function envoyerRecap(from, leadId, retouches = []) {
   try {
     const p = await loadProspect(leadId);
-    if (!p) return;
+    if (!p) return false;
     const { buildDraftReply } = require('./redaction-command');
-    const draft = await buildDraftReply('recap', p, {});
+    const draft = await buildDraftReply('recap', p, { retouches });
     if (draft && draft.reply) await sendTextMessage(from, draft.reply).catch(() => {});
     if (draft && draft.linkMessage) await sendTextMessage(from, draft.linkMessage).catch(() => {});
+    return !!(draft && draft.ok);
   } catch (e) {
     console.error('[tunnel] recap KO:', e.message);
     await sendTextMessage(from, '⚠️ Recap impossible (voir logs).').catch(() => {});
+    return false;
   }
+}
+
+// Sortie de la boucle de retouche : validation ("c'est bon", "ok", "valide"…) ou abandon.
+const RECAP_DONE_RE = /^\s*(c'?est bon|ok(?:ay)?|valide|parfait|nickel|impec(?:cable)?|ça marche|ca marche|bon|top|oui c'?est bon|non|stop|annule|laisse)\s*[!.👍]*\s*$/i;
+
+/**
+ * Cœur de la boucle de modification du recap (texte OU vocal transcrit).
+ * Validation → avance au lead suivant. Sinon → l'instruction s'empile et le brouillon est régénéré.
+ */
+async function appliquerRetoucheRecap(from, session, texte) {
+  const rec = session.tunnel_recap;
+  const t = (texte || '').trim();
+  if (!t) { await sendTextMessage(from, 'Dis-moi la modif (« plus court », « tutoie », « ajoute … ») ou « c\'est bon ».').catch(() => {}); return; }
+
+  if (RECAP_DONE_RE.test(t)) { // validé (ou abandonné) → on sort de la boucle et on avance
+    session.state = 'idle';
+    delete session.tunnel_recap;
+    await saveSession(from, session);
+    await sendTextMessage(from, '✅ Recap validé (rien ne part automatiquement — utilise le lien wa.me).').catch(() => {});
+    if (session.tunnel) await finishRepondu(from);
+    return;
+  }
+
+  const retouches = [...(rec.retouches || []), t];
+  session.tunnel_recap = { ...rec, retouches };
+  await saveSession(from, session); // persiste AVANT la régénération (si Groq est lent/KO, l'instruction n'est pas perdue)
+  await sendTextMessage(from, '✍️ Je retouche…').catch(() => {});
+  const ok = await envoyerRecap(from, rec.leadId, retouches);
+  if (!ok) await sendTextMessage(from, 'Réessaie ta modif, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
+}
+
+/**
+ * Retouche dictée en VOCAL pendant tunnel_retouche_recap. Appelé par handleCallAudio EN AMONT
+ * du matching (même mécanique que attente_vocal_repondu). @returns {Promise<boolean>} true.
+ */
+async function handleRecapRetoucheVocal(msg, session) {
+  const from = msg.from;
+  let buffer;
+  try { buffer = await downloadMedia(msg.audio.id); }
+  catch (e) { await sendTextMessage(from, 'Échec du téléchargement, redis ta modif (ou écris-la).').catch(() => {}); return true; }
+  try {
+    const { transcribeAudio } = require('../calls/transcribe');
+    const tr = await transcribeAudio(buffer, msg.audio?.mime_type || 'audio/ogg');
+    const texte = tr && tr.transcript_raw ? tr.transcript_raw.trim() : '';
+    if (!texte) { await sendTextMessage(from, "J'ai pas capté ta modif, redis ou écris-la.").catch(() => {}); return true; }
+    await appliquerRetoucheRecap(from, session, texte);
+  } catch (e) {
+    console.error('[tunnel] retouche vocale KO:', e.message);
+    await sendTextMessage(from, 'Transcription impossible, écris ta modif en texte.').catch(() => {});
+  }
+  return true;
 }
 
 // -------------------------------------------------------------- boutons
@@ -346,9 +416,14 @@ async function handleTunnelButtonInner(from, buttonId) {
   const t = session.tunnel;
 
   if (!t || !t.ids.length) { await sendTextMessage(from, 'Aucun sprint en cours. Lance « go [N] ».').catch(() => {}); return; }
-  // Recap en attente : le lead courant est déjà traité — un clic ici double-avancerait. On bloque.
+  // Recap en attente (proposition ou boucle de retouche) : le lead courant est déjà traité —
+  // un clic ici double-avancerait. On bloque.
   if (session.state === 'tunnel_attente_recap') {
     await sendTextMessage(from, "Réponds d'abord au recap : « oui » ou « non ».").catch(() => {});
+    return;
+  }
+  if (session.state === 'tunnel_retouche_recap') {
+    await sendTextMessage(from, 'Finis d\'abord le recap : donne ta modif ou dis « c\'est bon ».').catch(() => {});
     return;
   }
   if (t.ids[0] !== leadId) { // bouton périmé (double-clic / ancien message) → re-affiche le lead courant
@@ -459,7 +534,7 @@ async function handleRepondVocal(msg, session) {
 }
 
 module.exports = {
-  handleTunnelText, handleTunnelButton, handleRepondVocal,
+  handleTunnelText, handleTunnelButton, handleRepondVocal, handleRecapRetoucheVocal,
   // exposés pour tests
   startSprint, showCurrentLead, avancer, getDerniereNote, loadProspect,
 };
