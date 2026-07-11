@@ -33,6 +33,7 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
   "temperature": "chaud"|"tiede"|"froid"|"indetermine",   // intérêt du prospect TEL QUE rapporté par Arthur
   "taille_besoin": "gros"|"petit"|"indetermine",
   "offre_suggeree": "app_complete"|"lite"|"indetermine",
+  "plan_mentionne": <number|null>,     // prix/plan en euros EXPLICITEMENT dicté (ex. "l'offre à 59€" → 59), sinon null. Jamais déduit.
   "statut_detecte": <enum STATUTS>,    // le statut pipeline à proposer, VALEUR MACHINE (voir STATUTS)
   "next_action": <string|null>,        // prochaine action concrète dite par Arthur, sinon null
   "next_action_date": <string|null>,   // date/heure ISO8601 si Arthur la dicte (ex. rappel, RDV), sinon null
@@ -62,6 +63,13 @@ NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) �
 - Le RDV (date + heure telles que dictées) ouvre la note s'il y en a un. N'INVENTE JAMAIS une date ni une heure.
 - Inclus TOUT détail concret dicté : prix/plan mentionné (ex. "intéressé par l'offre à 59€"), besoin exprimé, objection, contexte business, prochaine action. Ne perds AUCUNE info factuelle — mais rien de plus que ce qui est dit.
 - Ne duplique pas mot à mot resume_factuel : la note est orientée "préparer le prochain contact".
+
+FIDÉLITÉ (règle transverse, prioritaire) : chaque détail CONCRET dicté doit se retrouver dans la sortie — jamais résumé au point de disparaître, jamais remplacé par une formule vague.
+- Un PRIX ou PLAN dicté ("59€", "le pack à 107", "l'offre à 35") → chiffre exact dans "plan_mentionne" ET repris tel quel dans note_fondateurs.
+- Un RDV dicté (jour + heure) → "rdv_datetime" ET mentionné dans note_fondateurs avec les mots d'Arthur.
+- Un report/rappel dicté ("à rappeler dans 2 semaines", "me rappelle si problème") → "date_relance" si datable, ET mentionné dans note_fondateurs.
+- Besoin précis, frein, promesse du prospect, contexte (ouverture, travaux, saison…) → dans note_fondateurs.
+Test mental avant de répondre : relis le transcript ; si un chiffre, une date, un engagement ou un besoin dit par Arthur n'apparaît nulle part dans ton JSON, ta réponse est FAUSSE — corrige-la.
 
 DATES STRUCTURÉES (rdv_datetime et date_relance) — deux champs SÉPARÉS et indépendants, en plus de note_fondateurs. La date d'AUJOURD'HUI t'est donnée en tête du message : résous TOUS les jours relatifs par rapport à elle.
 - "rdv_datetime" : UNIQUEMENT si un rendez-vous/démo est calé ET qu'une heure précise est dite. Format ISO8601 "YYYY-MM-DDTHH:MM". Résous les jours relatifs ("demain", "mardi", "jeudi prochain") par rapport à aujourd'hui (ex. aujourd'hui mardi + "RDV jeudi 14h" → le jeudi de cette semaine à 14h00). Aucun RDV calé, OU heure non dite (ex. "on se voit jeudi" sans heure, "jeudi matin") → null. N'invente JAMAIS une heure.
@@ -96,6 +104,15 @@ function validDateTime(v, anomalies) {
   }
   return s;
 }
+// Plan/prix en euros dicté → entier positif raisonnable (accepte "59" ou "59€" string), sinon null.
+function validPlan(v, anomalies) {
+  if (v == null) return null;
+  const n = typeof v === 'number' ? v : parseInt(String(v).replace(/[^\d]/g, ''), 10);
+  if (Number.isFinite(n) && n > 0 && n <= 10000) return n;
+  anomalies.push(`plan_mentionne invalide (ignoré): ${JSON.stringify(v)}`);
+  return null;
+}
+
 // Date seule "YYYY-MM-DD" → gardée si parsable, sinon null.
 function validDate(v, anomalies) {
   const s = cleanStr(v);
@@ -158,6 +175,7 @@ function validateAnalysis(raw) {
     temperature: enumOrDefault(a.temperature, TEMPERATURES, 'indetermine', 'temperature'),
     taille_besoin: enumOrDefault(a.taille_besoin, TAILLES, 'indetermine', 'taille_besoin'),
     offre_suggeree: enumOrDefault(a.offre_suggeree, OFFRES, 'indetermine', 'offre_suggeree'),
+    plan_mentionne: validPlan(a.plan_mentionne, anomalies),
     statut_detecte: enumOrNull(a.statut_detecte, STATUTS, 'statut_detecte'),
     next_action: cleanStr(a.next_action),
     next_action_date: cleanStr(a.next_action_date),
