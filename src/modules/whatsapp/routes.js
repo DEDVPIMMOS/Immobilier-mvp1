@@ -503,8 +503,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
         // evite qu'un "recap pour ..." soit avale comme un nom d'entreprise par la
         // confirmation de lead post-appel (et parte en boucle). handleRedactionCommand
         // se garde lui-meme (TRIGGER_RE) et renvoie false si ce n'est pas une commande.
-        if (await handleRedactionCommand(from, cleaned)) return;
-        // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap.
+        // EXCEPTION : pendant la boucle de retouche du recap tunnel, un texte contenant « recap »
+        // est une instruction de modif du brouillon COURANT (« rends le recap plus court »), pas une
+        // nouvelle commande — la boucle tunnel le consomme, la préemption rédaction est suspendue.
+        if (session.state !== 'tunnel_retouche_recap') {
+          if (await handleRedactionCommand(from, cleaned)) return;
+        }
+        // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap, boucle retouche.
         // AVANT le catch-all « état actif » ci-dessous (sinon les états tunnel partent en legacy).
         if (await handleTunnelText(from, cleaned)) return;
         // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
