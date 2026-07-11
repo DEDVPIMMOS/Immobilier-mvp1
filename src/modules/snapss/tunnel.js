@@ -196,11 +196,25 @@ async function startSprint(from, session, n) {
 
 // -------------------------------------------------------------- texte (go)
 
+// Verrou anti-réentrance des TEXTES tunnel (même besoin que _tunnelBtnInFlight) : deux textes
+// en rafale ("c'est bon" + "ok") passeraient tous deux le check d'état → double avancée.
+const _tunnelTextInFlight = new Set();
+
 /**
- * Gère les textes du tunnel : "go [N]", la demande de nombre, la reprise, et le oui/non du recap.
- * @returns {Promise<boolean>} true si consommé.
+ * Gère les textes du tunnel : "go [N]", la demande de nombre, la reprise, le oui/non du recap
+ * et la boucle de retouche. Verrouillé par `from`. @returns {Promise<boolean>} true si consommé.
  */
 async function handleTunnelText(from, text) {
+  if (_tunnelTextInFlight.has(from)) {
+    await sendTextMessage(from, '⏳ Je traite encore ton message précédent — renvoie celui-ci dans un instant.').catch(() => {});
+    return true;
+  }
+  _tunnelTextInFlight.add(from);
+  try { return await handleTunnelTextInner(from, text); }
+  finally { _tunnelTextInFlight.delete(from); }
+}
+
+async function handleTunnelTextInner(from, text) {
   const session = await getSession(from);
   const t = (text || '').trim();
 
@@ -250,18 +264,22 @@ async function handleTunnelText(from, text) {
   if (session.state === 'tunnel_attente_recap' && session.tunnel_recap) {
     const rec = session.tunnel_recap;
     if (YES_RE.test(t)) {
-      const ok = await envoyerRecap(from, rec.leadId, []);
-      if (!ok) { // génération KO → pas de boucle de retouche sur du vide, on avance
-        session.state = 'idle';
-        delete session.tunnel_recap;
-        await saveSession(from, session);
-        await finishRepondu(from);
-        return true;
-      }
-      // Boucle de modification : texte OU vocal = instruction de retouche, jusqu'à « c'est bon ».
+      // Arme la boucle AVANT la génération (un 2e « oui » pendant la rédaction ne régénère pas,
+      // et aucun saveSession périmé ne vient écraser un reset concurrent après coup).
       session.state = 'tunnel_retouche_recap';
       session.tunnel_recap = { ...rec, retouches: [] };
       await saveSession(from, session);
+      await sendTextMessage(from, '✍️ Je rédige le recap…').catch(() => {});
+      const ok = await genRecapLocked(from, rec.leadId, []);
+      if (!ok) { // génération KO → pas de boucle de retouche sur du vide, on avance
+        const fresh = await getSession(from); // recharge : l'état a pu bouger pendant la génération
+        if (fresh.state === 'tunnel_retouche_recap') {
+          fresh.state = 'idle';
+          delete fresh.tunnel_recap;
+          await saveSession(from, fresh);
+          await finishRepondu(from);
+        }
+      }
       return true;
     }
     if (NO_RE.test(t)) {
@@ -340,23 +358,49 @@ async function envoyerRecap(from, leadId, retouches = []) {
   }
 }
 
-// Sortie de la boucle de retouche : validation ("c'est bon", "ok", "valide"…) ou abandon.
-const RECAP_DONE_RE = /^\s*(c'?est bon|ok(?:ay)?|valide|parfait|nickel|impec(?:cable)?|ça marche|ca marche|bon|top|oui c'?est bon|non|stop|annule|laisse)\s*[!.👍]*\s*$/i;
+// Sortie de la boucle de retouche : VALIDATION (fin de virgule/« merci »/ponctuation tolérés) vs ABANDON.
+const RECAP_VALIDE_RE = /^\s*(oui|c'?est bon|ok(?:ay)?|valid[ée]?|parfait|nickel|impec(?:cable)?|ça marche|ca marche|bon|top)\s*(,?\s*merci)?\s*[!.,…👍]*\s*$/i;
+const RECAP_ABANDON_RE = /^\s*(non|stop|annule[rz]?|laisse( tomber)?)\s*[!.,…]*\s*$/i;
+
+// Verrou : une seule génération de recap à la fois par numéro (évite le double-« oui » pendant
+// la rédaction Groq et les brouillons livrés dans le désordre).
+const _recapGenInFlight = new Set();
+async function genRecapLocked(from, leadId, retouches) {
+  if (_recapGenInFlight.has(from)) return true; // déjà en cours (le message d'attente est géré par l'appelant)
+  _recapGenInFlight.add(from);
+  try { return await envoyerRecap(from, leadId, retouches); }
+  finally { _recapGenInFlight.delete(from); }
+}
 
 /**
  * Cœur de la boucle de modification du recap (texte OU vocal transcrit).
- * Validation → avance au lead suivant. Sinon → l'instruction s'empile et le brouillon est régénéré.
+ * Validation/abandon → avance au lead suivant. Sinon → l'instruction s'empile et le brouillon est régénéré.
  */
 async function appliquerRetoucheRecap(from, session, texte) {
   const rec = session.tunnel_recap;
   const t = (texte || '').trim();
   if (!t) { await sendTextMessage(from, 'Dis-moi la modif (« plus court », « tutoie », « ajoute … ») ou « c\'est bon ».').catch(() => {}); return; }
 
-  if (RECAP_DONE_RE.test(t)) { // validé (ou abandonné) → on sort de la boucle et on avance
+  // « go » ici = envie d'enchaîner, pas une retouche : on guide au lieu d'empiler une consigne absurde.
+  if (GO_RE.test(t)) {
+    await sendTextMessage(from, 'Finis d\'abord le recap : « c\'est bon » pour valider, puis relance « go ».').catch(() => {});
+    return;
+  }
+  // Une génération est déjà en cours (2e « oui », retouche pendant la rédaction) : ne rien empiler
+  // sur un état qui bouge — on prévient au lieu de perdre/écraser.
+  if (_recapGenInFlight.has(from)) {
+    await sendTextMessage(from, '⏳ Recap en cours de rédaction — renvoie ta modif juste après le brouillon.').catch(() => {});
+    return;
+  }
+
+  const abandon = RECAP_ABANDON_RE.test(t);
+  if (abandon || RECAP_VALIDE_RE.test(t)) { // sortie de boucle → avance au lead suivant
     session.state = 'idle';
     delete session.tunnel_recap;
     await saveSession(from, session);
-    await sendTextMessage(from, '✅ Recap validé (rien ne part automatiquement — utilise le lien wa.me).').catch(() => {});
+    await sendTextMessage(from, abandon
+      ? 'OK, on garde le dernier brouillon tel quel.'
+      : '✅ Recap validé (rien ne part automatiquement — utilise le lien wa.me).').catch(() => {});
     if (session.tunnel) await finishRepondu(from);
     return;
   }
@@ -365,7 +409,7 @@ async function appliquerRetoucheRecap(from, session, texte) {
   session.tunnel_recap = { ...rec, retouches };
   await saveSession(from, session); // persiste AVANT la régénération (si Groq est lent/KO, l'instruction n'est pas perdue)
   await sendTextMessage(from, '✍️ Je retouche…').catch(() => {});
-  const ok = await envoyerRecap(from, rec.leadId, retouches);
+  const ok = await genRecapLocked(from, rec.leadId, retouches);
   if (!ok) await sendTextMessage(from, 'Réessaie ta modif, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
 }
 
@@ -373,7 +417,7 @@ async function appliquerRetoucheRecap(from, session, texte) {
  * Retouche dictée en VOCAL pendant tunnel_retouche_recap. Appelé par handleCallAudio EN AMONT
  * du matching (même mécanique que attente_vocal_repondu). @returns {Promise<boolean>} true.
  */
-async function handleRecapRetoucheVocal(msg, session) {
+async function handleRecapRetoucheVocal(msg) {
   const from = msg.from;
   let buffer;
   try { buffer = await downloadMedia(msg.audio.id); }
@@ -383,10 +427,40 @@ async function handleRecapRetoucheVocal(msg, session) {
     const tr = await transcribeAudio(buffer, msg.audio?.mime_type || 'audio/ogg');
     const texte = tr && tr.transcript_raw ? tr.transcript_raw.trim() : '';
     if (!texte) { await sendTextMessage(from, "J'ai pas capté ta modif, redis ou écris-la.").catch(() => {}); return true; }
-    await appliquerRetoucheRecap(from, session, texte);
+    // RECHARGE la session : la transcription a duré, un texte concurrent ("c'est bon", reset…)
+    // a pu la faire évoluer — travailler sur le snapshot d'avant écraserait ses écritures.
+    const fresh = await getSession(from);
+    if (fresh.state !== 'tunnel_retouche_recap' || !fresh.tunnel_recap) {
+      await sendTextMessage(from, 'La boucle recap est terminée entre-temps — ta dictée n\'a pas été appliquée.').catch(() => {});
+      return true;
+    }
+    await appliquerRetoucheRecap(from, fresh, texte);
   } catch (e) {
     console.error('[tunnel] retouche vocale KO:', e.message);
     await sendTextMessage(from, 'Transcription impossible, écris ta modif en texte.').catch(() => {});
+  }
+  return true;
+}
+
+/**
+ * Vocal reçu pendant la question « Besoin d'un recap ? (oui / non) » : on le transcrit et on le
+ * route dans la même logique que le texte (oui → recap, non → lead suivant) au lieu de le laisser
+ * partir en CR générique qui écraserait l'état du tunnel. @returns {Promise<boolean>} true.
+ */
+async function handleRecapOuiNonVocal(msg) {
+  const from = msg.from;
+  let buffer;
+  try { buffer = await downloadMedia(msg.audio.id); }
+  catch (e) { await sendTextMessage(from, 'Échec du téléchargement — réponds « oui » ou « non » par écrit.').catch(() => {}); return true; }
+  try {
+    const { transcribeAudio } = require('../calls/transcribe');
+    const tr = await transcribeAudio(buffer, msg.audio?.mime_type || 'audio/ogg');
+    const texte = tr && tr.transcript_raw ? tr.transcript_raw.trim() : '';
+    if (!texte) { await sendTextMessage(from, "J'ai pas capté. Recap ? réponds « oui » ou « non ».").catch(() => {}); return true; }
+    await handleTunnelText(from, texte); // recharge la session et rejoue la branche oui/non
+  } catch (e) {
+    console.error('[tunnel] oui/non vocal KO:', e.message);
+    await sendTextMessage(from, 'Transcription impossible — réponds « oui » ou « non » par écrit.').catch(() => {});
   }
   return true;
 }
@@ -534,7 +608,7 @@ async function handleRepondVocal(msg, session) {
 }
 
 module.exports = {
-  handleTunnelText, handleTunnelButton, handleRepondVocal, handleRecapRetoucheVocal,
+  handleTunnelText, handleTunnelButton, handleRepondVocal, handleRecapRetoucheVocal, handleRecapOuiNonVocal,
   // exposés pour tests
   startSprint, showCurrentLead, avancer, getDerniereNote, loadProspect,
 };

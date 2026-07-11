@@ -64,7 +64,14 @@ async function handleCallAudio(msg) {
   // dictée, PAS un nouveau CR. Même impératif : EN AMONT du matching.
   if (session.state === 'tunnel_retouche_recap' && session.tunnel_recap) {
     const { handleRecapRetoucheVocal } = require('../snapss/tunnel');
-    return await handleRecapRetoucheVocal(msg, session);
+    return await handleRecapRetoucheVocal(msg);
+  }
+
+  // ⭐ TUNNEL — vocal pendant « Besoin d'un recap ? (oui / non) » : transcrit et rejoué comme
+  // un oui/non, sinon il partirait en CR générique et écraserait l'état du tunnel.
+  if (session.state === 'tunnel_attente_recap' && session.tunnel_recap) {
+    const { handleRecapOuiNonVocal } = require('../snapss/tunnel');
+    return await handleRecapOuiNonVocal(msg);
   }
 
   console.log(`[calls-handler] Audio appel recu de ${from} — mediaId: ${mediaId}`);
