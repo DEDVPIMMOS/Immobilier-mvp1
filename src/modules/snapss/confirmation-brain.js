@@ -106,20 +106,32 @@ async function interpretConfirmationReply(replyText, pending) {
  * (plus les blocs " · " historiques — encore geres pour les anciens calls) :
  * rdv_texte → remplace la phrase/le bloc RDV existant et ouvre la note ; note_complement → phrase en fin.
  */
+const RDV_SEG_RE = /^(rdv|rendez[-\s]?vous|d[ée]mo)\b/i; // "RDV …", "Rendez-vous …", "Démo calée …"
+
 function mergeNote(note, corrections) {
   const legacy = (note || '').includes(' · ');
-  // On travaille en "segments" : blocs legacy, ou phrases pour la prose.
+  // On travaille en "segments" : blocs legacy, ou phrases pour la prose (coupées sur . ! ?).
   let parts = legacy
     ? (note || '').split(' · ').map((b) => b.trim()).filter(Boolean)
-    : (note || '').split(/(?<=\.)\s+/).map((s) => s.trim()).filter(Boolean);
+    : (note || '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
   if (corrections.rdv_texte) {
-    parts = parts.filter((p) => !/^RDV\b/i.test(p)); // enleve l'ancienne mention RDV (bloc "RDV:" ou phrase "RDV …")
+    parts = parts.flatMap((p) => {
+      if (!RDV_SEG_RE.test(p)) return [p];
+      if (legacy) return []; // bloc "RDV: …" → supprimé entier
+      // Prose : ne perd pas l'info non-RDV collée après une virgule ("RDV jeudi 19h, veut fidéliser.")
+      const virgule = p.indexOf(',');
+      if (virgule === -1) return [];
+      const reste = p.slice(virgule + 1).trim().replace(/^./, (c) => c.toUpperCase());
+      return reste.length > 2 ? [/[.!?]$/.test(reste) ? reste : reste + '.'] : [];
+    });
     parts.unshift(legacy ? `RDV: ${corrections.rdv_texte}` : `RDV ${corrections.rdv_texte}.`.replace(/\.\.$/, '.'));
   }
   if (corrections.note_complement) {
     const c = corrections.note_complement.trim();
     parts.push(legacy ? c : (/[.!?]$/.test(c) ? c : c + '.'));
   }
+  // Prose : chaque phrase se termine par une ponctuation (pas de fusion "…59€ veut un recap").
+  if (!legacy) parts = parts.map((p) => (/[.!?…]$/.test(p) ? p : p + '.'));
   return parts.join(legacy ? ' · ' : ' ');
 }
 

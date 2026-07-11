@@ -60,13 +60,14 @@ FREINS (codes machine — choisis 0 à 2, uniquement si Arthur rapporte que le p
 NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) — une note COURTE en langage naturel, 1 à 3 phrases de prose, qui ne contient QUE ce qui a réellement été dit dans le vocal :
 - AUCUN label ("Offre:", "Relation:", "Points clés:"…), AUCUN "à préciser", AUCUN champ vide : si une info n'a pas été dite, elle n'apparaît tout simplement pas.
 - Phrases courtes et naturelles, comme une note qu'un commercial écrirait à la main. Exemple : Arthur dicte un RDV le 15 mars à 14h30, le prospect veut fidéliser dès l'ouverture de son salon lundi et attend un récap → "RDV le 15 mars à 14h30. Veut fidéliser dès l'ouverture du salon lundi, à lui envoyer un récap des offres."
+- Si le vocal est dense, la FIDÉLITÉ prime sur la longueur : dépasse 3 phrases plutôt que de perdre un détail concret.
 - Le RDV (date + heure telles que dictées) ouvre la note s'il y en a un. N'INVENTE JAMAIS une date ni une heure.
 - Inclus TOUT détail concret dicté : prix/plan mentionné (ex. "intéressé par l'offre à 59€"), besoin exprimé, objection, contexte business, prochaine action. Ne perds AUCUNE info factuelle — mais rien de plus que ce qui est dit.
-- Ne duplique pas mot à mot resume_factuel : la note est orientée "préparer le prochain contact".
+- Ne recopie pas resume_factuel mot à mot (reformule) — mais un vocal minimal peut légitimement porter le même fait dans les deux champs : ne laisse JAMAIS la note vide si quelque chose a été dit.
 
 FIDÉLITÉ (règle transverse, prioritaire) : chaque détail CONCRET dicté doit se retrouver dans la sortie — jamais résumé au point de disparaître, jamais remplacé par une formule vague.
-- Un PRIX ou PLAN dicté ("59€", "le pack à 107", "l'offre à 35") → chiffre exact dans "plan_mentionne" ET repris tel quel dans note_fondateurs.
-- Un RDV dicté (jour + heure) → "rdv_datetime" ET mentionné dans note_fondateurs avec les mots d'Arthur.
+- Un PRIX ou PLAN dicté ("59€", "le pack à 107", "l'offre à 35") → chiffre exact dans "plan_mentionne" (UN seul nombre : si plusieurs prix sont dictés, mets celui retenu/le dernier discuté et cite les autres dans la note) ET repris dans note_fondateurs.
+- Un RDV CALÉ dicté (jour + heure) → "rdv_datetime" (les conditions de DATES STRUCTURÉES s'appliquent : calé + heure précise, sinon null) ET mentionné dans note_fondateurs avec les mots d'Arthur. Un RDV seulement PROPOSÉ/à confirmer → uniquement dans la note, pas dans rdv_datetime.
 - Un report/rappel dicté ("à rappeler dans 2 semaines", "me rappelle si problème") → "date_relance" si datable, ET mentionné dans note_fondateurs.
 - Besoin précis, frein, promesse du prospect, contexte (ouverture, travaux, saison…) → dans note_fondateurs.
 Test mental avant de répondre : relis le transcript ; si un chiffre, une date, un engagement ou un besoin dit par Arthur n'apparaît nulle part dans ton JSON, ta réponse est FAUSSE — corrige-la.
@@ -104,11 +105,18 @@ function validDateTime(v, anomalies) {
   }
   return s;
 }
-// Plan/prix en euros dicté → entier positif raisonnable (accepte "59" ou "59€" string), sinon null.
+// Plan/prix en euros dicté → entier positif raisonnable. Accepte 59 (number entier) ou "59"/"59€"
+// (string : PREMIER groupe de chiffres uniquement — jamais de concaténation "59,90"→5990 ni [35,59]→3559).
 function validPlan(v, anomalies) {
-  if (v == null) return null;
-  const n = typeof v === 'number' ? v : parseInt(String(v).replace(/[^\d]/g, ''), 10);
-  if (Number.isFinite(n) && n > 0 && n <= 10000) return n;
+  if (v == null || v === '') return null; // absence simple, pas d'anomalie
+  let n = null;
+  if (typeof v === 'number') {
+    if (Number.isInteger(v)) n = v; // 59.9 (float) → rejeté
+  } else if (typeof v === 'string') {
+    const m = v.match(/\d+/); // premier groupe seulement : "59€"→59, "59,90€"→59 (partie entière), jamais 5990
+    if (m) n = parseInt(m[0], 10);
+  } // tableaux/objets → rejetés
+  if (n !== null && n > 0 && n <= 10000) return n;
   anomalies.push(`plan_mentionne invalide (ignoré): ${JSON.stringify(v)}`);
   return null;
 }
