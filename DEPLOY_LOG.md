@@ -1,4 +1,174 @@
-# DEPLOY_LOG — Déploiement du merge dialer en prod (mvp2 → Railway)
+# DEPLOY_LOG — Session autonome 2026-07-11 (soir) : 4 chantiers ImmOS
+
+> Règles : push **origin/mvp2 uniquement** (jamais gitlab) · code Joachim (briefing.js/assistant.js)
+> **intouché** · `SNAPSS_CRM_WRITE_MODE=on` (écritures CRM RÉELLES → prudence maximale) ·
+> tests montrés avant commit · revue adversariale par chantier · destructif/ambigu → STOP + doc.
+
+## Préambule — fix « Passer » finalisé
+Le fix montré+testé au tour précédent (lead passé revient en TOUTE FIN de sprint, file des
+reportés + compteur qui avance + anti-boucle) : commité `a20615e`, poussé origin. Prod inchangée
+par ailleurs.
+
+## CHANTIER 1 — Restauration CRM (DIAGNOSTIC SEUL, aucune écriture) — ✅ LISTE PRÊTE, EN ATTENTE DE TON FEU VERT
+
+**Aucune écriture effectuée** (ni CRM ni prospects). Sources croisées, toutes en lecture :
+`prospects.updated_at`/`dernier_appel_at` du jour + `calls` du jour + **historique CRM API**
+(chaque `GET /leads/:id` contient des notes automatiques `"Statut → X (partenaire)"` horodatées
+→ l'historique des statuts est COMPLET et fiable côté Snapss).
+
+### Fausse piste écartée (importante)
+44 lignes touchées aujourd'hui, MAIS 31 d'entre elles (timestamp identique 14:35:27 UTC,
+`created_at == updated_at`) sont des **INSERTIONS de la synchro** (nouveaux leads apparus dans le
+CRM, insérés localement pendant mon diagnostic webhook) — **statuts authentiques venus de l'API,
+PAS ta pollution de test**. Exclues de la liste. (Pizza'vy, Glowelle, l'atelier du 8, MONOPRIX,
+L'atelier Du Barber, M.S BOULANGERIE, etc. → NE PAS restaurer.)
+
+### 🎯 LISTE DE RESTAURATION (12 leads pollués par tes tests de ce soir, 17:56→19:00 UTC)
+
+**Groupe A — restauration certaine (historique CRM explicite)** :
+
+| Lead | CRM actuel | → RESTAURER VERS | Preuve (dernière note Statut avant ce soir) |
+|---|---|---|---|
+| BOULANGERIE SOIGNOLLES EN BRIE (Laurent) | RDV_PRIS | **A_CLOSER** | « → A_CLOSER » 26/06 (+ mon trace du 11/07 14:35 le montrait A_CLOSER en tête de file) |
+| Les Gourmandises de Saint Paul (Patrick) | NRP_2 | **NRP_1** | « → NRP_1 » 30/06 |
+| Chogan by ophelie (Ophélie) | NRP_2 | **NRP_1** | « → NRP_1 » 30/06 |
+| PATISSERIE PIERRICK CHALLAMEL | NRP_2 | **NRP_1** | « → NRP_1 » 06/07 |
+| Saint-Paul-de-Fenouillet (Nicole) | NRP_2 | **NRP_1** | « → NRP_1 » 07/07 |
+| Le Fauteuil (Léo MOUGENE) | NRP_2 | **NRP_1** | « → NRP_1 » 10/07 |
+| Centre Auto Tess - AUTOFIT (Benoit) | NRP_2 | **NRP_1** | « → NRP_1 » 07/07 |
+| MymyRose'S (Myriam) | NRP_2 | **NRP_1** | « → NRP_1 » 30/06 |
+| ? (2 Snacks - Mr Boutrik) | NRP_2 | **NRP_1** | « → NRP_1 » 10/07 |
+
+**Groupe B — cas particulier, à trancher par toi** :
+
+| Lead | CRM actuel | Historique | Question |
+|---|---|---|---|
+| CHEZ CAROLE & JADE (Carole) | NOUVEAU | avant ce soir : **NRP_3** (24/06). Ce soir : ton test → RDV_PRIS (17:57), **puis quelqu'un l'a remis à NOUVEAU à 17:58:30** (toi dans le portail ?) | Si le NOUVEAU de 17:58 est ta correction manuelle → rien à faire (ou NRP_3 si tu préfères l'état d'avant). Sinon → **NRP_3** |
+
+**Groupe C — ambigus (AUCUNE note de statut avant ce soir → statut d'origine inconnu, je ne devine pas)** :
+
+| Lead | CRM actuel | Ce qu'on sait |
+|---|---|---|
+| Au Fil du Temps... (Anne) | NRP_1 | 1ʳᵉ note statut de sa vie = ton test (17:57). Avant : jamais changé via API → probablement NOUVEAU ou APPELER (l'incrément NRP_1 part d'un statut non-NRP). **À toi de choisir.** |
+| ? (Tshileo Muepo Tita) | NRP_1 | idem — probablement NOUVEAU ou APPELER. **À toi de choisir.** |
+
+### Pollution annexe (non-statut), à savoir
+- **Notes de test poussées au CRM** : les 2 vocaux « Répondu » (BOULANGERIE 17:56, CAROLE 17:57)
+  ont posté une note note_fondateurs de test dans leur historique CRM. **Pas d'endpoint DELETE
+  note dans l'API** → non effaçable par nous ; à ignorer ou supprimer via le portail si possible.
+- **Locale** : `rdv_datetime` de test sur BOULANGERIE (2026-07-17) et CAROLE (2026-07-20) ;
+  `dernier_appel_at` d'aujourd'hui sur ~9 leads (effet : la garde « appelé aujourd'hui » les
+  exclut de la file jusqu'à demain — auto-résolu au changement de jour).
+
+### Comment appliquer (quand tu valides — je peux le faire sur ton go)
+Pour chaque lead validé : `PATCH /leads/:snapss_id/status {statut}` + UPDATE local
+`prospects.statut` (+ effacer les `rdv_datetime` de test sur les 2 leads). Un script est prêt à
+écrire — **je ne l'exécute pas sans ton feu vert explicite**.
+
+---
+
+## CHANTIER 2 — Notes courtes en langage naturel — ✅ FAIT (testé)
+
+- `analyze.js` : la section NOTE_FONDATEURS du prompt passe des blocs à labels
+  (« RDV: · Offre: à préciser · Relation: … ») à une **prose courte (1-3 phrases)**, zéro label,
+  zéro « à préciser » : ce qui n'a pas été dit n'apparaît pas. Champs structurés
+  (rdv_datetime, date_relance, statut…) **inchangés**.
+- `confirmation-brain.js` : `mergeNote` (corrections « en fait c'est RDV jeudi ») adapté à la
+  prose — remplace la phrase RDV / ajoute le complément en phrase ; garde la compat blocs « · »
+  pour les anciens calls.
+
+**Tests (3 vocaux réels, Groq)** :
+| Vocal | Note générée |
+|---|---|
+| « RDV le 15 mars à 14h30, elle veut fidéliser dès le début, ouvre son salon lundi, je dois lui envoyer un récap » | **« RDV le 15 mars à 14h30. Veut fidéliser dès l'ouverture du salon lundi, à lui envoyer un récap des offres. »** (= exactement l'attendu) |
+| « pas de réponse, messagerie » | « Pas de réponse, messagerie » (minimal, zéro remplissage) |
+| « trop cher pour l'instant, il a déjà des cartes papier, à rappeler dans deux semaines » | « Trop cher pour l'instant, utilise des cartes papier. » + relance=2026-07-25 + frein paper_card |
+
+---
+
+## CHANTIER 3 — Extraction fidèle du vocal — ✅ FAIT (testé)
+
+- `analyze.js` : nouveau champ **`plan_mentionne`** (number|null) = prix/plan explicitement dicté
+  (« l'offre à 59€ » → 59), jamais déduit, validé, stocké dans `calls.analysis` (JSONB, pas de
+  migration). + règles **FIDÉLITÉ** dans le prompt : tout détail concret dicté (prix, RDV,
+  report/rappel, besoin, frein, contexte) doit apparaître dans la note ET son champ structuré.
+- **Test vocal riche** « Léo, offre à 59€, RDV mardi 14h, fidéliser dès l'ouverture, me rappelle
+  si problème » → note = « RDV mardi à 14h. Intéressé par l'offre à 59 euros. Veut fidéliser dès
+  l'ouverture. Il me rappelle si problème. » · plan_mentionne=59 · rdv=2026-07-14T14:00. **7/7 checks.**
+  Contrôle : vocal sans chiffre → plan_mentionne=null (jamais deviné).
+
+## REVUE ADVERSARIALE C2+C3 — 12 findings, 7 corrigés (commit 251384e)
+
+- 🔴 **validPlan concaténait les chiffres** (« 59,90€ » → 5990, [35,59] → 3559) → premier groupe
+  de chiffres seulement, floats/tableaux rejetés. 14 cas unitaires verts.
+- Conflit prompt FIDÉLITÉ vs « RDV CALÉ » (un RDV seulement proposé aurait rempli rdv_datetime) → corrigé.
+- « 1-3 phrases » vs exhaustivité → la fidélité prime explicitement (dépasser 3 phrases si dense).
+- `mergeNote` prose : « Rendez-vous …/Démo … » désormais reconnus, split sur .!?, l'info non-RDV
+  après virgule survit au remplacement, re-ponctuation avant jointure. 6 scénarios verts.
+- Notés sans action : plan_mentionne pas encore consommé (donnée pour plus tard, voulu).
+
+## CHANTIER 4 — Modification du recap après proposition (texte + vocal) — ✅ FAIT (testé)
+
+- Après le « oui » au recap : brouillon v1 + état `tunnel_retouche_recap`. Toute réponse TEXTE
+  (« ajoute que je lui offre 50 cartes », « tutoie ») OU VOCALE (transcrite) = instruction empilée
+  → brouillon régénéré (buildDraftReply existant, retouches cumulées). Sortie sur « c'est bon » /
+  « ok » / « valide » → lead suivant. Jamais d'envoi auto (lien wa.me seulement).
+- Vocal intercepté dans calls-handler EN AMONT du matching (comme attente_vocal_repondu) —
+  vérifié au spy : matchProspect jamais appelé pendant une retouche vocale.
+- Génération KO au « oui » → avance directe (pas de boucle sur du vide). Boutons bloqués pendant
+  la boucle. Instruction persistée avant régénération.
+- **Test bout-en-bout** : oui→v1 · « ajoute 50 cartes »→v2 · vocal « tutoie… »→v3 (2 retouches
+  cumulées) · « c'est bon »→lead suivant. Non-régression : mémoire sprint + bloc 3 verts.
+
+## REVUE ADVERSARIALE C4 — 11 findings, tous traités (commits 96e090a + 796e577)
+
+- 🔴 Un texte de retouche contenant « recap »/« promo » était volé par handleRedactionCommand
+  (pire cas : état tunnel écrasé, sprint orphelin) → préemption rédaction SUSPENDUE pendant
+  tunnel_retouche_recap ET tunnel_attente_recap. (L'edge attente_vocal_repondu reste tel quel —
+  ta décision précédente.)
+- 🔴 Session périmée : le vocal de retouche sauvait un snapshot chargé AVANT la transcription
+  (écrasait un « c'est bon »/reset concurrent) → session rechargée après transcription.
+- 🔴 Double-« oui » = double génération + saveSession périmé → état armé AVANT la génération,
+  accusé « ✍️ Je rédige… », verrou une-génération-à-la-fois.
+- 🔴 Vocal en réponse à « Besoin d'un recap ? (oui/non) » partait en CR générique (état tunnel
+  écrasé) → transcrit et rejoué comme oui/non (handleRecapOuiNonVocal).
+- Verrou anti-réentrance des textes tunnel (double « c'est bon » en rafale = double avancée).
+- Validation élargie (« oui », « validé », « c'est bon merci ») et distincte de l'abandon
+  (« non »/« stop » → message honnête, plus de faux « ✅ validé »). « go » en boucle → guidage.
+- Un 2e vocal pendant le traitement du 1er n'est plus ignoré en silence (message d'attente).
+
+---
+
+# 🏁 RÉCAP FINAL DE LA SESSION AUTONOME (2026-07-11 soir)
+
+| Chantier | État | Commits |
+|---|---|---|
+| 0. Fix « Passer » (fin de sprint) | ✅ commité + poussé | `a20615e` |
+| 1. Restauration CRM | 🔶 **DIAGNOSTIC PRÊT — RIEN ÉCRIT — ATTEND TON FEU VERT** (liste ci-dessus : 9 restaurations certaines, 1 cas à trancher, 2 ambigus) | — |
+| 2. Notes courtes langage naturel | ✅ commité + poussé + prod up | `15e2fe7` |
+| 3. Extraction fidèle (plan_mentionne + fidélité) | ✅ commité + poussé + prod up | `3dc7d5d` |
+| Revue C2+C3 (12 findings) | ✅ corrigés | `251384e` |
+| 4. Modification recap (texte + vocal) | ✅ commité + poussé + prod up | `c0a41fa` |
+| Revue C4 (11 findings) | ✅ corrigés | `96e090a`, `796e577` |
+
+**Prod** : push `a20615e..796e577` sur origin/mvp2 UNIQUEMENT (0 remote gitlab). Reboot vérifié :
+`/` 200 stable ~2 min, `/webhook/whatsapp` 403 (app up), aucun fallback Railway.
+
+**CE QUI ATTEND TON RETOUR** :
+1. 🔶 **Chantier 1** : valider la liste de restauration CRM (Groupe A = 9 leads certains ;
+   Groupe B = CHEZ CAROLE & JADE à trancher ; Groupe C = 2 ambigus à choisir toi-même).
+   Sur ton « go », j'applique (PATCH statut + local + nettoyage des rdv_datetime de test).
+2. Les notes de test poussées au CRM sur BOULANGERIE/CAROLE ne sont pas effaçables par l'API
+   (pas de DELETE note) — portail si tu veux les enlever.
+3. Pour tester en réel : « go 3 » → Répondu → vocal → « oui » au recap → dicte ou écris une
+   modif → « c'est bon ». Et « reset » pour vider la mémoire de session du tunnel.
+
+Rappels toujours ouverts : stash `recap-claude-wip` (ANTHROPIC_API_KEY sur Railway d'abord) ·
+collision table `calls` avant d'activer le dialer.
+
+---
+
+# (Archive) DEPLOY_LOG — Déploiement du merge dialer en prod (mvp2 → Railway)
 
 > Journal autonome. Objectif : déployer `merge/dialer-into-mvp2` sur `origin/mvp2`.
 > Contraintes : **origin uniquement** (jamais gitlab) · **pas de vars TWILIO_*** (dialer désactivé) ·
