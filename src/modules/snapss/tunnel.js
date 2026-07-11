@@ -91,8 +91,14 @@ async function showCurrentLead(from, session) {
 
   const note = await getDerniereNote(p.snapss_id);
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
+  // Compteur = nombre de leads DISTINCTS déjà présentés (avance à chaque lead, passer compris).
+  // Un lead passé, rejoué après toute la file active, s'affiche « reprise » (pas un nouveau numéro).
+  if (!Array.isArray(t.premieresVues)) t.premieresVues = [];
+  const reprise = t.premieresVues.includes(leadId);
+  if (!reprise) { t.premieresVues.push(leadId); await saveSession(from, session); }
+  const pos = reprise ? '🔁 reprise' : `${t.premieresVues.length}/${t.n}`;
   const lignes = [
-    `📞 ${doneCount(t) + 1}/${t.n} — ${prospectLabel(p)}`,
+    `📞 ${pos} — ${prospectLabel(p)}`,
     p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
     `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
     `🗒️ ${note || '—'}`,
@@ -111,9 +117,10 @@ async function avancer(from, session, outcome) {
   if (!Array.isArray(session.tunnel_passes)) session.tunnel_passes = [];
   t.counts[outcome] = (t.counts[outcome] || 0) + 1;
 
+  if (!Array.isArray(t.reportes)) t.reportes = [];
   if (outcome === 'passer') {
     if (!session.tunnel_passes.includes(leadId)) session.tunnel_passes.push(leadId); // passé cette session
-    t.ids.push(t.ids.shift()); // bas de file : revient après les AUTRES dans ce sprint
+    t.reportes.push(t.ids.shift()); // sort de la file active → rejoué APRÈS toute la file active
     t.passStreak = (t.passStreak || 0) + 1;
   } else {
     // répondu/nrp : terminal → traité (et retiré des "passés" s'il y était)
@@ -123,12 +130,17 @@ async function avancer(from, session, outcome) {
     t.passStreak = 0; // un traitement casse la série de "passer"
   }
 
-  // Fin de sprint : N leads TERMINÉS, OU file vide, OU tour complet de "passer" (tous les restants
-  // passés d'affilée → on ne boucle JAMAIS sur les mêmes leads). Les passés restent exclus des "go"
-  // suivants (mémoire de session) jusqu'à un "reset".
-  if (doneCount(t) >= t.n || t.ids.length === 0 || (outcome === 'passer' && t.passStreak >= t.ids.length)) {
-    return endSprint(from, session);
+  // File active épuisée mais des reportés en attente → nouveau tour sur les reportés (les "reprise").
+  // Anti-boucle : si on vient de passer TOUS les reportés d'affilée (aucun traité), on arrête net.
+  if (t.ids.length === 0 && t.reportes.length) {
+    if (t.passStreak >= t.reportes.length) return endSprint(from, session);
+    t.ids = t.reportes;
+    t.reportes = [];
+    t.passStreak = 0;
   }
+
+  // Fin de sprint : N leads TERMINÉS (répondu+nrp), OU plus rien à montrer.
+  if (doneCount(t) >= t.n || t.ids.length === 0) return endSprint(from, session);
   await saveSession(from, session);
   return showCurrentLead(from, session);
 }
@@ -169,6 +181,8 @@ async function startSprint(from, session, n) {
     n: size,
     counts: { repondu: 0, nrp: 0, passer: 0 },
     passStreak: 0,
+    reportes: [],       // leads passés, rejoués après toute la file active (les "reprise")
+    premieresVues: [],  // leads déjà présentés (pour le compteur qui avance à chaque lead)
     started_at: Date.now(),
   };
   session.state = 'idle';
