@@ -80,6 +80,7 @@ async function handleButtonReply(from, buttonId) {
   }
 
   const prefixes = [
+    { p: 'tunnel_', fn: () => { const { handleTunnelButton } = require('../snapss/tunnel'); return handleTunnelButton(from, buttonId); } },
     { p: 'suivi_', fn: async () => { const { handleSuiviButton } = require('../cron/suivi-proactif'); await handleSuiviButton(from, buttonId); } },
     { p: 'crvendeur_', fn: () => handleCrVendeurButton(from, buttonId, session) },
     { p: 'notif_', fn: () => handleNotifButton(from, buttonId) },

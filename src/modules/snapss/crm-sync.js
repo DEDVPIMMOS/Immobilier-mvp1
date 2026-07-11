@@ -118,4 +118,29 @@ async function applyLocalScheduling(callId, prospectId) {
   }
 }
 
-module.exports = { syncConfirmedCall, resolveStatut, applyLocalScheduling };
+/**
+ * Écrit un statut donné sur un prospect (bouton NRP du tunnel) — même garde-fou que syncConfirmedCall.
+ * Valide l'enum, respecte SNAPSS_CRM_WRITE_MODE (off = simulation), et ne MAJ `prospects.statut`
+ * qu'après un PATCH réel réussi (en simulation on ne touche pas la base, la sync API fait foi).
+ * Ne lève jamais. @returns {{ok:boolean, simulated:boolean, statut:?string, skippedReason:?string}}
+ */
+async function writeStatut(prospectId, statut) {
+  const out = { ok: false, simulated: false, statut: null, skippedReason: null };
+  if (!supabase) { out.skippedReason = 'Supabase indisponible'; return out; }
+  if (!statut || !STATUTS.includes(statut)) { out.skippedReason = `statut invalide (${statut || '—'})`; return out; }
+  const { data: p } = await supabase.from('prospects').select('snapss_id').eq('id', prospectId).maybeSingle();
+  if (!p || !p.snapss_id) { out.skippedReason = 'prospect sans snapss_id'; return out; }
+
+  out.statut = statut;
+  const allowed = canWrite(p.snapss_id);
+  out.simulated = !allowed;
+  if (!allowed) return out; // simulation : rien écrit (ni CRM ni base)
+
+  const r = await patchLeadStatus(p.snapss_id, statut);
+  out.ok = r.ok;
+  if (!r.ok) { out.skippedReason = `CRM statut ${r.status}`; return out; }
+  await supabase.from('prospects').update({ statut, updated_at: new Date().toISOString() }).eq('id', prospectId);
+  return out;
+}
+
+module.exports = { syncConfirmedCall, resolveStatut, applyLocalScheduling, writeStatut };

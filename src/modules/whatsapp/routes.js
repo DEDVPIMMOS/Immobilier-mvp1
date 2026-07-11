@@ -134,6 +134,7 @@ const fs = require('fs');
 const Groq = require('groq-sdk');
 const { handleAppelCommand, handleCallAudio, handleLeadConfirmation } = require('./calls-handler');
 const { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche } = require('../snapss/redaction-command');
+const { handleTunnelText } = require('../snapss/tunnel');
 
 /** Groq Whisper — transcription principale */
 async function transcribeWithWhisper(buffer) {
@@ -503,6 +504,9 @@ router.post('/webhook/whatsapp', async (req, res) => {
         // confirmation de lead post-appel (et parte en boucle). handleRedactionCommand
         // se garde lui-meme (TRIGGER_RE) et renvoie false si ce n'est pas une commande.
         if (await handleRedactionCommand(from, cleaned)) return;
+        // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap.
+        // AVANT le catch-all « état actif » ci-dessous (sinon les états tunnel partent en legacy).
+        if (await handleTunnelText(from, cleaned)) return;
         // Confirmation du lead apres analyse d'un appel (matching → wiring prospect_id)
         if (session.state === 'attente_confirmation_lead') {
           if (await handleLeadConfirmation(from, cleaned)) return;

@@ -1,0 +1,388 @@
+/**
+ * snapss/tunnel.js — Tunnel d'appels séquentiel (cœur utilisateur).
+ *
+ * "go [N]" déroule N leads de la file du trieur (bloc 2) un par un. Pour chaque lead :
+ * affichage (nom, tel cliquable, statut/metier, DERNIÈRE vraie note via GET /leads/:id) + 3 boutons.
+ *   - Répondu → pose l'état attente_vocal_repondu + tunnel_lead_id → le vocal suivant est rattaché
+ *     à CE lead (PAS de matching par nom, cf. handleCallAudio) → analyse → CRM → recap → lead suivant.
+ *   - NRP → incrémente NRP_1→2→3 (plancher NRP_3), écrit au CRM, lead suivant.
+ *   - Passer → le lead redescend en fin de file du sprint, aucun changement, lead suivant.
+ * Fin : "Sprint fini. X répondus, Y NRP, Z passés."
+ *
+ * ISOLÉ : ne touche PAS le code de Joachim (briefing.js/assistant.js). Se branche via routes.js
+ * (texte), button-handlers.js (boutons) et un unique check en tête de handleCallAudio (vocal).
+ * TTL session 2h géré par session-store : si "Répondu" puis pas de vocal en 2h, l'état se perd
+ * proprement (le vocal repart en CR normal), aucun blocage.
+ */
+
+const { supabase } = require('../../shared/supabase');
+const { sendTextMessage, sendQuickReplyButtons, downloadMedia } = require('../whatsapp/client');
+const { getSession } = require('../whatsapp/flows');
+const { saveSession } = require('../whatsapp/session-store');
+const trieur = require('./trieur');
+const { snapssGet } = require('./client');
+const { resolveStatut, applyLocalScheduling, syncConfirmedCall, writeStatut } = require('./crm-sync');
+const { linkCallToProspect, prospectLabel } = require('./matching');
+const { processCall } = require('../calls/pipeline');
+
+const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
+const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
+const NO_RE = /^\s*(non|nan|no|pas besoin|laisse)\s*[!.]*\s*$/i;
+const MAX_SPRINT = 100;
+
+// ------------------------------------------------------------------ data
+
+async function loadProspect(id) {
+  if (!supabase || !id) return null;
+  const { data, error } = await supabase.from('prospects')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier')
+    .eq('id', id).maybeSingle();
+  if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
+  return data || null;
+}
+
+/** Nb de leads TERMINÉS (répondu + nrp). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
+function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0); }
+
+/** Dernière VRAIE note (contenu réel) via GET /leads/:id, en excluant les lignes "Statut …". */
+async function getDerniereNote(snapssId) {
+  if (!snapssId) return null;
+  try {
+    const detail = await snapssGet(`/leads/${encodeURIComponent(snapssId)}`);
+    const notes = detail && Array.isArray(detail.notes) ? detail.notes : [];
+    const real = notes
+      .filter((n) => n && typeof n.action === 'string' && n.action.trim() && !n.action.trim().startsWith('Statut'))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return real.length ? real[0].action.trim() : null;
+  } catch (e) {
+    console.warn('[tunnel] note indisponible:', e.message); // note KO ≠ blocage
+    return null;
+  }
+}
+
+// --------------------------------------------------------------- affichage
+
+function boutons(leadId) {
+  return [
+    { id: `tunnel_repondu_${leadId}`, title: '✅ Répondu' },
+    { id: `tunnel_nrp_${leadId}`, title: '📵 NRP' },
+    { id: `tunnel_passer_${leadId}`, title: '⏭️ Passer' },
+  ];
+}
+
+/** Affiche le lead courant (ids[0]) + 3 boutons. Saute les leads disparus. */
+async function showCurrentLead(from, session) {
+  const t = session.tunnel;
+  if (!t || !t.ids.length) return endSprint(from, session);
+
+  const leadId = t.ids[0];
+  let p;
+  try { p = await loadProspect(leadId); }
+  catch (e) { // erreur base TRANSITOIRE → on ne jette PAS le lead, on garde le sprint
+    console.error('[tunnel] loadProspect KO:', e.message);
+    await sendTextMessage(from, "⚠️ Souci de lecture de la base. Retape « go » si ça bloque.").catch(() => {});
+    return;
+  }
+  if (!p) { // lead RÉELLEMENT disparu du miroir → on l'enlève sans le compter et on continue
+    t.ids.shift();
+    await saveSession(from, session);
+    return showCurrentLead(from, session);
+  }
+
+  const note = await getDerniereNote(p.snapss_id);
+  const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
+  const lignes = [
+    `📞 ${doneCount(t) + 1}/${t.n} — ${prospectLabel(p)}`,
+    p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
+    `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
+    `🗒️ ${note || '—'}`,
+  ];
+  await sendQuickReplyButtons(from, lignes.join('\n'), boutons(leadId)).catch(() => {});
+}
+
+// ------------------------------------------------------------- progression
+
+/** Avance après une action. Termine quand N leads sont TERMINÉS (répondu+nrp) ou la file vide. */
+async function avancer(from, session, outcome) {
+  const t = session.tunnel;
+  if (!t) return;
+  t.counts[outcome] = (t.counts[outcome] || 0) + 1;
+  if (outcome === 'passer') t.ids.push(t.ids.shift()); // redescend en fin de file → reviendra plus tard
+  else t.ids.shift();                                   // répondu/nrp : terminal, quitte la file
+  // Fin sur les TERMINÉS, pas sur les "passer" : sinon un lead passé ne reviendrait jamais (cf. spec).
+  if (doneCount(t) >= t.n || t.ids.length === 0) return endSprint(from, session);
+  await saveSession(from, session);
+  return showCurrentLead(from, session);
+}
+
+async function endSprint(from, session) {
+  const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, passer: 0 };
+  delete session.tunnel;
+  delete session.tunnel_lead_id;
+  delete session.tunnel_recap;
+  session.state = 'idle';
+  await saveSession(from, session);
+  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
+}
+
+// ----------------------------------------------------------- lancement sprint
+
+async function startSprint(from, session, n) {
+  trieur.startSync(); // idempotent : lance le timer 20 min s'il ne tourne pas
+  if (trieur.cacheInfo().at === 0) await trieur.refreshCache(); // premier "go" : amorcer le cache
+  const info = trieur.cacheInfo();
+  const file = trieur.getFileAppels(new Date());
+  const size = Math.min(n, MAX_SPRINT, file.length);
+  if (size === 0) {
+    await sendTextMessage(from, "Aucun lead appelable dans la file pour l'instant.").catch(() => {});
+    return;
+  }
+  session.tunnel = {
+    ids: file.slice(0, size).map((l) => l.id),
+    n: size,
+    counts: { repondu: 0, nrp: 0, passer: 0 },
+    started_at: Date.now(),
+  };
+  session.state = 'idle';
+  delete session.tunnel_lead_id;
+  delete session.tunnel_recap;
+  await saveSession(from, session);
+  const warn = info.scoped ? '' : '⚠️ Synchro CRM incomplète — la file peut contenir des leads hors périmètre.\n';
+  await sendTextMessage(from, `${warn}🚀 Sprint de ${size} lead${size > 1 ? 's' : ''}. C'est parti.`).catch(() => {});
+  return showCurrentLead(from, session);
+}
+
+// -------------------------------------------------------------- texte (go)
+
+/**
+ * Gère les textes du tunnel : "go [N]", la demande de nombre, la reprise, et le oui/non du recap.
+ * @returns {Promise<boolean>} true si consommé.
+ */
+async function handleTunnelText(from, text) {
+  const session = await getSession(from);
+  const t = (text || '').trim();
+
+  // 1. Attente du nombre de leads (après "go" sans nombre)
+  if (session.state === 'attente_nombre_leads') {
+    const m = t.match(/(\d{1,3})/); // accepte « 25 » ET « go 25 » (les deux formats suggérés par le prompt)
+    if (!m) { await sendTextMessage(from, 'Combien de leads ? (ex : « go 25 » ou juste « 25 »)').catch(() => {}); return true; }
+    session.state = 'idle';
+    await startSprint(from, session, parseInt(m[1], 10));
+    return true;
+  }
+
+  // 2. Reprise / redémarrage (après "go" avec un sprint déjà en cours)
+  if (session.state === 'attente_reprise_tunnel') {
+    if (/^(reprendre|reprends|continue|continuer)\b/i.test(t)) {
+      session.state = 'idle';
+      await saveSession(from, session);
+      await sendTextMessage(from, '↩️ On reprend.').catch(() => {});
+      await showCurrentLead(from, session);
+      return true;
+    }
+    const gm = t.match(GO_RE);
+    if (/^(recommencer|recommence|nouveau|reset)\b/i.test(t) || (gm && gm[1])) {
+      session.state = 'idle';
+      delete session.tunnel;
+      await startSprint(from, session, gm && gm[1] ? parseInt(gm[1], 10) : (session.tunnel_reprise_n || 10));
+      return true;
+    }
+    await sendTextMessage(from, 'Réponds « reprendre » pour continuer, ou « go N » pour repartir de zéro.').catch(() => {});
+    return true;
+  }
+
+  // 3. Recap oui/non (après un "Répondu" finalisé)
+  if (session.state === 'tunnel_attente_recap' && session.tunnel_recap) {
+    const rec = session.tunnel_recap;
+    if (YES_RE.test(t)) {
+      session.state = 'idle';
+      delete session.tunnel_recap;
+      await saveSession(from, session);
+      await envoyerRecap(from, rec.leadId);
+      await finishRepondu(from);
+      return true;
+    }
+    if (NO_RE.test(t)) {
+      session.state = 'idle';
+      delete session.tunnel_recap;
+      await saveSession(from, session);
+      await finishRepondu(from);
+      return true;
+    }
+    await sendTextMessage(from, 'Recap ? réponds « oui » ou « non ».').catch(() => {});
+    return true;
+  }
+
+  // 3bis. Attente du vocal post-"Répondu" : un TEXTE ici ne doit PAS fuir vers le legacy immo gelé.
+  if (session.state === 'attente_vocal_repondu') {
+    if (/^(annule|annuler|laisse|stop|passe|passer)\b/i.test(t)) {
+      session.state = 'idle';
+      delete session.tunnel_lead_id;
+      await saveSession(from, session);
+      if (session.tunnel) { await showCurrentLead(from, session); return true; }
+      await sendTextMessage(from, 'OK, annulé.').catch(() => {});
+      return true;
+    }
+    await sendTextMessage(from, "🎙️ J'attends ton vocal (ou clique 📵 NRP / ⏭️ Passer sur le lead).").catch(() => {});
+    return true;
+  }
+
+  // 4. Déclencheur "go [N]" — SEULEMENT en session idle : ne hijacke pas une confirmation/rédaction en cours.
+  const g = t.match(GO_RE);
+  if (g && (!session.state || session.state === 'idle')) {
+    if (session.tunnel && session.tunnel.ids && session.tunnel.ids.length) {
+      session.state = 'attente_reprise_tunnel';
+      session.tunnel_reprise_n = g[1] ? parseInt(g[1], 10) : null;
+      await saveSession(from, session);
+      const reste = session.tunnel.n - doneCount(session.tunnel);
+      await sendTextMessage(from, `Un sprint est déjà en cours (${reste} lead${reste > 1 ? 's' : ''} restants). « reprendre » pour continuer, ou « go N » pour repartir de zéro.`).catch(() => {});
+      return true;
+    }
+    if (g[1]) { await startSprint(from, session, parseInt(g[1], 10)); return true; }
+    session.state = 'attente_nombre_leads';
+    await saveSession(from, session);
+    await sendTextMessage(from, 'Combien de leads ? (ex : « go 25 »)').catch(() => {});
+    return true;
+  }
+
+  return false;
+}
+
+// recharge la session (elle contient encore le tunnel avec ids[0] = lead répondu) puis avance.
+async function finishRepondu(from) { const s = await getSession(from); await avancer(from, s, 'repondu'); }
+
+/** Génère + envoie le brouillon recap (draft + lien wa.me), sans armer la boucle de retouche. */
+async function envoyerRecap(from, leadId) {
+  try {
+    const p = await loadProspect(leadId);
+    if (!p) return;
+    const { buildDraftReply } = require('./redaction-command');
+    const draft = await buildDraftReply('recap', p, {});
+    if (draft && draft.reply) await sendTextMessage(from, draft.reply).catch(() => {});
+    if (draft && draft.linkMessage) await sendTextMessage(from, draft.linkMessage).catch(() => {});
+  } catch (e) {
+    console.error('[tunnel] recap KO:', e.message);
+    await sendTextMessage(from, '⚠️ Recap impossible (voir logs).').catch(() => {});
+  }
+}
+
+// -------------------------------------------------------------- boutons
+
+/** tunnel_repondu_ / tunnel_nrp_ / tunnel_passer_ <leadId>. */
+async function handleTunnelButton(from, buttonId) {
+  const m = buttonId.match(/^tunnel_(repondu|nrp|passer)_(.+)$/);
+  if (!m) return;
+  const action = m[1];
+  const leadId = m[2];
+  const session = await getSession(from);
+  const t = session.tunnel;
+
+  if (!t || !t.ids.length) { await sendTextMessage(from, 'Aucun sprint en cours. Lance « go [N] ».').catch(() => {}); return; }
+  // Recap en attente : le lead courant est déjà traité — un clic ici double-avancerait. On bloque.
+  if (session.state === 'tunnel_attente_recap') {
+    await sendTextMessage(from, "Réponds d'abord au recap : « oui » ou « non ».").catch(() => {});
+    return;
+  }
+  if (t.ids[0] !== leadId) { // bouton périmé (double-clic / ancien message) → re-affiche le lead courant
+    await sendTextMessage(from, 'Bouton périmé — voici le lead courant.').catch(() => {});
+    return showCurrentLead(from, session);
+  }
+
+  // Un clic NRP/Passer annule un éventuel "Répondu" armé juste avant.
+  if (session.state === 'attente_vocal_repondu') { session.state = 'idle'; delete session.tunnel_lead_id; }
+
+  const safeLoad = async () => { try { return await loadProspect(leadId); } catch (e) { console.error('[tunnel] loadProspect KO:', e.message); return null; } };
+
+  if (action === 'passer') {
+    await saveSession(from, session);
+    return avancer(from, session, 'passer');
+  }
+
+  if (action === 'nrp') {
+    const p = await safeLoad();
+    const next = resolveStatut('NRP_1', p && p.statut); // NRP_1→2→3, plancher NRP_3 ; jamais PERDU
+    let ligne = `📵 ${p ? prospectLabel(p) : 'Lead'} → ${next}`;
+    try {
+      const r = await writeStatut(leadId, next);
+      if (r.simulated) ligne += ' (simulation)';
+      else if (!r.ok) ligne += ` (⚠️ CRM : ${r.skippedReason || 'échec'})`;
+    } catch (e) { ligne += ` (⚠️ ${e.message})`; }
+    await sendTextMessage(from, ligne).catch(() => {});
+    return avancer(from, session, 'nrp');
+  }
+
+  if (action === 'repondu') {
+    session.state = 'attente_vocal_repondu';
+    session.tunnel_lead_id = leadId;
+    await saveSession(from, session);
+    const p = await safeLoad();
+    await sendTextMessage(from, `🎙️ Dicte ton compte-rendu pour ${p ? prospectLabel(p) : 'ce lead'}.`).catch(() => {});
+  }
+}
+
+// ---------------------------------------------- vocal rattaché (depuis handleCallAudio)
+
+/**
+ * Vocal post-"Répondu" : rattaché au lead du bouton (session.tunnel_lead_id), SANS matching par nom.
+ * Appelé par handleCallAudio EN AMONT de son matching. Analyse → CRM → proposition de recap.
+ * @returns {Promise<boolean>} true (audio pris en charge).
+ */
+async function handleRepondVocal(msg, session) {
+  const from = msg.from;
+  const leadId = session.tunnel_lead_id;
+  const mimeType = msg.audio?.mime_type || 'audio/ogg';
+
+  let p;
+  try { p = await loadProspect(leadId); }
+  catch (e) { // erreur base transitoire → on garde l'état armé pour une redite
+    await sendTextMessage(from, "⚠️ Souci base, redicte ton vocal.").catch(() => {});
+    return true;
+  }
+  if (!p) { // lead réellement introuvable → on sort proprement de l'état, retour au tunnel
+    session.state = 'idle'; delete session.tunnel_lead_id;
+    await saveSession(from, session);
+    await sendTextMessage(from, 'Lead introuvable, on continue.').catch(() => {});
+    if (session.tunnel) { await showCurrentLead(from, session); return true; }
+    return true;
+  }
+
+  let buffer;
+  try { buffer = await downloadMedia(msg.audio.id); }
+  catch (e) { await sendTextMessage(from, "Échec du téléchargement du vocal, redicte.").catch(() => {}); return true; }
+
+  let result;
+  try { result = await processCall(buffer, msg.id, mimeType); }
+  catch (e) {
+    await sendTextMessage(from, "Analyse impossible, redicte ou clique un bouton.").catch(() => {});
+    return true; // on garde l'état attente_vocal_repondu pour permettre une redite
+  }
+  if (!result || !result.analysis) {
+    await sendTextMessage(from, result && result.feedback ? result.feedback : "Vocal trop court, redicte.").catch(() => {});
+    return true;
+  }
+
+  // Chaîne existante : rattachement + planning (bloc 1) + écriture CRM statut/note.
+  try { await linkCallToProspect(result.callId, leadId); } catch (e) { console.error('[tunnel] link KO:', e.message); }
+  await applyLocalScheduling(result.callId, leadId).catch((e) => console.error('[tunnel] scheduling KO:', e.message));
+  let crmBits = '';
+  try {
+    const r = await syncConfirmedCall(result.callId, p);
+    crmBits = r.simulated ? ' (simulation CRM)' : (r.statutOk ? ` → ${r.statut}` : '');
+  } catch (e) { crmBits = ' (⚠️ CRM voir logs)'; }
+  await sendTextMessage(from, `✅ ${prospectLabel(p)} traité${crmBits}.`).catch(() => {});
+
+  // Proposition de recap (oui/non) — l'avancée au lead suivant se fait après la réponse.
+  session.state = 'tunnel_attente_recap';
+  session.tunnel_recap = { leadId, callId: result.callId };
+  delete session.tunnel_lead_id;
+  await saveSession(from, session);
+  const prenom = p.nom_contact ? String(p.nom_contact).split(/\s+/)[0] : 'ce lead';
+  await sendTextMessage(from, `Besoin d'un recap pour ${prenom} ? (oui / non)`).catch(() => {});
+  return true;
+}
+
+module.exports = {
+  handleTunnelText, handleTunnelButton, handleRepondVocal,
+  // exposés pour tests
+  startSprint, showCurrentLead, avancer, getDerniereNote, loadProspect,
+};

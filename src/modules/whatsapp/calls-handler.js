@@ -51,6 +51,15 @@ async function handleCallAudio(msg) {
     return true;
   }
 
+  // ⭐ TUNNEL — vocal juste après un bouton « Répondu » : rattaché au lead du bouton
+  // (session.tunnel_lead_id), SANS matching par nom. DOIT rester EN AMONT du matching
+  // automatique ci-dessous (sinon le vocal repartirait en CR générique). handleCallAudio
+  // capte TOUT audio, donc c'est le bon endroit unique pour intercepter.
+  if (session.state === 'attente_vocal_repondu' && session.tunnel_lead_id) {
+    const { handleRepondVocal } = require('../snapss/tunnel');
+    return await handleRepondVocal(msg, session);
+  }
+
   console.log(`[calls-handler] Audio appel recu de ${from} — mediaId: ${mediaId}`);
 
   let buffer;
