@@ -124,12 +124,14 @@ Les codes promo sont des `promoType` typés, pas des codes à générer. Résout
 
 **Forme des réponses (relevé réel)**
 
-- `GET /leads` → **array de 153 leads** (pas d'enveloppe). 11 champs/lead : `id` (uuid), `nom`, `email`, `telephone` (formats variables), `entreprise`, `secteur`, `statut`, `createdAt`, `segment`, `metier`, `paymentPending`. **Pas de `frustrations` ici.**
-- `GET /leads/:id` → enveloppe **`{ lead, notes, deal }`**. `lead` a en plus : `frustrations` (array de codes §3), `website`, `affiliateId`, `convertedAt` ; mais **pas** `paymentPending`. `notes` = array `{ id, action, createdAt }`. `deal` souvent `null`. → Pour les frustrations et les notes, taper `GET /leads/:id`, pas la liste.
+- `GET /leads` → **array de leads** (pas d'enveloppe ; 543 au relevé du 2026-07-12). **12 champs/lead** : `id` (uuid), `nom`, `email`, `telephone` (formats variables), `entreprise`, `secteur`, `statut`, `createdAt`, `rdvAt`, `segment`, `metier`, `paymentPending`. **Pas de `frustrations` ici.**
+- `GET /leads/:id` → enveloppe **`{ lead, notes, deal }`**. `lead` a en plus : `frustrations` (array de codes §3), `website`, `affiliateId`, `convertedAt` ; mais **pas** `paymentPending` (`rdvAt` y est aussi, comme dans la liste). `notes` = array `{ id, action, createdAt }`. `deal` souvent `null`. → Pour les frustrations et les notes, taper `GET /leads/:id`, pas la liste.
 
-**Heure de RDV — PAS dans l'API (vérifié)**
+**Heure de RDV — champ `rdvAt` exposé mais VIDE (relevé 2026-07-12)**
 
-Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** dans une note (ex. « Demain à la mm heure »), non typé, souvent vague. → Branche « Si non » : l'heure du RDV vient du **vocal d'Arthur**, Immos est la source du planning. Arthur doit dicter l'heure quand il prend un RDV.
+L'API expose désormais un champ **`rdvAt`** (datetime ISO unique, aligné sur `createdAt`/`convertedAt`, présent sur la liste ET le détail). **Mais Snapss ne le peuple pas encore** : `null` sur **543/543 leads**, y compris les 45 en `RDV_PRIS` où la date est saisie au back-office. → **Aucune donnée de RDV exploitable côté API aujourd'hui.** La seule trace réelle reste le **texte libre** dans une note (« Demain à la mm heure »), non typé, souvent vague → l'heure du RDV vient toujours du **vocal d'Arthur**, source du planning.
+
+`sync.js` (`mapLead`) mappe déjà `rdvAt` → colonne locale `rdv_datetime` (migration 022), **écriture seulement si non-null** : un `null` API n'écrase jamais un `rdv_datetime` dicté par Arthur, et « local récent gagne » est garanti en amont (exclusion de l'upsert des leads dont `dernier_appel_at` < 30 min). Le mapping s'activera **tout seul** le jour où Snapss remplira `rdvAt`. → **À remonter à Snapss** : câbler la valeur back-office « DATE & HEURE DU RDV » vers `rdvAt` de l'API partenaire v1.
 
 -----
 
@@ -262,7 +264,7 @@ Aucun champ date/heure de RDV structuré. La seule trace est du **texte libre** 
 ## 11. TBD — en attente (ne pas construire dessus)
 
 - **Structure de commission + propriété d'Immos** : à acter PAR ÉCRIT avec Henri avant toute écriture CRM en production, et surtout avant tout close via API (§10).
-- **Heure de RDV** dans `GET /leads/:id` : vérifié — absente de l'API (§4).
+- **Heure de RDV** : le champ `rdvAt` **existe** dans l'API (liste + `GET /leads/:id`) mais revient **null partout** (Snapss ne le peuple pas encore, relevé 2026-07-12). `sync.js` le mappe déjà vers `rdv_datetime` (écriture si non-null) ; en attendant l'extraction vocale reste la source. À câbler côté Snapss (§4).
 - **Cadre data/RGPD** : engagement écrit (données utilisées pour le closing Snapss uniquement).
 - *Résolus depuis la doc API* : clé API (obtenue, à régénérer si exposée), `id` lead, source des codes promo (`promoType`), statuts machine, retention-bonus natif.
 
