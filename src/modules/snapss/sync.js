@@ -5,8 +5,9 @@
  * LECTURE SNAPSS + ÉCRITURE Supabase uniquement (prospects), jamais de PATCH/POST vers SNAPSS.
  *
  * Mapping : snapss_id = clé de dédup (UPSERT ON CONFLICT snapss_id).
- * Les champs locaux (frustrations si enrichis manuellement, updated_at auto) ne sont pas
- * écrasés par des valeurs null — on n'envoi que les colonnes disponibles dans la réponse.
+ * Les champs locaux (frustrations si enrichis manuellement, rdv_datetime dicté, updated_at
+ * auto) ne sont pas écrasés par des valeurs null — on n'envoi que les colonnes disponibles
+ * dans la réponse.
  *
  * Token : SNAPSS_TOKEN dans .env (JWT affilié, ~7j — régénérer sur le portail affilié si 401).
  * Base URL : SNAPSS_CRM_BASE_URL dans .env (ex: https://cms-api.snapss.io/snapss-crm/api/partner/v1)
@@ -58,6 +59,11 @@ function mapLead(raw) {
   const nom = first(raw.nom, raw.lastName, raw.last_name, raw.name, raw.fullName, '') || '';
   const nomContact = [prenom, nom].filter(Boolean).join(' ').trim() || null;
 
+  // rdvAt : date+heure de RDV structurée, exposée par l'API partenaire v1 (champ vérifié
+  // présent le 2026-07-12, ISO datetime unique, aligné sur createdAt/convertedAt). Devient
+  // source de vérité du tri des RDV EN COMPLÉMENT de l'extraction vocale.
+  const rdvAt = first(raw.rdvAt, raw.rdv_at, raw.rdvDatetime, raw.rdv_datetime);
+
   return {
     snapss_id: snapssId,
     nom_entreprise: first(raw.entreprise, raw.company, raw.companyName, raw.business, raw.nom_entreprise) || null,
@@ -73,6 +79,11 @@ function mapLead(raw) {
     ...(raw.notes || raw.frustrations
       ? { frustrations: first(raw.notes, raw.frustrations) || null }
       : {}),
+    // rdv_datetime : écrit UNIQUEMENT si l'API renvoie une valeur. Un rdvAt null (cas
+    // actuel : Snapss expose le champ mais ne le peuple pas encore) ne doit jamais
+    // écraser un rdv_datetime dicté par Arthur. "Local récent gagne" est en plus garanti
+    // en amont (exclusion des leads dont dernier_appel_at < PROTECT_RECENT_MIN de l'upsert).
+    ...(rdvAt ? { rdv_datetime: rdvAt } : {}),
   };
 }
 
@@ -175,4 +186,4 @@ async function syncLeads() {
   return result;
 }
 
-module.exports = { syncLeads, getLiveSnapshot };
+module.exports = { syncLeads, getLiveSnapshot, mapLead };
