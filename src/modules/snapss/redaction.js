@@ -65,6 +65,40 @@ const MULTI_PLAN_MAP = {
   599: ['app', 'ultimate'],
 };
 
+// Paliers réels du catalogue. snapPalier() rabat un prix dicté approximatif sur le palier le
+// plus proche, MAIS seulement s'il en est vraiment proche (tolérance 15 €) : "l'offre à 50/60"
+// → 59, tandis qu'un plan_mentionne aberrant ("200 couverts" mal extrait, 1000…) → null (on ne
+// devine JAMAIS un plan hors gamme, cohérent avec le chemin commande qui exige un palier exact).
+const PALIERS = [35, 59, 107, 599];
+function snapPalier(prix) {
+  if (!Number.isFinite(prix) || prix <= 0) return null;
+  const nearest = PALIERS.reduce((best, p) => (Math.abs(p - prix) < Math.abs(best - prix) ? p : best), PALIERS[0]);
+  return Math.abs(nearest - prix) <= 15 ? nearest : null;
+}
+// Palier cité dans une note libre : on EXIGE un mot d'offre juste avant le nombre
+// ("offre à 59", "pack 107", "plan à 35"). Sans ce contexte, un "35 rue", "59 ans", un numéro
+// de téléphone ou le département 59 seraient pris à tort pour un prix (bug revue C1).
+const PRIX_RE = /\b(?:offre|plan|pack|forfait|formule|abonnement|tarif|prix)\b.{0,20}?\b(35|59|107|599)\b/i;
+
+/**
+ * Plan évoqué AVEC ce prospect, pour ne pas retomber sur le 35 par défaut quand un prix
+ * précis a été discuté. Ordre de fiabilité :
+ *  1. plan_mentionne (champ structuré extrait du vocal) → rabattu sur le palier proche, sinon ignoré ;
+ *  2. sinon un palier cité APRÈS un mot d'offre dans la note fondateurs / le résumé de l'appel
+ *     (leads analysés avant l'existence de plan_mentionne).
+ * @returns {number|null} un palier (35|59|107|599) ou null si aucun plan évoqué
+ */
+function planFromContext(a) {
+  if (!a || typeof a !== 'object') return null;
+  if (a.plan_mentionne != null) {
+    const p = snapPalier(Number(a.plan_mentionne));
+    if (p) return p;
+  }
+  const texte = `${a.note_fondateurs || ''} ${a.resume_factuel || ''}`;
+  const m = texte.match(PRIX_RE);
+  return m ? Number(m[1]) : null; // m[1] = palier déjà valide
+}
+
 /**
  * Offre unique à mentionner. Plan par défaut = lite start (35 €) ; on ne monte en
  * gamme que si l'analyse dit que le prospect a amené le sujet (offre_suggeree =
@@ -235,7 +269,14 @@ async function genererBrouillon(type, callAnalysis, lead, closerName, options = 
   if (!closerName || !closerName.trim()) {
     throw new Error('closerName requis : à résoudre depuis le closer_id lié à l\'appel, jamais de signature par défaut');
   }
-  const plansForces = options.plansForces || (options.planForce ? [options.planForce] : []);
+  let plansForces = options.plansForces || (options.planForce ? [options.planForce] : []);
+  // Aucun plan forcé par la commande → présenter LE plan évoqué avec ce prospect (pas le 35
+  // par défaut) si l'analyse/la note en mentionne un. Un prix explicitement tapé par le closer
+  // (plansForces non vide) reste prioritaire ; le 35 par défaut ne sert que si rien n'est évoqué.
+  if (plansForces.length === 0) {
+    const ctx = planFromContext(callAnalysis);
+    if (ctx) plansForces = [ctx];
+  }
   const offres = choisirOffres(callAnalysis || {}, plansForces);
 
   try {
@@ -267,4 +308,4 @@ function genererRecap(callAnalysis, lead, closerName, options) {
   return genererBrouillon('recap', callAnalysis, lead, closerName, options);
 }
 
-module.exports = { genererCodePromo, genererRecap, choisirLevierPromo, choisirOffre, choisirOffres };
+module.exports = { genererCodePromo, genererRecap, choisirLevierPromo, choisirOffre, choisirOffres, planFromContext, snapPalier };
