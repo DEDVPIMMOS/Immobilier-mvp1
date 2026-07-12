@@ -275,21 +275,17 @@ async function buildDraftReply(type, prospect, options = {}) {
   if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
   else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
 
-  // Lien wa.me pré-rempli (n'envoie rien : Arthur clique et valide l'envoi lui-même).
+  // Lien wa.me COMPLET et direct (n'envoie rien : Arthur clique et valide l'envoi lui-même).
+  // On n'utilise PLUS le shortener maison (/w/<code>) : il ajoutait une page web intermédiaire
+  // qui cassait la fluidité. wa.me/<num>?text=<message encodé> ouvre la conversation directement,
+  // message pré-rempli, sans page de choix. (La route /w/<code> et la table short_links restent en
+  // place mais inutilisées ici, au cas où on revienne plus tard à un vrai bouton natif.)
   // Envoyé dans un SECOND message pour ne pas polluer le texte du brouillon avec l'URL.
   const lien = waLink(prospect.telephone, draft);
   let linkMessage = null;
   if (lien) {
-    // Raccourci maison (https://…/w/<code>) pour ne pas afficher l'URL wa.me géante. Best-effort :
-    // si la table short_links n'existe pas encore / Supabase KO → on garde le lien complet.
-    let affiche = lien;
-    try {
-      const { createShortLink } = require('./shortener');
-      const court = await createShortLink(lien);
-      if (court) affiche = court;
-    } catch (e) { /* dégradation : lien complet */ }
     const prenom = prospect.nom_contact ? String(prospect.nom_contact).split(/\s+/)[0] : 'le prospect';
-    linkMessage = `🔗 Lien direct pour envoyer à ${prenom} :\n${affiche}`;
+    linkMessage = `🔗 Lien direct pour envoyer à ${prenom} :\n${lien}`;
   } else {
     notes.push('ℹ️ Pas de numéro pour ce lead, lien wa.me indisponible.');
   }
