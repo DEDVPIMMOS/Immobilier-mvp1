@@ -104,7 +104,7 @@ function planFromContext(a) {
  * ne demande de l'enlever.
  * @param {number[]} plansForces - paliers à présenter (vide → palier par défaut 35)
  * @param {boolean} appSuppressed - une retouche demande de ne pas parler de l'app
- * @returns {{ litePaliers: Array<{prix,cartes,notifs,scanners}>, appOption: {setup,featuresCles}|null }}
+ * @returns {{ litePaliers: Array<{prix,cartes,notifs,scanners}>, appOption: {setup,features}|null }}
  */
 function buildOffreData(plansForces, appSuppressed) {
   const demandes = (Array.isArray(plansForces) ? plansForces : []).filter((p) => catalog.paliers[p]);
@@ -113,7 +113,7 @@ function buildOffreData(plansForces, appSuppressed) {
   const maxPrix = litePaliers.reduce((m, p) => Math.max(m, p.prix), 0);
   const ao = catalog.appOption;
   const appOption = (!appSuppressed && maxPrix >= ao.disponibleAPartirDe)
-    ? { setup: ao.setup, featuresCles: ao.featuresCles }
+    ? { setup: ao.setup, features: ao.featuresOption }
     : null;
   return { litePaliers, appOption };
 }
@@ -136,11 +136,11 @@ function buildSystemPrompt(type, closerName, offreData, retouches) {
   // MODÈLE PRODUIT : le corps du recap présente TOUJOURS le socle LITE. L'app est une OPTION,
   // jamais une caractéristique du palier. Ses features (géoloc, campagnes…) NÉCESSITENT l'app.
   const consigneFormule = hasAppOption
-    ? 'FORMULE : le CORPS du recap présente le palier en version LITE UNIQUEMENT — carte de fidélité dans le Wallet, notifications push, flyer personnalisé avec QR code, scanner, et le volume du palier. Les features de l\'app (notifications géolocalisées, campagnes marketing, fidélité ou menu in-app, jeux) NE vont JAMAIS dans le corps. L\'app se propose SÉPARÉMENT, en UNE seule courte phrase d\'option placée à la fin (voir OPTION APP).'
+    ? 'FORMULE : le CORPS du recap présente le palier en version LITE UNIQUEMENT — carte de fidélité dans le Wallet, notifications push, flyer personnalisé avec QR code, scanner, et le volume du palier. Les features de l\'app (notifications géolocalisées, campagnes marketing, fidélité ou menu in-app, jeux) NE vont JAMAIS dans le corps. L\'app se propose SÉPARÉMENT, dans un court paragraphe d\'option placé à la fin (voir OPTION APP pour sa longueur et son contenu).'
     : 'FORMULE : version LITE STRICTE — carte Wallet + notifications push + flyer/QR + scanner + volume du palier, rien d\'autre. Ne mentionne JAMAIS l\'app ni AUCUNE de ses features (notifications géolocalisées, campagnes marketing, fidélité in-app, menu in-app, jeux), ni dans le corps, ni ailleurs, même pas en option.';
 
   const blocOptionApp = (type === 'recap' && hasAppOption) ? `
-- OPTION APP (à placer APRÈS le corps lite et AVANT la clôture) : UNE seule phrase courte, l'app comme une POSSIBILITÉ jamais imposée. Format imposé : "si tu veux aller plus loin, il y a aussi une appli perso en option, ${offreData.appOption.setup} € de mise en place une fois, qui débloque [1-2 features clés fournies]". Le montant du setup (${offreData.appOption.setup} €) figure dans la phrase (sauf si une retouche demande de ne pas le mentionner) — c'est le SEUL chiffre ici (pas de nombre de campagnes). Ne développe pas les features.` : '';
+- OPTION APP (à placer APRÈS le corps lite et AVANT la clôture) : 2 à 3 phrases courtes (PAS une seule) présentant l'app comme une POSSIBILITÉ (jamais imposée) qui donnent une VRAIE image de ce qu'elle apporte. L'idée à faire passer : l'app c'est TA VITRINE DIGITALE. Ancre-la d'abord sur "une appli à ton image, avec ton menu et tes actualités", PUIS ce qu'elle débloque : la fidélité visible directement dans l'app, les campagnes marketing (avis Google, follow Insta), les notifications géolocalisées. Langage concret, PAS une liste sèche de 2 features techniques — le prospect doit comprendre que c'est sa vitrine (menu, actus, fidélité, campagnes), pas juste "géoloc + campagnes". Mentionne le setup une fois (${offreData.appOption.setup} €), sauf si une retouche demande de ne pas le mettre. Reste clair sans surcharger (2-3 phrases max) ; aucun nombre de campagnes.` : '';
 
   const blocMulti = (type === 'recap' && multi) ? `
 - PLUSIEURS PALIERS : présente-les comme des options lite (du moins cher au plus cher), une phrase courte chacun avec le prix et le volume ("à 59 €, t'as 115 cartes ; à 107 €, tu montes à 235"). Ne compare PAS toutes les specs, juste le prix et le volume qui monte.` : '';
@@ -159,7 +159,7 @@ Exigences pour un récap — LÉGER et percutant, surtout PAS un inventaire (c'e
 - RYTHME : des phrases COURTES qui rebondissent. INTERDIT les longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à". Coupe. Esprit : "Le SMS, tu le payais à l'unité. La notif, c'est compris."${blocMulti}${blocOptionApp}
 - TERMINE SEC : la DERNIÈRE phrase est COURTE = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). AUCUNE formule creuse ("j'ai hâte", "au plaisir de collaborer", "ravi de").` : '';
 
-  const budgetPhrases = type === 'recap' ? '4 à 6 phrases maximum (plus une courte phrase d\'option app si applicable)' : '4 à 6 phrases maximum';
+  const budgetPhrases = type === 'recap' ? '4 à 5 phrases pour le corps lite (plus, si l\'option app s\'applique, 2 à 3 courtes phrases pour ce paragraphe)' : '4 à 6 phrases maximum';
 
   return `Tu es l'assistant de rédaction de ${closerName}, commercial chez Snapss (programme de fidélité digitale pour les commerces). Tu rédiges un BROUILLON de message WhatsApp destiné au prospect, envoyé depuis le numéro de ${closerName}, qui le relira avant envoi.
 
@@ -203,7 +203,7 @@ function buildUserPrompt(type, callAnalysis, lead, offreData, instruction) {
   }
   lignes.push(`ESSAI GRATUIT : ${catalog.essaiGratuit}`);
   if (type === 'recap' && offreData.appOption) {
-    lignes.push(`OPTION APP (à présenter en UNE courte phrase séparée à la fin, comme une possibilité — JAMAIS dans le corps lite) : appli personnalisée en option, ${offreData.appOption.setup} € de mise en place une fois, débloque notamment ${offreData.appOption.featuresCles.join(' et ')}.`);
+    lignes.push(`OPTION APP (à présenter en 2-3 phrases séparées à la fin, comme une possibilité — JAMAIS dans le corps lite) : l'app = la vitrine digitale du commerce, ${offreData.appOption.setup} € de mise en place une fois. Ce qu'elle apporte (grandes lignes à expliquer, pas à lister sèchement) : ${offreData.appOption.features.join(' ; ')}.`);
   }
 
   if (type === 'code_promo') {

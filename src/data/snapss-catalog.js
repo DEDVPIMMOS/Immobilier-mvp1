@@ -26,16 +26,14 @@ module.exports = {
   appOption: {
     setup: 300,
     disponibleAPartirDe: 59,
-    // 1-2 features clés à citer quand on présente l'app en option (les plus vendeuses).
-    featuresCles: ['les notifications géolocalisées', 'les campagnes marketing'],
-    // Panorama complet (débloqué par l'app) — pour référence, pas à empiler dans un recap.
-    featuresCompletes: [
-      'une application personnalisée à ton enseigne',
-      'les notifications géolocalisées (offre auto quand le client passe à proximité)',
-      'les campagnes marketing (avis Google 5 étoiles, follow Insta, etc.)',
-      'le programme de fidélité visible dans l\'app',
-      'le menu et les actualités du commerce dans l\'app',
-      'la roue de la fortune et les jeux communautaires',
+    // Grandes lignes à donner quand on présente l'app en option : l'idée = TA VITRINE DIGITALE
+    // (l'app à ton image + fidélité + campagnes + géoloc), pas une liste sèche de 2 features.
+    // Seule liste de features consommée par le recap (source unique — pas de doublon à maintenir).
+    featuresOption: [
+      'une application à ton image, avec ton menu et tes actualités',
+      'un programme de fidélité visible directement dans l\'app',
+      'les campagnes marketing (avis Google, follow Insta)',
+      'les notifications géolocalisées',
     ],
   },
 
