@@ -280,8 +280,16 @@ async function buildDraftReply(type, prospect, options = {}) {
   const lien = waLink(prospect.telephone, draft);
   let linkMessage = null;
   if (lien) {
+    // Raccourci maison (https://…/w/<code>) pour ne pas afficher l'URL wa.me géante. Best-effort :
+    // si la table short_links n'existe pas encore / Supabase KO → on garde le lien complet.
+    let affiche = lien;
+    try {
+      const { createShortLink } = require('./shortener');
+      const court = await createShortLink(lien);
+      if (court) affiche = court;
+    } catch (e) { /* dégradation : lien complet */ }
     const prenom = prospect.nom_contact ? String(prospect.nom_contact).split(/\s+/)[0] : 'le prospect';
-    linkMessage = `🔗 Lien direct pour envoyer à ${prenom} :\n${lien}`;
+    linkMessage = `🔗 Lien direct pour envoyer à ${prenom} :\n${affiche}`;
   } else {
     notes.push('ℹ️ Pas de numéro pour ce lead, lien wa.me indisponible.');
   }

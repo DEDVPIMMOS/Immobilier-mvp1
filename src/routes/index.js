@@ -12,6 +12,7 @@ router.use(require('./pages'));
 router.use(require('../modules/cron/health'));
 router.use(require('../modules/whatsapp/routes'));
 router.use(require('../modules/leads/intake'));
+router.use(require('../modules/snapss/short-route')); // GET /w/:code → 302 wa.me (shortener recap)
 
 // Dialer Twilio snapss (webhooks publics signés + /api/calls protégé X-Admin-Secret)
 router.use(require('../modules/dialer/routes'));
