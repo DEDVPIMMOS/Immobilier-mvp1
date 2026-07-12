@@ -1,3 +1,21 @@
+# DEPLOY_LOG — Session 2026-07-12 (nuit+) : recap revient au lien wa.me direct (shortener abandonné)
+
+> origin/mvp2 uniquement · code Joachim intouché · tests montrés avant commit · pull fait avant commit.
+
+## Recap : retour au lien wa.me COMPLET et direct (abandon du shortener)
+Le shortener `/w/<code>` ajoutait une page web intermédiaire qui cassait la fluidité. Le recap
+réaffiche désormais le **lien wa.me complet** (`wa.me/<num>?text=<message encodé>`), qui ouvre la
+conversation directement, message pré-rempli, sans page de choix.
+- `redaction-command.js` (buildDraftReply) : suppression de l'appel `createShortLink` → le lien
+  affiché est le wa.me complet. **Plus aucune entrée `short_links` créée** par le recap.
+- Route `/w/<code>` + table `short_links` **laissées en place mais inactives** (au cas où on revienne
+  plus tard à un vrai bouton natif).
+- **Encodage vérifié** (test déterministe + génération réelle) : accents (%C3%A9), sauts de ligne
+  (%0A), € (%E2%82%AC), & (%26), guillemets — tout arrive intact au décodage. Numéro normalisé (33…).
+- Pull fait avant commit (commit d'un autre agent `e58336b` récupéré : mapping RDV rdvAt→rdv_datetime).
+
+---
+
 # DEPLOY_LOG — Session 2026-07-12 (nuit) : shortener deep-link + paragraphe app
 
 > origin/mvp2 uniquement · code Joachim intouché · tests montrés avant commit · revue faite.
