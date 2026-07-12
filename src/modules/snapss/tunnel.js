@@ -270,26 +270,21 @@ async function handleTunnelTextInner(from, text) {
       session.tunnel_recap = { ...rec, retouches: [] };
       await saveSession(from, session);
       await sendTextMessage(from, '✍️ Je rédige le recap…').catch(() => {});
-      const ok = await genRecapLocked(from, rec.leadId, []);
-      if (!ok) { // génération KO → pas de boucle de retouche sur du vide, on avance
-        const fresh = await getSession(from); // recharge : l'état a pu bouger pendant la génération
-        if (fresh.state === 'tunnel_retouche_recap') {
-          fresh.state = 'idle';
-          delete fresh.tunnel_recap;
-          await saveSession(from, fresh);
-          await finishRepondu(from);
-        }
-      }
+      // KO → message géré par envoyerRecap ; on RESTE dans la boucle (état déjà tunnel_retouche_recap) :
+      // l'utilisateur réessaie en redisant sa demande, ou « c'est bon »/bouton pour avancer. Jamais bloqué.
+      await genRecapLocked(from, rec.leadId, []);
       return true;
     }
     if (NO_RE.test(t)) {
       session.state = 'idle';
       delete session.tunnel_recap;
+      delete session.pending_retouche;
+      delete session.pending_redaction;
       await saveSession(from, session);
       await finishRepondu(from);
       return true;
     }
-    await sendTextMessage(from, 'Recap ? réponds « oui » ou « non ».').catch(() => {});
+    await sendTextMessage(from, 'Recap ? clique « ✅ Oui, un recap » / « ⏭️ Non, suivant », ou réponds « oui » / « non ».').catch(() => {});
     return true;
   }
 
@@ -348,12 +343,21 @@ async function envoyerRecap(from, leadId, retouches = []) {
     if (!p) return false;
     const { buildDraftReply } = require('./redaction-command');
     const draft = await buildDraftReply('recap', p, { retouches });
-    if (draft && draft.reply) await sendTextMessage(from, draft.reply).catch(() => {});
-    if (draft && draft.linkMessage) await sendTextMessage(from, draft.linkMessage).catch(() => {});
-    return !!(draft && draft.ok);
+    if (!draft || !draft.ok) { // KO : message UNIQUE et cohérent — on reste dans la boucle, jamais bloqué
+      await sendTextMessage(from, '⚠️ La rédaction du recap a échoué. Redis ta demande pour réessayer, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
+      return false;
+    }
+    if (draft.reply) await sendTextMessage(from, draft.reply).catch(() => {});
+    if (draft.linkMessage) await sendTextMessage(from, draft.linkMessage).catch(() => {});
+    // Sortie CLAIRE sous le brouillon : un clic avance au lead suivant. La retouche (texte
+    // ou vocal) reste possible en parallèle — la boucle ne doit jamais empêcher d'avancer.
+    await sendQuickReplyButtons(from, '👉 Valide pour passer au lead suivant, ou dicte/écris une modif.', [
+      { id: `tunnel_recapok_${leadId}`, title: '✅ Valider et suivant' },
+    ]).catch(() => {});
+    return true;
   } catch (e) {
     console.error('[tunnel] recap KO:', e.message);
-    await sendTextMessage(from, '⚠️ Recap impossible (voir logs).').catch(() => {});
+    await sendTextMessage(from, '⚠️ Recap impossible (voir logs). Redis ta demande, ou « c\'est bon » pour le suivant.').catch(() => {});
     return false;
   }
 }
@@ -397,6 +401,10 @@ async function appliquerRetoucheRecap(from, session, texte) {
   if (abandon || RECAP_VALIDE_RE.test(t)) { // sortie de boucle → avance au lead suivant
     session.state = 'idle';
     delete session.tunnel_recap;
+    // Filet : purge tout résidu d'état de la rédaction à la demande (attente_retouche_redaction)
+    // pour qu'aucune "attente de retouche" fantôme ne bloque le lead suivant.
+    delete session.pending_retouche;
+    delete session.pending_redaction;
     await saveSession(from, session);
     await sendTextMessage(from, abandon
       ? 'OK, on garde le dernier brouillon tel quel.'
@@ -409,8 +417,7 @@ async function appliquerRetoucheRecap(from, session, texte) {
   session.tunnel_recap = { ...rec, retouches };
   await saveSession(from, session); // persiste AVANT la régénération (si Groq est lent/KO, l'instruction n'est pas perdue)
   await sendTextMessage(from, '✍️ Je retouche…').catch(() => {});
-  const ok = await genRecapLocked(from, rec.leadId, retouches);
-  if (!ok) await sendTextMessage(from, 'Réessaie ta modif, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
+  await genRecapLocked(from, rec.leadId, retouches); // KO → message géré par envoyerRecap (on reste dans la boucle)
 }
 
 /**
@@ -472,9 +479,9 @@ async function handleRecapOuiNonVocal(msg) {
 // t.ids[0]===leadId et avancent deux fois (revue TOCTOU).
 const _tunnelBtnInFlight = new Set();
 
-/** tunnel_repondu_ / tunnel_nrp_ / tunnel_passer_ <leadId>. Verrouillé par `from`. */
+/** tunnel_repondu_/nrp_/passer_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
 async function handleTunnelButton(from, buttonId) {
-  if (!/^tunnel_(repondu|nrp|passer)_/.test(buttonId)) return;
+  if (!/^tunnel_(repondu|nrp|passer|recap(oui|non|ok))_/.test(buttonId)) return;
   if (_tunnelBtnInFlight.has(from)) { console.warn('[tunnel] clic ignoré (déjà en cours):', from); return; }
   _tunnelBtnInFlight.add(from);
   try { return await handleTunnelButtonInner(from, buttonId); }
@@ -482,6 +489,14 @@ async function handleTunnelButton(from, buttonId) {
 }
 
 async function handleTunnelButtonInner(from, buttonId) {
+  // Boutons du recap (oui / non / valider-et-suivant) → équivalents texte, routés vers la
+  // logique de handleTunnelText déjà vérifiée (états, verrous, avancée, purge d'état).
+  const rec = buttonId.match(/^tunnel_recap(oui|non|ok)_/);
+  if (rec) {
+    const equiv = { oui: 'oui', non: 'non', ok: "c'est bon" }[rec[1]];
+    return handleTunnelText(from, equiv);
+  }
+
   const m = buttonId.match(/^tunnel_(repondu|nrp|passer)_(.+)$/);
   if (!m) return;
   const action = m[1];
@@ -597,13 +612,16 @@ async function handleRepondVocal(msg, session) {
   trieur.patchCacheLead(leadId, patch);
   await sendTextMessage(from, `✅ ${prospectLabel(p)} traité${crmBits}.`).catch(() => {});
 
-  // Proposition de recap (oui/non) — l'avancée au lead suivant se fait après la réponse.
+  // Proposition de recap (2 boutons) — l'avancée au lead suivant se fait après la réponse.
   session.state = 'tunnel_attente_recap';
   session.tunnel_recap = { leadId, callId: result.callId };
   delete session.tunnel_lead_id;
   await saveSession(from, session);
   const prenom = p.nom_contact ? String(p.nom_contact).split(/\s+/)[0] : 'ce lead';
-  await sendTextMessage(from, `Besoin d'un recap pour ${prenom} ? (oui / non)`).catch(() => {});
+  await sendQuickReplyButtons(from, `Besoin d'un recap pour ${prenom} ?`, [
+    { id: `tunnel_recapoui_${leadId}`, title: '✅ Oui, un recap' },
+    { id: `tunnel_recapnon_${leadId}`, title: '⏭️ Non, suivant' },
+  ]).catch(() => {});
   return true;
 }
 

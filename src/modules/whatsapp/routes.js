@@ -505,11 +505,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
         // evite qu'un "recap pour ..." soit avale comme un nom d'entreprise par la
         // confirmation de lead post-appel (et parte en boucle). handleRedactionCommand
         // se garde lui-meme (TRIGGER_RE) et renvoie false si ce n'est pas une commande.
-        // EXCEPTION : pendant les états recap du tunnel, un texte contenant « recap » est une
-        // réponse au flux EN COURS (« rends le recap plus court », « oui recap ») — pas une nouvelle
-        // commande. La préemption rédaction est suspendue (sinon generateAndSend écraserait l'état
-        // tunnel via attente_retouche_redaction et le sprint resterait orphelin).
-        if (session.state !== 'tunnel_retouche_recap' && session.state !== 'tunnel_attente_recap') {
+        // EXCEPTION : pendant un flux tunnel actif (attente du vocal Répondu, question recap, boucle
+        // de retouche), un texte contenant « recap » est une réponse au flux EN COURS (« rends le
+        // recap plus court », « oui recap ») — pas une nouvelle commande. La préemption rédaction est
+        // suspendue (sinon generateAndSend, sur match exact, écraserait l'état tunnel via
+        // attente_retouche_redaction et le sprint resterait orphelin). handleTunnelText gère ces états.
+        const TUNNEL_STATES = ['attente_vocal_repondu', 'tunnel_attente_recap', 'tunnel_retouche_recap'];
+        if (!TUNNEL_STATES.includes(session.state)) {
           if (await handleRedactionCommand(from, cleaned)) return;
         }
         // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap, boucle retouche.
