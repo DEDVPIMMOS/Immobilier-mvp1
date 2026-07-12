@@ -1,3 +1,56 @@
+# DEPLOY_LOG — Session 2026-07-12 : 4 corrections tunnel/recap (⏸️ EN ATTENTE DE TON GO)
+
+> Règles : origin/mvp2 uniquement · code Joachim intouché · CRM WRITE_MODE=on · **rien commité**
+> (tu as dit « montre-moi les tests avant tout commit »). Tests montrés ci-dessous, revue faite.
+
+## État : implémenté + testé + revu, **NON commité** (attend ton go)
+9 fichiers en working tree (aucun commit) : redaction.js, redaction-command.js, tunnel.js,
+routes.js, routes/index.js, .env.example + 3 nouveaux (shortener.js, short-route.js, migration 023).
+
+### C1 — Le recap présente LE bon plan (fini le 35 par défaut) — ✅ testé
+`redaction.js` : `planFromContext(analysis)` → lit `plan_mentionne` (rabattu sur le palier proche,
+**borné** : 200/1000 → ignoré), sinon un palier cité **après un mot d'offre** dans la note/résumé.
+Priorité : prix tapé dans la commande > plan évoqué > défaut 35. **Test réel** : Carole (RDV pour
+l'offre 59€, plan_mentionne=59) → recap en **59€ de bout en bout, jamais 35€**. Non-régression :
+lead sans plan → 35€.
+
+### C2 — Levier promo = GESTE du closer, pas un acquis — ✅ testé
+`redaction.js` (prompt) : tout cadeau (cartes/semaine/mois offert) formulé « je m'arrange pour
+t'offrir… », sobre, sans survente ; **scindé du contenu du plan** (les cartes/notifs du plan restent
+énoncées normalement) ; jamais de cadeau/chiffre **inventé**. **Test réel** : retouche « je lui offre
+50 cartes » → « Je t'ajoute 50 cartes » (geste), 115 cartes du plan toujours énoncées, zéro survente.
+
+### C3 — La retouche ne bloque plus l'avancée — ✅ testé
+`tunnel.js` + `button-handlers` : question recap en **2 boutons** (Oui / Non-suivant), bouton
+**« ✅ Valider et suivant »** sous chaque brouillon (clic → avance), en plus de la retouche
+texte/vocale. Purge `pending_retouche/redaction` à la sortie (pas de résidu). KO Groq → reste dans
+la boucle (jamais bloqué : « c'est bon »/bouton avance). **Test** : clic Valider → lead suivant,
+état nettoyé ; régressions mémoire + bloc 3 vertes.
+
+### C4 — Shortener maison pour le lien wa.me — ✅ testé (migration à passer)
+`shortener.js` + `short-route.js` (GET /w/:code → 302) + `migration 023` + intégration dans
+`buildDraftReply` (lien court affiché, best-effort). **Chaîne testée** : create → 302 → wa.me ·
+404 inconnu/expiré · dégradation propre si table absente. Durci après revue : cible **wa.me
+uniquement** (anti open-redirect), **timeout 2,5 s** (ne bloque jamais le recap), codes 6-7 chars,
+**rate-limit** par IP sur /w/:code. `PUBLIC_BASE_URL` ajouté à `.env.example` (défaut = URL prod).
+
+### Revue adversariale (11 findings) — tous traités
+🔴 C1 : PRIX_RE captait « 35 rue », « 59 ans », un tel, dept 59 → **exige désormais un mot d'offre**
+avant le nombre (13 cas de faux positifs testés, tous tués) ; snapPalier **borné** (±15 €).
+🔴 C2 : la règle interdisait « X cartes incluses » et débordait sur les cartes DU PLAN → **scindée**
+(cadeau vs contenu du plan) ; plus d'invention de chiffre en multi-plans.
+🟠 C3 : préemption rédaction suspendue aussi en `attente_vocal_repondu` (sinon un « recap … » tapé
+là orphelinait le sprint) ; KO recap cohérent (reste dans la boucle).
+🟠 C4 : timeout DB + validation wa.me (open-redirect) + rate-limit + codes plus longs.
+
+### ⚠️ Ce qui attend TON action
+1. **Ton GO pour committer** (rien n'est commité — tu voulais voir les tests d'abord).
+2. **Migration 023_short_links.sql** à passer dans Supabase (tu la passes toi-même). Tant qu'elle
+   n'est pas passée, le shortener dégrade proprement → le recap affiche le lien wa.me complet.
+3. (Optionnel) définir **PUBLIC_BASE_URL** sur Railway (sinon défaut = URL prod, qui marche).
+
+---
+
 # DEPLOY_LOG — Session autonome 2026-07-11 (soir) : 4 chantiers ImmOS
 
 > Règles : push **origin/mvp2 uniquement** (jamais gitlab) · code Joachim (briefing.js/assistant.js)
