@@ -1,4 +1,42 @@
-# DEPLOY_LOG — Session 2026-07-12 : 4 corrections tunnel/recap (⏸️ EN ATTENTE DE TON GO)
+# DEPLOY_LOG — Session 2026-07-12 (soir) : refonte modèle produit du recap
+
+> origin/mvp2 uniquement · code Joachim intouché · CRM WRITE_MODE=on · tests montrés avant commit.
+
+## Refonte recap : modèle lite/app + retouche de contenu + allègement — ✅ commité + poussé
+Fichiers : `src/data/snapss-catalog.js` (restructuré) + `src/modules/snapss/redaction.js` (réécrit).
+
+### Modèle produit (structuré dans le catalogue)
+- `paliers` {35,59,107,599} = **socle LITE** (carte Wallet + push + flyer/QR + scanner + volume),
+  vendable seul, **sans setup**.
+- `appOption` = **OPTION** dès 59 € (+300 € setup) qui débloque géoloc, campagnes, fidélité/menu
+  in-app, jeux. Ces features **nécessitent l'app** → jamais dans un corps lite.
+
+### Point 1 — recap LITE par défaut + app en OPTION (testé Groq réel)
+- Corps = lite uniquement. App proposée en **une phrase d'option à la fin** (setup 300 + 1-2
+  features clés), seulement si palier ≥ 59 €. Palier 35 € → **aucune** mention d'app.
+- Iris (107 €) : corps lite + option app (géoloc/campagnes/300€) séparée. Sophie (35 €) : zéro app.
+
+### Point 2 — retouche de contenu respectée (testé Groq réel)
+- Détection **ON/OFF réversible** (`retoucheAppIntent`, dernier signal gagne) : « pas d'app » /
+  « que du lite » / « trop cher l'app » → app retirée des DONNÉES ; « remets l'app » → app revient.
+  OFF testé avant ON, patterns précis (négation collée à l'app) → n'inverse plus une consigne
+  contenant un « pas » sans rapport.
+- Prompt renforcé : « RETIRER = disparaît entièrement » ; règles dures (setup/prix) rendues
+  **surpassables par une retouche**.
+
+### Point 3 — allègement (testé Groq réel)
+- 2-3 bénéfices max, **1** exemple de notif, **un seul** chiffre (90 %), 4-6 phrases. Fini
+  l'empilement (90 % + 6x + fréquence + volumes).
+
+### Revue adversariale (6 findings) — tous traités
+🔴 La détection app (regex) inversait l'intention du closer (« remets l'app » supprimée) et
+n'était pas réversible → refonte **ON/OFF dernier-gagne**, patterns précis. **26 cas unitaires**
+verts (tous les faux positifs ET faux négatifs de la revue). 🟠 Règles dures setup/prix →
+surpassables par retouche. 🔵 Donnée morte `campagnesParPalier` supprimée.
+
+---
+
+# DEPLOY_LOG — Session 2026-07-12 : 4 corrections tunnel/recap (livrées, voir plus bas)
 
 > Règles : origin/mvp2 uniquement · code Joachim intouché · CRM WRITE_MODE=on · **rien commité**
 > (tu as dit « montre-moi les tests avant tout commit »). Tests montrés ci-dessous, revue faite.
