@@ -1,3 +1,33 @@
+# DEPLOY_LOG — Session 2026-07-12 (nuit) : shortener deep-link + paragraphe app
+
+> origin/mvp2 uniquement · code Joachim intouché · tests montrés avant commit · revue faite.
+
+## Point 1 — le lien court ouvre l'app directement (fini la page de choix wa.me)
+`src/modules/snapss/short-route.js`. Cause réelle : ce n'était PAS api.whatsapp.com (le code
+utilise déjà wa.me) mais le **302 vers la page web wa.me** qui affiche « Continuer vers WhatsApp »
+(surtout dans le navigateur in-app). Correctif : la route sert une mini-page qui déclenche le
+schéma natif **`whatsapp://send?phone=…&text=…`** (ouvre l'app direct, aucune page de choix), avec
+**repli `wa.me`** pour desktop/app absente. Cible stockée = wa.me (inchangé). Testé : la page
+contient le deep-link + le repli, numéro+message encodés (round-trip OK), échappement HTML/JS, 404
+sur code inconnu. **À vérifier sur ton téléphone** (rendu device-dépendant, mécanisme correct).
+Revue : repli **annulé** si l'app prend la main (blur/visibilitychange/pagehide → pas de wa.me
+même sur desktop-avec-app) ; **noindex** (meta + X-Robots-Tag) car la page porte le tel+pitch (PII) ;
+`parseWa` en égalité de host exacte.
+
+## Point 2 — le paragraphe app explique la vitrine digitale
+`snapss-catalog.js` (featuresOption : app à ton image + menu/actus + fidélité in-app + campagnes +
+géoloc) + `redaction.js` (blocOptionApp : 2-3 phrases qui donnent une vraie image, pas une liste
+sèche de 2 features). Testé (Iris 107€, 3 tirages) : le paragraphe couvre menu/actus + fidélité +
+campagnes + géoloc + setup 300. Retouche « parle pas de l'app, il est pas intéressé » → **tout
+disparaît** (app + géoloc + campagnes + in-app), lite pur. Invariant préservé.
+Revue : contradiction « UNE phrase » (consigneFormule) vs « 2-3 phrases » (blocOptionApp) **corrigée** ;
+budget de phrases mis à jour ; donnée morte `featuresCompletes` supprimée.
+
+**Revue adversariale (5 findings) — tous traités** (1 bug de contradiction prompt, 1 edge repli
+desktop, 3 nits : noindex, budget périmé, code mort).
+
+---
+
 # DEPLOY_LOG — Session 2026-07-12 (soir) : refonte modèle produit du recap
 
 > origin/mvp2 uniquement · code Joachim intouché · CRM WRITE_MODE=on · tests montrés avant commit.
