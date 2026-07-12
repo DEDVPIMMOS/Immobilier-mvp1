@@ -171,7 +171,7 @@ function buildSystemPrompt(type, closerName, offres, retouches) {
 - Le palier au-dessus (107 €) = deux fois plus de campagnes (10 au lieu de 5) et tu passes à 235 cartes, pour un commerce qui veut pousser plus fort.
 - Le VOLUME DE CARTES se dit à chaque palier, mais formulé comme une PROGRESSION ("tu montes à 115", "tu passes à 235") : un bénéfice de la montée, jamais une caractéristique sèche isolée. Cartes et campagnes sont les DEUX chiffres qui portent la montée en gamme.
 - Les notifications push restent SECONDAIRES dans la comparaison : ne détaille PAS 500 / 2000 / 5000. Les chiffres fins d'un plan (notifs, scanners) ne se donnent QUE si le prospect choisit CE plan, pas dans la comparaison des trois. La comparaison reste sur ce que chaque palier APPORTE.
-- UN SEUL levier promo, cohérent, JAMAIS un par plan (pas de "50 cartes avec le lite et 100 avec l'app" en même temps). Mentionne-le une seule fois, rattaché au geste global ("pour te lancer je t'offre des cartes en plus le premier mois"), sans le décliner par palier.` : '';
+- Un éventuel cadeau ne se mentionne QUE s'il t'est fourni dans les données : alors une seule fois, comme un geste personnel et global ("je m'arrange pour te faire un petit plus pour te lancer"), jamais un par palier. Si aucun cadeau n'est fourni, n'en invente pas.` : '';
 
   // Exigences de FOND propres au récap : registre, mécanisme, illustration, rythme, fin sèche.
   const exigencesRecap = type === 'recap' ? `
@@ -194,6 +194,9 @@ ${consigneApp}${exigencesRecap}
 
 Règles de style, toutes obligatoires :
 - Français naturel, chaleureux et professionnel. ${budgetPhrases}. Texte fluide, aucune liste à puces, aucun emoji.
+- PRIX EXPLICITE : écris TOUJOURS le montant mensuel du/des plan(s) présenté(s) en toutes lettres (ex. "59 € par mois", "l'offre à 59 €"). N'écris JAMAIS seulement "l'offre lite", "cette offre" ou "notre formule" sans le prix : le prospect doit lire le montant à côté du contenu.
+- CADEAU / GESTE COMMERCIAL — s'applique UNIQUEMENT à un cadeau réellement fourni (donnée LEVIER PROMO, ou consigne explicite du closer : cartes offertes, semaine ou mois offert, remise), JAMAIS au contenu normal du plan. Présente ce cadeau comme un GESTE que TU fais personnellement, et rattache-le TOUJOURS à un motif sobre ("pour te lancer", "pour démarrer", "pour bien commencer") — jamais un "je t'ajoute X cartes" sec, sans raison. Formule "je m'arrange pour t'offrir X pour te lancer", "je te mets une semaine cadeau pour démarrer". Pas comme un dû ("tu as droit à", "c'est inclus d'office"). Reprends son chiffre TEL QU'IL T'EST DONNÉ ; n'invente JAMAIS un cadeau ni son montant : si aucun cadeau n'est fourni dans les données, n'en mentionne AUCUN. Reste SOBRE : interdit d'en rajouter ("exceptionnellement", "rien que pour toi", "offre unique", "juste pour toi"), aucune survente.
+- NE CONFONDS PAS ce cadeau avec le CONTENU DU PLAN : les cartes et notifications que le plan fournit pour son prix (ex. "65 cartes et 500 notifications par mois") sont ce que le plan comprend — ça se dit normalement et TOUJOURS, ce n'est pas un cadeau et il ne faut pas le requalifier en geste offert.
 - N'utilise jamais le caractère — dans ta réponse.
 - Interdits : "Super", "Génial", "Top", "Chouette", "N'hésitez pas".
 - Un seul chiffre clé STATISTIQUE maximum (taux de lecture, fréquence d'achat…) ; les prix et contenus des offres fournis ne comptent pas dans cette limite.
