@@ -45,8 +45,14 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
 }
 
 STATUTS (valeurs machine, dans l'ordre du pipeline) : NOUVEAU, APPELER, NRP_1, NRP_2, NRP_3, RDV_PRIS, NO_SHOW, DEMO_FAITE, A_CLOSER, GAGNE, PERDU.
-- NRP_N = nombre de tentatives sans réponse (Arthur dit "pas répondu" / "messagerie"). Si Arthur dit juste "pas de réponse" sans préciser, propose NRP_1.
-- RDV_PRIS = un rendez-vous/démo est calé. NO_SHOW = le prospect n'est pas venu au RDV. DEMO_FAITE = la démo a eu lieu. A_CLOSER = prêt à signer. GAGNE = client signé. PERDU = abandon/refus définitif.
+Choisis le statut. Question préalable OBLIGATOIRE : Arthur a-t-il EU le prospect en ligne dans ce vocal ?
+- NRP_1/2/3 = le prospect n'a PAS décroché (pas de réponse, messagerie, ça sonne dans le vide, ligne occupée). UNIQUEMENT quand Arthur n'a PAS parlé au prospect. Dès qu'il l'a eu en ligne ("je l'ai eu", "il m'a dit…", "il est intéressé", "il doit voir avec…") → JAMAIS NRP, même si un rappel est prévu. "Pas de réponse" sans autre précision → NRP_1.
+- RDV_PRIS = un rendez-vous / une démo est calé avec une HEURE PRÉCISE (jour + heure). Ex : "démo jeudi 15h30", "rendez-vous mardi à 14h", "on se rappelle mardi à 11h". → RDV_PRIS (+ rdv_datetime).
+- APPELER = Arthur doit RAPPELER / relancer le prospect plus tard, SANS heure précise calée. Couvre : un rappel au jour seul sans heure (y compris "on s'est pris un rendez-vous jeudi" si AUCUNE heure n'est dite), "à rappeler la semaine prochaine", "il me rappelle en septembre", "il doit voir avec son associé, on se recontacte". → APPELER (+ date_relance si datable).
+  ⇒ RDV_PRIS vs APPELER se décide UNIQUEMENT sur l'heure : heure précise dite → RDV_PRIS ; pas d'heure → APPELER. (Aligné avec rdv_datetime, rempli seulement quand une heure est dite.)
+- NO_SHOW = le prospect n'est pas venu au RDV. DEMO_FAITE = la démo a eu lieu. A_CLOSER = prêt à signer. GAGNE = client signé. PERDU = abandon/refus définitif.
+- NOUVEAU = lead jamais contacté. JAMAIS le bon statut pour un vocal post-appel (si Arthur raconte une tentative d'appel, c'est au minimum NRP_1).
+Exemples de tri : "il a pas répondu / messagerie" → NRP_1 · "on se rappelle mardi" (sans heure) / "à rappeler la semaine prochaine" / "il me rappelle en septembre" → APPELER · "on se rappelle mardi à 14h" / "démo jeudi 15h" → RDV_PRIS · "il a signé" → GAGNE · "pas intéressé, il laisse tomber" → PERDU.
 
 SECTEURS (grande catégorie) : RESTAURANT, WELLNESS (coiffeur, institut, spa, salon…), AUTRE, SERVICE, RETAIL (boutique). Choisis la plus proche de ce qu'Arthur décrit, sinon null.
 
@@ -228,7 +234,14 @@ async function analyzeTranscript(utterances, now = new Date()) {
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: dateLine + formattedTranscript },
       ],
-      { temperature: 0.1, max_tokens: 8000, json: true, module: 'calls-analyze', timeout: 60000 },
+      // max_tokens 2500 (pas 8000) — dérogation ASSUMÉE à la règle « MAX_TOKENS ≥ 8000 »
+      // (même logique que l'extraction/génération de redaction-command) : Groq compte
+      // input+max_tokens contre le TPM 70b (12 000/min). À 8000, UNE analyse réserve ~11k
+      // → 1 seul appel 70b/minute pour TOUTE l'org ; à 3 closers, tout le reste part en 429
+      // (mesuré en prod le 2026-07-13 au matin : 100 % des analyses basculaient sur le 8b).
+      // Le JSON d'analyse réel fait ~500-800 tokens : 2500 = 3× de marge, et une troncature
+      // improbable donnerait un JSON invalide → analysis null → « redicte », jamais silencieux.
+      { temperature: 0.1, max_tokens: 2500, json: true, module: 'calls-analyze', timeout: 60000 },
     );
 
     const content = extractContent(response);
