@@ -21,6 +21,18 @@ function resolveStatut(detected, current) {
   return i < 0 ? 'NRP_1' : NRP_ORDER[Math.min(i + 1, NRP_ORDER.length - 1)]; // cap NRP_3
 }
 
+/**
+ * Statut à écrire quand le closer clique NRP dans le tunnel (déduction DÉTERMINISTE, aucun LLM —
+ * le clic NRP peut arriver sans vocal). Un lead qui était en RDV_PRIS et ne répond pas = **NO_SHOW**
+ * (rdv manqué), pas une simple tentative NRP. Sinon, incrément NRP normal (NRP_1→2→3).
+ * @param {?string} current - statut courant du prospect
+ * @returns {string} 'NO_SHOW' si RDV_PRIS, sinon le NRP incrémenté
+ */
+function resolveNrpClick(current) {
+  if (current === 'RDV_PRIS') return 'NO_SHOW';
+  return resolveStatut('NRP_1', current);
+}
+
 /** Autorisation d'écriture réelle. off = simulation (défaut). */
 function canWrite(snapssId) {
   const mode = (process.env.SNAPSS_CRM_WRITE_MODE || 'off').toLowerCase();
@@ -153,4 +165,4 @@ async function writeStatut(prospectId, statut, closer) {
   return out;
 }
 
-module.exports = { syncConfirmedCall, resolveStatut, applyLocalScheduling, writeStatut };
+module.exports = { syncConfirmedCall, resolveStatut, resolveNrpClick, applyLocalScheduling, writeStatut };

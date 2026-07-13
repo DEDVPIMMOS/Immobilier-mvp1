@@ -25,7 +25,7 @@ const { getSession } = require('../whatsapp/flows');
 const { saveSession } = require('../whatsapp/session-store');
 const trieur = require('./trieur');
 const { snapssGet } = require('./client');
-const { resolveStatut, applyLocalScheduling, syncConfirmedCall, writeStatut } = require('./crm-sync');
+const { resolveStatut, resolveNrpClick, applyLocalScheduling, syncConfirmedCall, writeStatut } = require('./crm-sync');
 const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
@@ -647,8 +647,11 @@ async function handleTunnelButtonInner(from, buttonId) {
 
   if (action === 'nrp') {
     const p = await safeLoad();
-    const next = resolveStatut('NRP_1', p && p.statut); // NRP_1→2→3, plancher NRP_3 ; jamais PERDU
-    let ligne = `📵 ${p ? prospectLabel(p) : 'Lead'} → ${next}`;
+    // Déduction NO_SHOW : un lead qui était en RDV_PRIS et ne répond pas = rdv manqué (NO_SHOW),
+    // pas une tentative NRP. Déterministe, sans vocal. Sinon incrément NRP_1→2→3 (plancher NRP_3).
+    const next = resolveNrpClick(p && p.statut);
+    const noShow = next === 'NO_SHOW';
+    let ligne = `${noShow ? '🚫' : '📵'} ${p ? prospectLabel(p) : 'Lead'} → ${next}${noShow ? ' (rdv manqué)' : ''}`;
     try {
       const r = await writeStatut(leadId, next, closer); // écrit sous la clé DU closer
       if (!r.simulated) trieur.patchCacheLead(closer, leadId, { statut: next, dernier_appel_at: new Date().toISOString() });
