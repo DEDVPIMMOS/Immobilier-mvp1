@@ -9,6 +9,10 @@ const MODEL_70B = 'llama-3.3-70b-versatile';
 const MODEL_8B = 'llama-3.1-8b-instant';
 const TIMEOUT_70B = 15000;
 const TIMEOUT_8B = 30000;
+// Le 8b a un quota tokens/minute de 6000 (mesuré : max_tokens 8000 → HTTP 413 systématique).
+// Sans ce cap, le fallback 70b→8b des appels à gros max_tokens (analyse 8000) échoue TOUJOURS.
+// 2000 reste ≥ 2× la plus grosse sortie réelle (JSON d'analyse ~800 tokens).
+const FALLBACK_8B_MAX_TOKENS = 2000;
 
 /**
  * Call Groq with automatic 70b→8b fallback.
@@ -46,10 +50,12 @@ async function callGroq(messages, opts = {}) {
     }
 
     const status = res.status;
-    if (needsFallback && status >= 500) {
+    // 5xx ET 429 (rate limit) → fallback : les quotas tokens/minute Groq sont PAR MODÈLE,
+    // un 70b saturé n'implique pas un 8b saturé. Les autres 4xx (400, 401, 413…) = erreur
+    // client, le fallback échouerait pareil → pas de retry.
+    if (needsFallback && (status >= 500 || status === 429)) {
       throw new Error(`HTTP_${status}`);
     }
-    // 4xx = client error, no fallback
     throw new Error(`GROQ_UNAVAILABLE: ${primaryModel} HTTP ${status}`);
   } catch (err) {
     if (!needsFallback || err.message.startsWith('GROQ_UNAVAILABLE')) throw err;
@@ -62,7 +68,9 @@ async function callGroq(messages, opts = {}) {
     try {
       const res2 = await groqFetch(GROQ_URL, {
         method: 'POST', headers,
-        body: JSON.stringify({ model: MODEL_8B, ...baseBody }),
+        // max_tokens plafonné : au-delà du TPM 6000 du 8b, Groq renvoie 413 avant même
+        // de traiter (le fallback des appels à 8000 était donc mort-né).
+        body: JSON.stringify({ model: MODEL_8B, ...baseBody, max_tokens: Math.min(baseBody.max_tokens, FALLBACK_8B_MAX_TOKENS) }),
       }, TIMEOUT_8B);
 
       if (!res2.ok) throw new Error(`HTTP_${res2.status}`);
