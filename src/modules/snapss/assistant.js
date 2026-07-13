@@ -1,5 +1,5 @@
 /**
- * snapss/assistant.js — Assistant personnel CRM de Joachim (closing SNAPSS)
+ * snapss/assistant.js — Assistant personnel CRM du closer (closing SNAPSS, multi-closers)
  *
  * Entrée unique du module côté WhatsApp : tryHandleSnapssMessage(from, text, msgId).
  * Comprend les demandes en langage naturel (routeur regex rapide, puis LLM 8b),
@@ -27,8 +27,10 @@ const {
 
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, email, statut, metier, secteur, segment, frustrations, created_at';
 
-// Le "state of mind" du métier — injecté dans le LLM pour les questions libres
-const WORK_RULES = `CONTEXTE MÉTIER : Joachim est closer pour SNAPSS (cartes de fidélité digitales vendues à des commerces : restaurants, coiffeurs, instituts, retail…). Son boss ajoute des leads dans le CRM par vagues 2-3×/jour. Pipeline : NOUVEAU → APPELER → NRP_1/2/3 (pas de réponse, à relancer) → RDV_PRIS (démo calée, heure notée dans ses notes CRM, PAS en base) → A_CLOSER (chaud, priorité absolue) → GAGNE / PERDU / NO_SHOW. Segment "Gratuit + carte" = CB déjà renseignée = haute intention (💳). Créneaux d'appel réels : restaurants 9h30-11h et 14h30-17h30, coiffeurs 12h30-14h et 19h-20h, coachs larges 9h-20h, autres métiers 9h-18h.`;
+// Le "state of mind" du métier — injecté dans le LLM pour les questions libres.
+// Nom du closer dynamique (GET /me via ./client, cache 1 h) — plus de prénom en dur :
+// 3 closers partagent l'agent, le prompt ne doit jamais parler à la mauvaise personne.
+const workRules = (closerName) => `CONTEXTE MÉTIER : ${closerName} est closer pour SNAPSS (cartes de fidélité digitales vendues à des commerces : restaurants, coiffeurs, instituts, retail…). Son boss ajoute des leads dans le CRM par vagues 2-3×/jour. Pipeline : NOUVEAU → APPELER → NRP_1/2/3 (pas de réponse, à relancer) → RDV_PRIS (démo calée, heure notée dans ses notes CRM, PAS en base) → A_CLOSER (chaud, priorité absolue) → GAGNE / PERDU / NO_SHOW. Segment "Gratuit + carte" = CB déjà renseignée = haute intention (💳). Créneaux d'appel réels : restaurants 9h30-11h et 14h30-17h30, coiffeurs 12h30-14h et 19h-20h, coachs larges 9h-20h, autres métiers 9h-18h.`;
 
 const AIDE_TEXT = [
   '🤖 *Ton assistant SNAPSS* — synchro CRM fraîche à chaque réponse',
@@ -71,7 +73,8 @@ function quickIntent(raw) {
   return null;
 }
 
-const ROUTER_SYSTEM = `Tu routes les messages WhatsApp de Joachim, closer SNAPSS (il vend des cartes de fidélité digitales à des commerces : restaurants, coiffeurs, instituts…). Son CRM contient des "leads" (commerces à démarcher), ajoutés par son boss. Joachim pose AUSSI des questions immobilières (acquéreurs, biens, adresses, visites, dossiers, vendeurs) qui ne concernent PAS ce CRM.
+// Prompt du routeur volontairement SANS nom (pas d'appel /me sur le chemin de routage).
+const ROUTER_SYSTEM = `Tu routes les messages WhatsApp d'un closer SNAPSS (il vend des cartes de fidélité digitales à des commerces : restaurants, coiffeurs, instituts…). Son CRM contient des "leads" (commerces à démarcher), ajoutés par son boss. Le closer pose AUSSI des questions immobilières (acquéreurs, biens, adresses, visites, dossiers, vendeurs) qui ne concernent PAS ce CRM.
 Réponds UNIQUEMENT en JSON : {"intent":"plan|nouveaux|stats|fiche|libre|immo","jusqua":"19h"|null,"duree_min":120|null,"periode":"aujourdhui"|"hier"|"semaine"|null,"cible":"nom du commerce"|null}
 - "plan" : veut organiser son temps d'appel ("organise mon aprem", "qui j'appelle", "plan d'appels")
 - "nouveaux" : demande si de nouveaux leads sont arrivés / si son boss en a ajouté
@@ -307,22 +310,37 @@ function buildDigest(prospects, now, sync) {
     `SYNCHRO CRM : ${sync && sync.ok ? 'OK (données fraîches)' : 'INDISPONIBLE (données de la dernière synchro réussie)'}`,
     `PIPELINE (${prospects.length} leads) : ${Object.entries(s).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
     `A_CLOSER : ${hot.join(' ; ') || 'aucun'}`,
-    `RDV_PRIS (exemples, heure exacte inconnue en base — notée dans les notes de Joachim) : ${rdv.join(' ; ') || 'aucun'} — total ${s.RDV_PRIS || 0}`,
+    `RDV_PRIS (exemples, heure exacte inconnue en base — notée dans les notes CRM du closer) : ${rdv.join(' ; ') || 'aucun'} — total ${s.RDV_PRIS || 0}`,
     `NOUVEAUX AUJOURD'HUI : ${todayNew.length ? todayNew.join(' ; ') : 'aucun'}${arr ? ` — dernier arrivage ${arr.when} (${arr.label})` : ''}`,
     `MÉTIERS : ${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
   ].join('\n');
 }
 
-async function resolveLibre(text, session, now, sync, prospects) {
+/** Nom du closer, jamais bloquant : /me KO → formulation neutre (l'assistant répond quand même). */
+// [MULTI-CLOSER] +param `closer` : /me sous SA clé (chacun signe/est nommé par son compte).
+async function getCloserNameSafe(closer) {
+  try {
+    const { getCloserName } = require('./client');
+    return await getCloserName(closer && closer.apiKey); // cache 1 h PAR CLÉ dans client.js
+  } catch (err) {
+    console.warn('[SNAPSS-ASSISTANT] getCloserName KO → nom neutre:', err.message);
+    return null;
+  }
+}
+
+// [MULTI-CLOSER] +param `closer` (dernier arg) transmis à getCloserNameSafe.
+async function resolveLibre(text, session, now, sync, prospects, closer) {
   const digest = buildDigest(prospects, now, sync);
+  const closerName = await getCloserNameSafe(closer);
+  const qui = closerName || 'le closer';
   let data;
   try {
     data = await callGroq([
     {
       role: 'system',
-      content: `Tu es l'assistant CRM personnel de Joachim sur WhatsApp. ${WORK_RULES}\nRÈGLES DE RÉPONSE : utilise EXCLUSIVEMENT les données du bloc DATA (elles viennent de la base à l'instant). Aucun chiffre, nom ou fait qui n'y figure pas. Si l'info n'y est pas, dis-le franchement et propose "brief", "stats", "nouveaux" ou "fiche [nom]". Ton direct, 4 lignes max, pas de blabla.`,
+      content: `Tu es l'assistant CRM personnel de ${qui} sur WhatsApp. ${workRules(qui)}\nRÈGLES DE RÉPONSE : utilise EXCLUSIVEMENT les données du bloc DATA (elles viennent de la base à l'instant). Aucun chiffre, nom ou fait qui n'y figure pas. Si l'info n'y est pas, dis-le franchement et propose "brief", "stats", "nouveaux" ou "fiche [nom]". Ton direct, 4 lignes max, pas de blabla.`,
     },
-    { role: 'user', content: `DATA:\n${digest}\n\nQUESTION DE JOACHIM : ${String(text).slice(0, 400)}` },
+    { role: 'user', content: `DATA:\n${digest}\n\nQUESTION DU CLOSER : ${String(text).slice(0, 400)}` },
   ], { temperature: 0.3, max_tokens: 220, module: 'snapss-assistant' });
   } catch (err) {
     // LLM down ≠ assistant muet : mini-état déterministe + guide des commandes
@@ -345,16 +363,17 @@ async function resolveLibre(text, session, now, sync, prospects) {
 // ------------------------------------------------------------------- entrée
 
 /** Résolution pure (testable) : intent déjà classifié → texte de réponse. */
-async function resolveSnapss(it, session, now, text) {
+// [MULTI-CLOSER] +param `closer` (dernier arg) : sync + scope + signature sous SA clé.
+async function resolveSnapss(it, session, now, text, closer) {
   if (it.intent === 'aide') return AIDE_TEXT;
-  const sync = await runSyncSafe(); // à jour à chaque instant — avant CHAQUE réponse
+  const sync = await runSyncSafe(closer); // sync SOUS LA CLÉ DU closer ; snapshot dans SON bucket
   const rows = await fetchProspectRows(SELECT_COLS);
-  const prospects = scopeToLive(rows, sync); // MES leads uniquement (table partagée)
+  const prospects = scopeToLive(rows, sync); // LES leads DE CE closer (fail-closed : vide → [])
   if (it.intent === 'plan') return await resolvePlan(it, session, now, sync, prospects);
   if (it.intent === 'nouveaux') return await resolveNouveaux(it, session, now, sync, prospects);
   if (it.intent === 'stats') return await resolveStats(session, now, sync, prospects);
   if (it.intent === 'fiche') return await resolveFiche(it, now, sync, prospects);
-  return await resolveLibre(text, session, now, sync, prospects);
+  return await resolveLibre(text, session, now, sync, prospects, closer);
 }
 
 /**
@@ -387,8 +406,13 @@ async function tryHandleSnapssMessage(from, text, messageId) {
   let session = null;
   try { session = await getSession(from); } catch (_) { /* session KO ≠ réponse KO */ }
 
+  // [MULTI-CLOSER] closer reconnu obligatoire (lit SES leads, sync sous SA clé). Inconnu → refus.
+  const { resolveCloser, UNKNOWN_MSG } = require('./closers');
+  const { closer } = await resolveCloser(from);
+  if (!closer) { await client.sendTextMessage(from, UNKNOWN_MSG).catch(() => {}); return true; }
+
   try {
-    const reply = await resolveSnapss(it, session, now, text);
+    const reply = await resolveSnapss(it, session, now, text, closer);
     await client.sendTextMessage(from, reply);
     // Baseline "depuis la dernière fois" — horodatée APRÈS la synchro pour ne
     // pas re-signaler les leads insérés pendant cette réponse. getSession ne

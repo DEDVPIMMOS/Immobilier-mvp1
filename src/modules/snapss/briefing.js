@@ -176,10 +176,15 @@ async function fetchProspectRows(select) {
   return out;
 }
 
-/** Restreint aux leads du compte (snapshot d'IDs de la dernière synchro OK). */
+/**
+ * Restreint aux leads du closer (snapshot d'IDs de SA dernière synchro OK).
+ * MULTI-CLOSER (fail-closed) : snapshot vide → renvoie [] (JAMAIS toute la table
+ * partagée). Un closer dont la sync échoue voit RIEN plutôt que les leads des autres.
+ * (Avant multi-closer : renvoyait `rows` — comportement changé volontairement, cf. Décision 1.)
+ */
 function scopeToLive(rows, sync) {
   const ids = sync && sync.ids;
-  if (!ids || !ids.size) return rows; // aucun snapshot (API down depuis le boot) → bannière ⚠️
+  if (!ids || !ids.size) return []; // pas de périmètre fiable → rien (au lieu de fuiter la table partagée)
   return rows.filter((r) => r.snapss_id && ids.has(r.snapss_id));
 }
 
@@ -398,9 +403,11 @@ function formatPlanDetail(plan) {
 /**
  * Tente syncLeads() sans jamais bloquer la réponse, et retourne le snapshot
  * d'IDs "mes leads" de la dernière synchro réussie (même si celle-ci échoue).
+ * [MULTI-CLOSER] +param `closer` : sync SOUS SA clé, snapshot lu dans SON bucket.
+ * @param {{numero?:string, apiKey?:string}} [closer]
  * @returns {{ ok: boolean, reason?: string, ids: Set<string>|null, at: number }}
  */
-async function runSyncSafe() {
+async function runSyncSafe(closer) {
   let mod;
   try {
     mod = require('./sync');
@@ -410,12 +417,12 @@ async function runSyncSafe() {
   if (typeof mod.syncLeads !== 'function') return { ok: false, reason: 'module', ids: null, at: 0 };
   let ok = true; let reason;
   try {
-    await withTimeout(mod.syncLeads(), SYNC_TIMEOUT_MS, 'syncLeads');
+    await withTimeout(mod.syncLeads(closer), SYNC_TIMEOUT_MS, 'syncLeads');
   } catch (err) {
     console.warn('[SNAPSS] syncLeads KO:', err.message);
     ok = false; reason = 'error';
   }
-  const snap = typeof mod.getLiveSnapshot === 'function' ? mod.getLiveSnapshot() : { ids: null, at: 0 };
+  const snap = typeof mod.getLiveSnapshot === 'function' ? mod.getLiveSnapshot(closer && closer.numero) : { ids: null, at: 0 };
   return { ok, reason, ids: snap.ids, at: snap.at };
 }
 
