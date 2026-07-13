@@ -30,6 +30,7 @@ const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
+const { fmtRdvHeure } = require('./rdv-time');
 
 const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
@@ -53,7 +54,7 @@ async function requireCloser(from) {
 async function loadProspect(id) {
   if (!supabase || !id) return null;
   const { data, error } = await supabase.from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime')
     .eq('id', id).maybeSingle();
   if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
   return data || null;
@@ -163,6 +164,12 @@ async function showCurrentLead(from, session, closer) {
     p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
     `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
   ];
+  // Heure du RDV (F1a) : si le lead est en RDV_PRIS avec un rdv_datetime exploitable, on l'affiche.
+  // Le lead remonte déjà en TÊTE du sprint à l'heure dite (interruption du trieur) ; ici on donne l'heure.
+  if (p.statut === 'RDV_PRIS') {
+    const h = fmtRdvHeure(p.rdv_datetime);
+    if (h) lignes.push(`🕐 RDV ${h}`);
+  }
   // Segment (source : sync Snapss → prospects.segment). "Gratuit + carte" = CB déjà ajoutée =
   // haute intention (même convention que briefing/assistant). Omis si absent (~5 % des leads).
   if (p.segment) {

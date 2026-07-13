@@ -89,6 +89,32 @@ async function resolveCloser(from) {
   return { closer: null, reason: 'unknown' };
 }
 
+/**
+ * Liste TOUS les closers actifs (pour les jobs périodiques : briefing matinal, rappel RDV).
+ * Ne lève JAMAIS : table injoignable / Supabase absent → [] (aucun envoi plutôt qu'un crash).
+ * @returns {Promise<Array<{numero:string, apiKey:string, nom:?string}>>}
+ */
+async function listActiveClosers() {
+  if (_testClosers) {
+    const out = [];
+    for (const [numero, c] of _testClosers.entries()) {
+      if (c && c.actif !== false && c.snapss_api_key) out.push({ numero: String(numero), apiKey: c.snapss_api_key, nom: c.nom || null });
+    }
+    return out;
+  }
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase.from('closers').select('numero_whatsapp, snapss_api_key, nom, actif');
+    if (error) { console.warn('[closers] listActiveClosers KO:', error.message); return []; }
+    return (data || [])
+      .filter((c) => c && c.actif !== false && c.snapss_api_key)
+      .map((c) => ({ numero: String(c.numero_whatsapp), apiKey: c.snapss_api_key, nom: c.nom || null }));
+  } catch (e) {
+    console.warn('[closers] listActiveClosers KO:', e.message);
+    return [];
+  }
+}
+
 /** Message unique « closer non reconnu » (Décision 3). */
 const UNKNOWN_MSG =
   "⛔ Ton numéro n'est pas (encore) reconnu comme closer. Préviens l'admin pour être ajouté — aucun lead ni écriture tant que ce n'est pas fait.";
@@ -102,4 +128,4 @@ function clearCache() { _cache = new Map(); }
  */
 function _setClosersForTest(map) { _testClosers = map; clearCache(); }
 
-module.exports = { resolveCloser, UNKNOWN_MSG, clearCache, ENV_BUCKET, _setClosersForTest };
+module.exports = { resolveCloser, listActiveClosers, UNKNOWN_MSG, clearCache, ENV_BUCKET, _setClosersForTest };

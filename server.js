@@ -193,6 +193,10 @@ cleanOrphanJobs();
 const { startScheduler } = require('./src/modules/whatsapp/scheduler');
 startScheduler();
 
+// Cron RDV Snapss (rappel H-5min + briefing matinal, multi-closer). Désactivable via RDV_CRON=off.
+try { require('./src/modules/snapss/rdv-cron').startRdvCron(); }
+catch (e) { console.error('[SNAPSS] ✗ rdv-cron non démarré:', e.message); }
+
 console.log('[MVP2] Routes chargées — ' + new Date().toISOString());
 try { require('./src/modules/snapss/assistant'); console.log('[SNAPSS] ✓ assistant chargé'); }
 catch (e) { console.error('[SNAPSS] ✗ MANQUANT:', e.message); }
