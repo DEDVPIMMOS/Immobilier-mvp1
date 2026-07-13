@@ -240,7 +240,16 @@ async function refreshCache(closer) {
   try {
     try { await syncLeads(closer); } catch (e) { console.warn(`[trieur] syncLeads KO (${bucket}, cache conservé):`, e.message); }
     const snap = getLiveSnapshot(bucket);
-    const rows = await fetchProspectRows(SELECT_COLS);
+    let rows;
+    try { rows = await fetchProspectRows(SELECT_COLS); }
+    catch (e) {
+      if (/date_dernier_suivi_gagne/i.test(e.message || '')) {
+        // Migration 025 pas encore appliquée → repli sans la colonne (rotation GAGNE inerte d'ici là ;
+        // le reste de la file continue de tourner). S'auto-corrige dès que la migration passe.
+        console.warn('[trieur] colonne date_dernier_suivi_gagne absente (migration 025 à appliquer) — rotation GAGNE inerte');
+        rows = await fetchProspectRows(SELECT_COLS.replace(', date_dernier_suivi_gagne', ''));
+      } else throw e;
+    }
     const leads = scopeToLive(rows, snap); // fail-closed : snapshot vide → [] (jamais la table partagée)
     const scoped = !!(snap && snap.ids && snap.ids.size);
     const entry = { leads, at: Date.now(), scoped, count: leads.length };

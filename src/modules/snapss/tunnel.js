@@ -53,11 +53,14 @@ async function requireCloser(from) {
 
 async function loadProspect(id) {
   if (!supabase || !id) return null;
-  const { data, error } = await supabase.from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime, date_dernier_suivi_gagne')
-    .eq('id', id).maybeSingle();
-  if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
-  return data || null;
+  const base = 'id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime';
+  let res = await supabase.from('prospects').select(`${base}, date_dernier_suivi_gagne`).eq('id', id).maybeSingle();
+  if (res.error && /date_dernier_suivi_gagne/i.test(res.error.message || '')) {
+    // Migration 025 pas encore appliquée → repli sans la colonne (rotation GAGNE inerte d'ici là).
+    res = await supabase.from('prospects').select(base).eq('id', id).maybeSingle();
+  }
+  if (res.error) throw new Error('DB prospects: ' + res.error.message); // erreur transitoire ≠ lead disparu
+  return res.data || null;
 }
 
 /** Nb de leads TERMINÉS (répondu + nrp + perdu + suivi). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
