@@ -84,10 +84,12 @@ function mapLead(raw) {
     metier: first(raw.metier, raw.job, raw.poste) || null,
     secteur: first(raw.secteur, raw.sector, raw.industry, raw.category) || null,
     segment: first(raw.segment, raw.plan, raw.offre, raw.tier) || null,
-    // frustrations : on écrit seulement si le champ SNAPSS est renseigné (pour ne pas
-    // écraser les notes saisies localement)
-    ...(raw.notes || raw.frustrations
-      ? { frustrations: first(raw.notes, raw.frustrations) || null }
+    // frustrations : ARRAY de codes (0-2), fourni UNIQUEMENT par GET /leads/:id — ABSENT de GET /leads.
+    // La sync en masse (GET /leads) ne le voit donc JAMAIS ; la colonne est peuplée à la demande par le
+    // tunnel. On n'écrit QUE si l'API renvoie un array exploitable, normalisé en VRAIE liste de chaînes
+    // (colonne jsonb) — jamais une chaîne brute. Clé omise si absent → l'upsert n'écrase pas la valeur.
+    ...(Array.isArray(raw.frustrations) && raw.frustrations.some((c) => typeof c === 'string' && c.trim())
+      ? { frustrations: raw.frustrations.filter((c) => typeof c === 'string' && c.trim()) }
       : {}),
     // rdv_datetime : écrit UNIQUEMENT si l'API renvoie une valeur. Un rdvAt null (cas
     // actuel : Snapss expose le champ mais ne le peuple pas encore) ne doit jamais

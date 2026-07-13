@@ -24,6 +24,8 @@ const {
   fetchProspectRows, scopeToLive,
   SLOTS_BY_METIER, SLOTS_DEFAULT, STATUT_LABEL, METIER_EMOJI, END_OF_DAY_MIN,
 } = require('./briefing');
+// [FRUSTRATIONS] colonne jsonb = ARRAY de codes → libellés via la source unique (cf. tunnel.js).
+const { frustrationLabels } = require('./frustrations');
 
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, email, statut, metier, secteur, segment, frustrations, created_at';
 
@@ -288,7 +290,9 @@ async function resolveFiche(it, now, sync, prospects) {
   if (p.email) lines.push(`✉️ ${p.email}`);
   const slots = SLOTS_BY_METIER[p.metier] || SLOTS_DEFAULT;
   lines.push(`🕐 À appeler : ${slots.map(([a, b]) => `${fmtMin(a)}-${fmtMin(b)}`).join(' / ')}`);
-  if (p.frustrations) lines.push(`📝 ${trunc(p.frustrations, 140)}`);
+  // frustrations = jsonb ARRAY de codes (pas une chaîne) → libellés courts joints.
+  const frus = frustrationLabels(p.frustrations);
+  if (frus.length) lines.push(`😤 ${frus.join(' · ')}`);
   if (p.created_at) lines.push(`Arrivé ${fmtParisWhen(new Date(p.created_at), now)}${p.statut === 'RDV_PRIS' ? ' · heure du RDV : tes notes CRM' : ''}`);
   return lines.join('\n');
 }

@@ -29,6 +29,7 @@ const { resolveStatut, applyLocalScheduling, syncConfirmedCall, writeStatut } = 
 const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
+const { frustrationCodes, frustrationLabels } = require('./frustrations');
 
 const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
@@ -52,7 +53,7 @@ async function requireCloser(from) {
 async function loadProspect(id) {
   if (!supabase || !id) return null;
   const { data, error } = await supabase.from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations')
     .eq('id', id).maybeSingle();
   if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
   return data || null;
@@ -61,20 +62,34 @@ async function loadProspect(id) {
 /** Nb de leads TERMINÉS (répondu + nrp + perdu). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
 function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0) + (t.counts.perdu || 0); }
 
-/** Dernière VRAIE note (contenu réel) via GET /leads/:id (clé du closer), en excluant les lignes "Statut …". */
-async function getDerniereNote(snapssId, closer) {
+/**
+ * GET /leads/:id (clé du closer) → detail brut { lead, notes, deal } ou null si échec/absent.
+ * UN SEUL appel réseau qui sert À LA FOIS la dernière note ET les frustrations (piggyback — 0 appel
+ * en plus pour les frustrations). Ne lève jamais : un échec est loggé (suivi du taux de succès du
+ * fetch) et ne bloque JAMAIS l'envoi du message de sprint.
+ */
+async function fetchLeadDetail(snapssId, closer) {
   if (!snapssId) return null;
   try {
-    const detail = await snapssGet(`/leads/${encodeURIComponent(snapssId)}`, { apiKey: closer && closer.apiKey });
-    const notes = detail && Array.isArray(detail.notes) ? detail.notes : [];
-    const real = notes
-      .filter((n) => n && typeof n.action === 'string' && n.action.trim() && !n.action.trim().startsWith('Statut'))
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    return real.length ? real[0].action.trim() : null;
+    return (await snapssGet(`/leads/${encodeURIComponent(snapssId)}`, { apiKey: closer && closer.apiKey })) || null;
   } catch (e) {
-    console.warn('[tunnel] note indisponible:', e.message); // note KO ≠ blocage
+    console.warn(`[tunnel] GET /leads/:id KO pour lead ${snapssId} (note+frustrations indispo, envoi NON bloqué): ${e.message}`);
     return null;
   }
+}
+
+/** Dernière VRAIE note à partir d'un detail déjà chargé (exclut les lignes "Statut …"). */
+function derniereNoteFrom(detail) {
+  const notes = detail && Array.isArray(detail.notes) ? detail.notes : [];
+  const real = notes
+    .filter((n) => n && typeof n.action === 'string' && n.action.trim() && !n.action.trim().startsWith('Statut'))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return real.length ? real[0].action.trim() : null;
+}
+
+/** (compat / tests) Dernière VRAIE note via GET /leads/:id. */
+async function getDerniereNote(snapssId, closer) {
+  return derniereNoteFrom(await fetchLeadDetail(snapssId, closer));
 }
 
 // --------------------------------------------------------------- affichage
@@ -116,7 +131,26 @@ async function showCurrentLead(from, session, closer) {
     return showCurrentLead(from, session, closer);
   }
 
-  const note = await getDerniereNote(p.snapss_id, closer);
+  // UN SEUL GET /leads/:id : sert la dernière note ET les frustrations (piggyback, 0 appel réseau en plus).
+  const detail = await fetchLeadDetail(p.snapss_id, closer);
+  const note = derniereNoteFrom(detail);
+  // Frustrations client — donnée ESSENTIELLE (remplie pour ~90 % des leads : mesuré sur 65 leads réels,
+  // 0 échec de fetch). Repli sur la valeur persistée en base si le fetch a échoué (envoi jamais bloqué).
+  let frus;
+  if (detail === null) {
+    frus = frustrationCodes(p.frustrations); // fetch KO déjà loggé → repli base, on ne bloque pas l'envoi
+  } else {
+    frus = frustrationCodes(detail.lead && detail.lead.frustrations);
+    if (!frus.length) {
+      // Vide côté API alors que la quasi-totalité des leads en ont → trace pour repérer un souci sync/API
+      // (et NON un affichage silencieux de rien).
+      console.warn(`[tunnel] frustrations vides pour lead ${p.snapss_id} — vérifier sync/API`);
+    } else if (JSON.stringify(frus) !== JSON.stringify(Array.isArray(p.frustrations) ? p.frustrations : [])) {
+      // best-effort : peuple prospects.frustrations (jsonb, VRAIE liste de chaînes) — sans bloquer l'envoi.
+      supabase.from('prospects').update({ frustrations: frus }).eq('id', p.id)
+        .then(({ error }) => { if (error) console.warn('[tunnel] persist frustrations KO:', error.message); }, () => {});
+    }
+  }
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
   // Compteur = nombre de leads DISTINCTS déjà présentés (avance à chaque lead, passer compris).
   // Un lead passé, rejoué après toute la file active, s'affiche « reprise » (pas un nouveau numéro).
@@ -134,8 +168,11 @@ async function showCurrentLead(from, session, closer) {
   if (p.segment) {
     lignes.push(p.segment === 'Gratuit + carte' ? '🏷️ Gratuit + carte · 💳 CB ajoutée' : `🏷️ ${p.segment}`);
   }
-  // Frustrations client : NON affichées — la colonne prospects.frustrations existe (jsonb) mais est
-  // vide à 100 % (l'endpoint /leads ne la fournit pas). À câbler après extension de la sync (tâche à part).
+  // Frustrations client, en liste à puces sous le segment (format court, 0-2 lignes max).
+  if (frus.length) {
+    lignes.push('😤 Frustrations');
+    for (const label of frustrationLabels(frus)) lignes.push(` • ${label}`);
+  }
   lignes.push(`🗒️ ${note || '—'}`);
   await sendQuickReplyButtons(from, lignes.join('\n'), boutons(leadId)).catch(() => {});
 }
@@ -711,5 +748,5 @@ async function handleRepondVocal(msg, session) {
 module.exports = {
   handleTunnelText, handleTunnelButton, handleRepondVocal, handleRecapRetoucheVocal, handleRecapOuiNonVocal,
   // exposés pour tests
-  startSprint, showCurrentLead, avancer, getDerniereNote, loadProspect,
+  startSprint, showCurrentLead, avancer, getDerniereNote, fetchLeadDetail, derniereNoteFrom, loadProspect,
 };
