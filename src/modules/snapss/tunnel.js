@@ -48,7 +48,7 @@ async function requireCloser(from) {
 async function loadProspect(id) {
   if (!supabase || !id) return null;
   const { data, error } = await supabase.from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment')
     .eq('id', id).maybeSingle();
   if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
   return data || null;
@@ -114,8 +114,15 @@ async function showCurrentLead(from, session, closer) {
     `📞 ${pos} — ${prospectLabel(p)}`,
     p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
     `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
-    `🗒️ ${note || '—'}`,
   ];
+  // Segment (source : sync Snapss → prospects.segment). "Gratuit + carte" = CB déjà ajoutée =
+  // haute intention (même convention que briefing/assistant). Omis si absent (~5 % des leads).
+  if (p.segment) {
+    lignes.push(p.segment === 'Gratuit + carte' ? '🏷️ Gratuit + carte · 💳 CB ajoutée' : `🏷️ ${p.segment}`);
+  }
+  // Frustrations client : NON affichées — la colonne prospects.frustrations existe (jsonb) mais est
+  // vide à 100 % (l'endpoint /leads ne la fournit pas). À câbler après extension de la sync (tâche à part).
+  lignes.push(`🗒️ ${note || '—'}`);
   await sendQuickReplyButtons(from, lignes.join('\n'), boutons(leadId)).catch(() => {});
 }
 
