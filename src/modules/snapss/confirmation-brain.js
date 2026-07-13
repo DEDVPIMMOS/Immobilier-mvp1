@@ -50,7 +50,7 @@ INTENTIONS :
 - "nouveau_cr" : le message est le compte-rendu COMPLET d'un NOUVEL appel (il raconte un appel, souvent avec un autre prospect) — pas une correction de la proposition en attente.
 - "autre" : rien de tout ça (question, hors sujet).
 
-STATUTS (valeurs machine) : ${STATUTS.join(', ')}. Un RDV/démo calé → RDV_PRIS. Pas de réponse/messagerie → NRP_1.
+STATUTS (valeurs machine) : ${STATUTS.join(', ')}. Règle de tri (la même que l'analyse) : RDV/démo calé avec jour + HEURE PRÉCISE → RDV_PRIS · rappel convenu ou RDV au jour seul SANS heure → APPELER · pas de réponse/messagerie (prospect pas eu en ligne) → NRP_1. Si Arthur impose explicitement un statut ("c'est RDV_PRIS"), prends-le tel quel.
 
 RÈGLES : n'extrais QUE ce qu'Arthur dit explicitement ; n'invente JAMAIS de date ni d'heure ; si l'heure manque, rdv_texte sans heure ; valeur hors enum → null.
 Doute entre "corriger" et "nouveau_cr" : si le message RACONTE un appel (déroulé, réactions du prospect, contexte nouveau — "je viens d'appeler…", "j'ai eu X au téléphone…"), c'est "nouveau_cr", même sans nom d'entreprise. Si le message RECTIFIE ou complète un détail précis de la proposition en attente ("en fait…", "je lui avais dit…", "non c'est plutôt…"), c'est "corriger".`;
