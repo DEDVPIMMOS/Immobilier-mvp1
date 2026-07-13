@@ -30,7 +30,7 @@ const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
-const { fmtRdvHeure } = require('./rdv-time');
+const { fmtRdvHeure, parisDayStr } = require('./rdv-time');
 
 const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
@@ -54,14 +54,14 @@ async function requireCloser(from) {
 async function loadProspect(id) {
   if (!supabase || !id) return null;
   const { data, error } = await supabase.from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime')
+    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime, date_dernier_suivi_gagne')
     .eq('id', id).maybeSingle();
   if (error) throw new Error('DB prospects: ' + error.message); // erreur transitoire ≠ lead disparu
   return data || null;
 }
 
-/** Nb de leads TERMINÉS (répondu + nrp + perdu). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
-function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0) + (t.counts.perdu || 0); }
+/** Nb de leads TERMINÉS (répondu + nrp + perdu + suivi). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
+function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0) + (t.counts.perdu || 0) + (t.counts.suivi || 0); }
 
 /**
  * GET /leads/:id (clé du closer) → detail brut { lead, notes, deal } ou null si échec/absent.
@@ -113,6 +113,14 @@ function sousMenuBoutons(leadId) {
   ];
 }
 
+/** Boutons d'un client GAGNE (F2a) : suivi rapide, sans jamais toucher au statut pipeline. */
+function boutonsSuivi(leadId) {
+  return [
+    { id: `tunnel_suivifait_${leadId}`, title: '✅ Suivi fait' },
+    { id: `tunnel_passer_${leadId}`, title: '⏭️ Passer' },
+  ];
+}
+
 /** Affiche le lead courant (ids[0]) + 3 boutons. Saute les leads disparus. `closer` = pour la note (clé). */
 async function showCurrentLead(from, session, closer) {
   const t = session.tunnel;
@@ -132,9 +140,32 @@ async function showCurrentLead(from, session, closer) {
     return showCurrentLead(from, session, closer);
   }
 
-  // UN SEUL GET /leads/:id : sert la dernière note ET les frustrations (piggyback, 0 appel réseau en plus).
+  // UN SEUL GET /leads/:id : sert la dernière note ET (hors client gagné) les frustrations (piggyback).
   const detail = await fetchLeadDetail(p.snapss_id, closer);
   const note = derniereNoteFrom(detail);
+
+  // Compteur = nombre de leads DISTINCTS déjà présentés (avance à chaque lead, passer compris).
+  // Un lead passé, rejoué après toute la file active, s'affiche « reprise » (pas un nouveau numéro).
+  if (!Array.isArray(t.premieresVues)) t.premieresVues = [];
+  const reprise = t.premieresVues.includes(leadId);
+  if (!reprise) { t.premieresVues.push(leadId); await saveSession(from, session); }
+  const pos = reprise ? '🔁 reprise' : `${t.premieresVues.length}/${t.n}`;
+
+  // F2a — client GAGNE : carte « suivi client » (rotation tous les 3 j). JAMAIS le flux pipeline
+  // Répondu/NRP, qui rétrograderait un client gagné. Un seul geste utile : « Suivi fait » (réarme la
+  // rotation), ou Passer. Pas de bloc frustrations (hors sujet pour un client déjà signé).
+  if (p.statut === 'GAGNE') {
+    const contactG = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
+    const lignesG = [
+      `🤝 ${pos} · ${prospectLabel(p)} (client)`,
+      p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
+      contactG ? `👤 ${contactG}` : null,
+      `🗒️ ${note || '—'}`,
+    ].filter(Boolean);
+    await sendQuickReplyButtons(from, lignesG.join('\n'), boutonsSuivi(leadId)).catch(() => {});
+    return;
+  }
+
   // Frustrations client — donnée ESSENTIELLE (remplie pour ~90 % des leads : mesuré sur 65 leads réels,
   // 0 échec de fetch). Repli sur la valeur persistée en base si le fetch a échoué (envoi jamais bloqué).
   let frus;
@@ -153,12 +184,6 @@ async function showCurrentLead(from, session, closer) {
     }
   }
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
-  // Compteur = nombre de leads DISTINCTS déjà présentés (avance à chaque lead, passer compris).
-  // Un lead passé, rejoué après toute la file active, s'affiche « reprise » (pas un nouveau numéro).
-  if (!Array.isArray(t.premieresVues)) t.premieresVues = [];
-  const reprise = t.premieresVues.includes(leadId);
-  if (!reprise) { t.premieresVues.push(leadId); await saveSession(from, session); }
-  const pos = reprise ? '🔁 reprise' : `${t.premieresVues.length}/${t.n}`;
   const lignes = [
     `📞 ${pos} — ${prospectLabel(p)}`,
     p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
@@ -224,13 +249,14 @@ async function avancer(from, session, outcome, closer) {
 }
 
 async function endSprint(from, session) {
-  const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, perdu: 0, passer: 0 };
+  const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, perdu: 0, suivi: 0, passer: 0 };
   delete session.tunnel;
   delete session.tunnel_lead_id;
   delete session.tunnel_recap;
   session.state = 'idle';
   await saveSession(from, session);
-  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.perdu || 0} perdus, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
+  const suiviTxt = c.suivi ? `, ${c.suivi} suivis` : '';
+  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.perdu || 0} perdus${suiviTxt}, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
 }
 
 // ----------------------------------------------------------- lancement sprint
@@ -566,9 +592,9 @@ async function handleRecapOuiNonVocal(msg) {
 // t.ids[0]===leadId et avancent deux fois (revue TOCTOU).
 const _tunnelBtnInFlight = new Set();
 
-/** tunnel_repondu_/nrp_/passer_/perdu_/autre_/retour_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
+/** tunnel_repondu_/nrp_/passer_/perdu_/autre_/retour_/suivifait_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
 async function handleTunnelButton(from, buttonId) {
-  if (!/^tunnel_(repondu|nrp|passer|perdu|autre|retour|recap(oui|non|ok))_/.test(buttonId)) return;
+  if (!/^tunnel_(repondu|nrp|passer|perdu|autre|retour|suivifait|recap(oui|non|ok))_/.test(buttonId)) return;
   if (_tunnelBtnInFlight.has(from)) { console.warn('[tunnel] clic ignoré (déjà en cours):', from); return; }
   _tunnelBtnInFlight.add(from);
   try { return await handleTunnelButtonInner(from, buttonId); }
@@ -584,7 +610,7 @@ async function handleTunnelButtonInner(from, buttonId) {
     return handleTunnelText(from, equiv);
   }
 
-  const m = buttonId.match(/^tunnel_(repondu|nrp|passer|perdu|autre|retour)_(.+)$/);
+  const m = buttonId.match(/^tunnel_(repondu|nrp|passer|perdu|autre|retour|suivifait)_(.+)$/);
   if (!m) return;
   const action = m[1];
   const leadId = m[2];
@@ -636,6 +662,22 @@ async function handleTunnelButtonInner(from, buttonId) {
   if (action === 'passer') {
     await saveSession(from, session);
     return avancer(from, session, 'passer', closer);
+  }
+
+  if (action === 'suivifait') {
+    // F2a — client GAGNE suivi : on réarme la rotation 3 jours (date_dernier_suivi_gagne = aujourd'hui)
+    // + dernier_appel_at (ne repas le re-montrer aujourd'hui). AUCUNE écriture de statut CRM (le client
+    // reste GAGNE). Purement LOCAL (rotation gérée côté Immos, pas côté Snapss).
+    const p = await safeLoad();
+    const today = parisDayStr(new Date());
+    const nowIso = new Date().toISOString();
+    let ligne = `🤝 ${p ? prospectLabel(p) : 'Client'} : suivi noté, il revient dans 3 j.`;
+    try {
+      await supabase.from('prospects').update({ date_dernier_suivi_gagne: today, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', leadId);
+      trieur.patchCacheLead(closer, leadId, { date_dernier_suivi_gagne: today, dernier_appel_at: nowIso });
+    } catch (e) { ligne += ` (⚠️ ${e.message})`; }
+    await sendTextMessage(from, ligne).catch(() => {});
+    return avancer(from, session, 'suivi', closer);
   }
 
   if (action === 'perdu') {

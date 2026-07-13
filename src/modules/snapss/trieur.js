@@ -19,8 +19,8 @@ const { syncLeads, getLiveSnapshot } = require('./sync');
 const { fetchProspectRows, scopeToLive, parisMinutes } = require('./briefing');
 const { creneauxPourLead } = require('../../data/snapss-catalog');
 
-// Colonnes lues : inclut les 3 colonnes planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at).
-const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, rdv_datetime, date_relance, dernier_appel_at, created_at';
+// Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
+const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
 
 // File de base — ordre de priorité par statut (index = rang, 0 = plus haut).
 // A_CLOSER = priorité la plus haute dans la file (prêt à signer) — SAUF s'il a un rdv_datetime,
@@ -29,7 +29,11 @@ const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, stat
 // NOUVEAU, DEVANT APPELER et les NRP. Il ne bypasse PAS la fenêtre (suit son créneau métier).
 const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 3, NRP_2: 4, APPELER: 5, NRP_3: 6 };
 const BASE_STATUTS = Object.keys(STATUT_RANK);
-// Exclus de la file : PERDU, GAGNE (et DEMO_FAITE, non listé). RDV_PRIS + A_CLOSER-avec-rdv → interruption.
+// Exclus de la file : PERDU, DEMO_FAITE. RDV_PRIS + A_CLOSER-avec-rdv → interruption.
+// GAGNE (F2a) : ré-injecté par rotation de suivi tous les GAGNE_ROTATION_JOURS jours, tout en bas de la file.
+const GAGNE_RANK = 100;
+const GAGNE_ROTATION_JOURS = 3;
+function rankOf(statut) { return statut === 'GAGNE' ? GAGNE_RANK : STATUT_RANK[statut]; }
 
 // Fenêtres d'appel : lues depuis la SOURCE UNIQUE (snapss-catalog → creneauxPourLead),
 // en minutes depuis minuit (heure de Paris). Renvoie les fenêtres strictes du metier,
@@ -84,6 +88,27 @@ function dansFenetre(lead, nowMin) {
 function rdvDu(lead, now) {
   if (!rdvValide(lead.rdv_datetime)) return false;
   return lead.rdv_datetime.slice(0, 16) <= parisNaive(now).slice(0, 16);
+}
+
+/** Nombre de jours entiers écoulés entre deux "YYYY-MM-DD" (UTC). Dates pourries → Infinity (traité comme dû). */
+function joursEcoules(fromIso, toIso) {
+  const a = new Date(fromIso + 'T00:00:00Z').getTime();
+  const b = new Date(toIso + 'T00:00:00Z').getTime();
+  if (isNaN(a) || isNaN(b)) return Infinity;
+  return Math.floor((b - a) / 86400000);
+}
+
+/**
+ * F2a — un client GAGNE est-il DÛ pour son suivi ? Rotation fixe : jamais suivi (date nulle), ou dernier
+ * suivi il y a >= GAGNE_ROTATION_JOURS jours. Indépendant de l'activité carte (rotation systématique).
+ */
+function gagneRotationDue(lead, now) {
+  const last = lead.date_dernier_suivi_gagne;
+  if (!last) return true;                       // jamais suivi → dû tout de suite
+  const lastDay = parisDay(last);
+  const today = parisDay(now);
+  if (!lastDay || !today) return true;          // date illisible → dû (jamais bloqué à vie)
+  return joursEcoules(lastDay, today) >= GAGNE_ROTATION_JOURS;
 }
 
 /** "YYYY-MM-DD" + n jours → "YYYY-MM-DD" (arithmétique UTC, gère les bornes de mois). */
@@ -152,7 +177,15 @@ function trierFile(leads, now = new Date()) {
         if (rdvDu(lead, now)) interruptions.push(lead);
         continue;
       }
-      if (!BASE_STATUTS.includes(lead.statut)) continue; // PERDU / GAGNE / DEMO_FAITE exclus
+      // F2a — client GAGNE : rotation de suivi (dû + fenêtre métier + pas déjà traité aujourd'hui).
+      if (lead.statut === 'GAGNE') {
+        if (!gagneRotationDue(lead, now)) continue;      // pas encore l'heure de la rotation 3 jours
+        if (appeleAujourdhui(lead, now)) continue;       // déjà suivi aujourd'hui → pas re-proposé
+        if (!dansFenetre(lead, nowMin)) continue;        // respecte la fenêtre métier du client
+        base.push(lead);
+        continue;
+      }
+      if (!BASE_STATUTS.includes(lead.statut)) continue; // PERDU / DEMO_FAITE exclus
       if (appeleAujourdhui(lead, now)) continue;         // déjà appelé aujourd'hui → pas re-proposé aujourd'hui
       // A_CLOSER sans rdv (ou rdv invalide) : priorité haute, jamais exclu par une relance.
       if (lead.statut !== 'A_CLOSER' && relanceFuture(lead, now)) continue;
@@ -172,8 +205,8 @@ function trierFile(leads, now = new Date()) {
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
   // Tri par priorité statut, puis ancienneté (created_at asc, rotation équitable).
   base.sort((a, b) => {
-    const ra = STATUT_RANK[a.statut];
-    const rb = STATUT_RANK[b.statut];
+    const ra = rankOf(a.statut);
+    const rb = rankOf(b.statut);
     if (ra !== rb) return ra - rb;
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
@@ -273,7 +306,7 @@ module.exports = {
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)
-  creneauxPourLead, STATUT_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS,
-  dansFenetre, rdvDu, relanceEffective, relanceFuture, addDaysIso, parisNaive, parisDay,
+  creneauxPourLead, STATUT_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
+  dansFenetre, rdvDu, relanceEffective, relanceFuture, gagneRotationDue, joursEcoules, addDaysIso, parisNaive, parisDay,
   _setCacheForTest,
 };
