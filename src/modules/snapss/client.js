@@ -145,6 +145,22 @@ async function snapssWrite(method, path, body) {
   return { ok: false, status: res.status, error };
 }
 
+/**
+ * Nom du closer via GET /me — jamais de nom en dur. Cache 1 h.
+ * ⚠️ LIMITE CONNUE (multi-closer) : une seule clé API pour tout le système → /me renvoie
+ * le COMPTE affilié (relevé 2026-07-13 : "Arthur"), identique quel que soit le numéro
+ * WhatsApp qui écrit. Identité par closer = TBD (clé par closer ou mapping numéro→nom).
+ */
+let _closerCache = { nom: null, expiry: 0 };
+async function getCloserName() {
+  if (_closerCache.nom && Date.now() < _closerCache.expiry) return _closerCache.nom;
+  const me = await snapssGet('/me');
+  const nom = (me && (me.nom || me.name || me.fullName || (me.user && me.user.nom))) || null;
+  if (!nom) throw new Error('SNAPSS_NO_CLOSER: GET /me sans nom exploitable');
+  _closerCache = { nom: String(nom).trim(), expiry: Date.now() + 3600000 };
+  return _closerCache.nom;
+}
+
 /** PATCH /leads/:snapssId/status — corps { statut }. snapss_id (jamais l'id interne). */
 async function patchLeadStatus(snapssId, statut) {
   return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, { statut });
@@ -155,4 +171,4 @@ async function postLeadNote(snapssId, note) {
   return snapssWrite('POST', `/leads/${encodeURIComponent(snapssId)}/note`, { note });
 }
 
-module.exports = { getLeads, snapssGet, patchLeadStatus, postLeadNote };
+module.exports = { getLeads, snapssGet, patchLeadStatus, postLeadNote, getCloserName };

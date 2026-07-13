@@ -11,7 +11,7 @@
 const { supabase } = require('../../shared/supabase');
 const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client');
 const { sanitizeForPrompt, extractFirstJSON } = require('../../shared/helpers');
-const { snapssGet } = require('./client');
+const { snapssGet, getCloserName } = require('./client');
 const { normalize } = require('./matching');
 const { genererRecap, genererCodePromo } = require('./redaction');
 const { sendTextMessage } = require('../whatsapp/client');
@@ -229,16 +229,7 @@ async function getLatestAnalysis(prospectId) {
   return data && data[0] ? data[0].analysis : null;
 }
 
-// Nom du closer via GET /me — jamais de signature en dur. Cache 1 h.
-let _closerCache = { nom: null, expiry: 0 };
-async function getCloserName() {
-  if (_closerCache.nom && Date.now() < _closerCache.expiry) return _closerCache.nom;
-  const me = await snapssGet('/me');
-  const nom = (me && (me.nom || me.name || me.fullName || (me.user && me.user.nom))) || null;
-  if (!nom) throw new Error('REDACTION_NO_CLOSER: GET /me sans nom exploitable');
-  _closerCache = { nom: String(nom).trim(), expiry: Date.now() + 3600000 };
-  return _closerCache.nom;
-}
+// Nom du closer (signature) : getCloserName de ./client — GET /me, cache 1 h, jamais en dur.
 
 /** "code_promo" → "promo" pour les messages à Arthur. */
 function displayType(type) {
