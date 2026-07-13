@@ -6,8 +6,12 @@
  *   - Répondu → pose l'état attente_vocal_repondu + tunnel_lead_id → le vocal suivant est rattaché
  *     à CE lead (PAS de matching par nom, cf. handleCallAudio) → analyse → CRM → recap → lead suivant.
  *   - NRP → incrémente NRP_1→2→3 (plancher NRP_3), écrit au CRM, lead suivant.
- *   - Passer → le lead redescend en fin de file du sprint, aucun changement, lead suivant.
- * Fin : "Sprint fini. X répondus, Y NRP, Z passés."
+ *   - Autre… → envoie un 2e message à 3 boutons (Passer / Perdu / Retour) pour le MÊME lead
+ *     (leadId porté dans l'id du bouton, comme le menu principal — aucun état serveur en plus) :
+ *       · Passer → le lead redescend en fin de file du sprint, aucun changement, lead suivant.
+ *       · Perdu  → écrit le statut PERDU au CRM (sans formulaire ni justification), lead suivant.
+ *       · Retour → réaffiche le message principal (Répondu/NRP/Autre…), rien n'est changé.
+ * Fin : "Sprint fini. X répondus, Y NRP, W perdus, Z passés."
  *
  * ISOLÉ : ne touche PAS le code de Joachim (briefing.js/assistant.js). Se branche via routes.js
  * (texte), button-handlers.js (boutons) et un unique check en tête de handleCallAudio (vocal).
@@ -54,8 +58,8 @@ async function loadProspect(id) {
   return data || null;
 }
 
-/** Nb de leads TERMINÉS (répondu + nrp). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
-function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0); }
+/** Nb de leads TERMINÉS (répondu + nrp + perdu). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
+function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0) + (t.counts.perdu || 0); }
 
 /** Dernière VRAIE note (contenu réel) via GET /leads/:id (clé du closer), en excluant les lignes "Statut …". */
 async function getDerniereNote(snapssId, closer) {
@@ -79,7 +83,17 @@ function boutons(leadId) {
   return [
     { id: `tunnel_repondu_${leadId}`, title: '✅ Répondu' },
     { id: `tunnel_nrp_${leadId}`, title: '📵 NRP' },
+    { id: `tunnel_autre_${leadId}`, title: '⋯ Autre' },
+  ];
+}
+
+/** Sous-menu ouvert par « Autre… » : 3 boutons pour le MÊME lead (leadId porté dans l'id, exactement
+ * comme le menu principal — le lien lead↔bouton passe par le contexte WhatsApp, pas d'état serveur). */
+function sousMenuBoutons(leadId) {
+  return [
     { id: `tunnel_passer_${leadId}`, title: '⏭️ Passer' },
+    { id: `tunnel_perdu_${leadId}`, title: '❌ Perdu' },
+    { id: `tunnel_retour_${leadId}`, title: '↩️ Retour' },
   ];
 }
 
@@ -166,13 +180,13 @@ async function avancer(from, session, outcome, closer) {
 }
 
 async function endSprint(from, session) {
-  const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, passer: 0 };
+  const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, perdu: 0, passer: 0 };
   delete session.tunnel;
   delete session.tunnel_lead_id;
   delete session.tunnel_recap;
   session.state = 'idle';
   await saveSession(from, session);
-  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
+  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.perdu || 0} perdus, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
 }
 
 // ----------------------------------------------------------- lancement sprint
@@ -508,9 +522,9 @@ async function handleRecapOuiNonVocal(msg) {
 // t.ids[0]===leadId et avancent deux fois (revue TOCTOU).
 const _tunnelBtnInFlight = new Set();
 
-/** tunnel_repondu_/nrp_/passer_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
+/** tunnel_repondu_/nrp_/passer_/perdu_/autre_/retour_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
 async function handleTunnelButton(from, buttonId) {
-  if (!/^tunnel_(repondu|nrp|passer|recap(oui|non|ok))_/.test(buttonId)) return;
+  if (!/^tunnel_(repondu|nrp|passer|perdu|autre|retour|recap(oui|non|ok))_/.test(buttonId)) return;
   if (_tunnelBtnInFlight.has(from)) { console.warn('[tunnel] clic ignoré (déjà en cours):', from); return; }
   _tunnelBtnInFlight.add(from);
   try { return await handleTunnelButtonInner(from, buttonId); }
@@ -526,7 +540,7 @@ async function handleTunnelButtonInner(from, buttonId) {
     return handleTunnelText(from, equiv);
   }
 
-  const m = buttonId.match(/^tunnel_(repondu|nrp|passer)_(.+)$/);
+  const m = buttonId.match(/^tunnel_(repondu|nrp|passer|perdu|autre|retour)_(.+)$/);
   if (!m) return;
   const action = m[1];
   const leadId = m[2];
@@ -555,14 +569,43 @@ async function handleTunnelButtonInner(from, buttonId) {
     return showCurrentLead(from, session, closer);
   }
 
-  // Un clic NRP/Passer annule un éventuel "Répondu" armé juste avant.
+  // Un clic NRP/Passer/Perdu/Autre/Retour annule un éventuel "Répondu" armé juste avant.
   if (session.state === 'attente_vocal_repondu') { session.state = 'idle'; delete session.tunnel_lead_id; }
 
   const safeLoad = async () => { try { return await loadProspect(leadId); } catch (e) { console.error('[tunnel] loadProspect KO:', e.message); return null; } };
 
+  if (action === 'autre') {
+    // « Autre… » → 2e message à 3 boutons (Passer/Perdu/Retour) pour le MÊME lead. Aucune écriture,
+    // aucune avancée. saveSession persiste l'éventuelle annulation du "Répondu" armé ci-dessus.
+    await saveSession(from, session);
+    const p = await safeLoad();
+    await sendQuickReplyButtons(from, `Autre action pour ${p ? prospectLabel(p) : 'ce lead'} :`, sousMenuBoutons(leadId)).catch(() => {});
+    return;
+  }
+
+  if (action === 'retour') {
+    // Retour au message principal (Répondu/NRP/Autre…) sans rien changer au lead.
+    await saveSession(from, session);
+    return showCurrentLead(from, session, closer);
+  }
+
   if (action === 'passer') {
     await saveSession(from, session);
     return avancer(from, session, 'passer', closer);
+  }
+
+  if (action === 'perdu') {
+    // Sous-menu → Perdu : écrit PERDU directement (aucun formulaire, aucune justification), puis avance.
+    const p = await safeLoad();
+    let ligne = `❌ ${p ? prospectLabel(p) : 'Lead'} → PERDU`;
+    try {
+      const r = await writeStatut(leadId, 'PERDU', closer); // écrit sous la clé DU closer
+      if (!r.simulated) trieur.patchCacheLead(closer, leadId, { statut: 'PERDU', dernier_appel_at: new Date().toISOString() });
+      if (r.simulated) ligne += ' (simulation)';
+      else if (!r.ok) ligne += ` (⚠️ CRM : ${r.skippedReason || 'échec'})`;
+    } catch (e) { ligne += ` (⚠️ ${e.message})`; }
+    await sendTextMessage(from, ligne).catch(() => {});
+    return avancer(from, session, 'perdu', closer);
   }
 
   if (action === 'nrp') {
