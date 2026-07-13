@@ -44,10 +44,17 @@ idle. Tout message non-snapss retourne `false` → pipeline immo intact.
 - Statuts = les nôtres à l'identique (NOUVEAU…NO_SHOW). Segment "Gratuit + carte"
   = CB déjà renseignée = haute intention (💳).
 
-## Créneaux d'appel réels (§11bis)
-restaurant 9h30-11h + 14h30-17h30 · coiffeur 12h30-14h + 19h-20h · coach 9h-20h ·
-défaut (institut, retail, autre, null) 9h-18h. Priorité : A_CLOSER > RDV_PRIS >
-NRP_3 > NRP_2 > NRP_1 > APPELER > NOUVEAU. GAGNE/PERDU/NO_SHOW jamais dans le plan.
+## Créneaux d'appel — SOURCE UNIQUE (§11bis)
+Définis dans `src/data/snapss-catalog.js` → `creneauxAppel` (numérique, minutes/Paris).
+Lus par le trieur ET par briefing/assistant (vue dérivée `SLOTS_BY_METIER`/`SLOTS_DEFAULT`) —
+aucune valeur en dur ici. Valeurs : restaurant 10h-11h15 + 14h-18h · coiffeur 13h-14h +
+18h30-20h · institut 10h-11h30 + 18h-19h30 · retail 10h-11h45 + 14h30-16h · tatoueur,
+coach, autre, null = appelable en journée (le plan les affiche dans la bande 9h-18h ;
+le trieur ne les descend jamais). boulangerie définie mais INERTE (pas un metier réel).
+garage = détecté par NOM d'entreprise (`creneauxPourLead`, regex garage/auto/pneu/mécan)
+sur les leads autre/null → créneau 18h-20h (metier réel prioritaire, 0 faux positif/554).
+Priorité : A_CLOSER > RDV_PRIS > NRP_3 > NRP_2 > NRP_1 > APPELER > NOUVEAU.
+GAGNE/PERDU/NO_SHOW jamais dans le plan.
 
 ## Commandes utilisateur
 brief · brief jusqu'à 16h · j'ai 2h · détail · nouveaux · stats · fiche [nom] ·

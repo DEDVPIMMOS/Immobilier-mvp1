@@ -17,6 +17,7 @@
 
 const { syncLeads, getLiveSnapshot } = require('./sync');
 const { fetchProspectRows, scopeToLive, parisMinutes } = require('./briefing');
+const { creneauxPourLead } = require('../../data/snapss-catalog');
 
 // Colonnes lues : inclut les 3 colonnes planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at).
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, rdv_datetime, date_relance, dernier_appel_at, created_at';
@@ -28,16 +29,11 @@ const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NRP_1: 2, NRP_2: 3, NO_SHOW: 4, A
 const BASE_STATUTS = Object.keys(STATUT_RANK);
 // Exclus de la file : PERDU, GAGNE (et DEMO_FAITE, non listé). RDV_PRIS + A_CLOSER-avec-rdv → interruption.
 
-// Fenêtres d'appel par METIER (minutes depuis minuit, heure de Paris).
-// Valeurs = spéc bloc 2, identiques aux `creneaux` de snapss-catalog.argumentsParSecteur
-// (là keyés par secteur/strings) mais ici keyés par `metier` et numériques pour le calcul.
-// metier absent de cette table (tatoueur, coach, autre, null) → pas de fenêtre stricte → jamais descendu.
-const FENETRES = {
-  coiffeur:   [[13 * 60, 15 * 60]],                                  // 13h-15h
-  restaurant: [[9 * 60 + 30, 11 * 60 + 30], [15 * 60 + 30, 17 * 60 + 30]], // 9h30-11h30 · 15h30-17h30
-  institut:   [[13 * 60, 15 * 60]],                                  // 13h-15h
-  retail:     [[10 * 60, 12 * 60], [14 * 60, 17 * 60]],              // 10h-12h · 14h-17h
-};
+// Fenêtres d'appel : lues depuis la SOURCE UNIQUE (snapss-catalog → creneauxPourLead),
+// en minutes depuis minuit (heure de Paris). Renvoie les fenêtres strictes du metier,
+// sinon le créneau garage 18h-20h (détection par nom sur les leads autre/null), sinon
+// JOURNEE (null → tatoueur, coach, autre non-garage, null → jamais descendu).
+// Aucune définition locale ici : trieur et assistant lisent la même table.
 
 // ------------------------------------------------- helpers temps (heure de Paris)
 
@@ -74,11 +70,11 @@ function dateRelanceValide(v) {
   return ISO_DATE_RE.test(s) && !isNaN(new Date(s + 'T00:00:00Z').getTime());
 }
 
-/** Le lead est-il dans sa bonne fenêtre à nowMin ? Pas de fenêtre définie → true (jamais descendu). */
+/** Le lead est-il dans sa bonne fenêtre à nowMin ? Pas de fenêtre stricte → true (jamais descendu). */
 function dansFenetre(lead, nowMin) {
   if (lead.statut === 'A_CLOSER') return true; // prêt à signer → appelable tout de suite, jamais descendu
-  const f = FENETRES[lead.metier];
-  if (!f) return true; // tatoueur, coach, autre, null → appelable en journée
+  const f = creneauxPourLead(lead); // metier strict, sinon détection garage par nom (18h-20h), sinon JOURNEE
+  if (!f) return true; // JOURNEE (tatoueur, coach, autre non-garage, null) → appelable en journée
   return f.some(([s, e]) => nowMin >= s && nowMin < e);
 }
 
@@ -246,7 +242,7 @@ module.exports = {
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)
-  FENETRES, STATUT_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS,
+  creneauxPourLead, STATUT_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS,
   dansFenetre, rdvDu, relanceEffective, relanceFuture, addDaysIso, parisNaive, parisDay,
   _setCacheForTest,
 };

@@ -2,8 +2,9 @@
  * snapss/briefing.js — Plan d'appels : construction + formats (condensé / détaillé)
  *
  * Cœur "organisation de journée" du module snapss : buildPlan() priorise les
- * leads, filtre par créneaux d'appel réels par métier (CONTEXT.md §11bis) en
- * heure de Paris, et deux formatters produisent le message WhatsApp.
+ * leads, filtre par créneaux d'appel par métier (SOURCE UNIQUE : src/data/
+ * snapss-catalog.js → creneauxAppel) en heure de Paris, et deux formatters
+ * produisent le message WhatsApp.
  *
  * L'entrée conversationnelle (routing, questions libres, fiches…) vit dans
  * ./assistant.js. Ce fichier reste de la mécanique pure.
@@ -19,6 +20,7 @@
  */
 
 const { supabase } = require('../../shared/supabase');
+const { creneauxAppel, journeeAffichage, creneauxPourLead } = require('../../data/snapss-catalog');
 
 const PARIS_TZ = 'Europe/Paris';
 const SYNC_TIMEOUT_MS = 20_000;
@@ -33,22 +35,36 @@ const PAGE = 1000;      // pagination lecture Supabase
 const PRIORITY = ['A_CLOSER', 'RDV_PRIS', 'NRP_3', 'NRP_2', 'NRP_1', 'APPELER', 'NOUVEAU'];
 // GAGNE / PERDU / NO_SHOW : ignorés (jamais dans le plan).
 
-// Créneaux d'appel par métier (§11bis), en minutes depuis minuit, heure de Paris
-const SLOTS_BY_METIER = {
-  restaurant: [[9 * 60 + 30, 11 * 60], [14 * 60 + 30, 17 * 60 + 30]],
-  coiffeur: [[12 * 60 + 30, 14 * 60], [19 * 60, 20 * 60]],
-  coach: [[9 * 60, 20 * 60]], // appelable partout (bornes de décence)
-};
-const SLOTS_DEFAULT = [[9 * 60, 18 * 60]]; // institut, tatoueur, retail, autre, null → journée
+// Créneaux d'appel par métier — VUES DÉRIVÉES de la SOURCE UNIQUE (snapss-catalog
+// → creneauxAppel). Aucune valeur en dur : le plan de l'assistant, la fiche et le
+// trieur lisent la même table.
+//  - SLOTS_BY_METIER : fenêtres strictes, keyées par metier (minutes depuis minuit).
+//  - SLOTS_DEFAULT   : bande "journée" (9h-18h) pour les métiers sans fenêtre stricte
+//                      (tatoueur, coach, autre, null) → SLOTS_BY_METIER[m] || SLOTS_DEFAULT.
+const SLOTS_BY_METIER = Object.fromEntries(
+  Object.entries(creneauxAppel).filter(([, wins]) => Array.isArray(wins)),
+);
+const SLOTS_DEFAULT = journeeAffichage;
 
-// Ouvertures de créneaux dans une journée (pour annoncer la prochaine fenêtre)
-const OPENINGS = [
-  { min: 9 * 60, label: 'journée (instituts, retail…)' },
-  { min: 9 * 60 + 30, label: 'restos' },
-  { min: 12 * 60 + 30, label: 'coiffeurs midi' },
-  { min: 14 * 60 + 30, label: 'restos aprem' },
-  { min: 19 * 60, label: 'coiffeurs soir' },
-];
+// Ouvertures de créneaux dans la journée (pour annoncer la prochaine fenêtre),
+// DÉRIVÉES de la source unique → jamais désynchronisées des vraies fenêtres.
+const OPENINGS = buildOpenings();
+function buildOpenings() {
+  const byMin = new Map(); // minute d'ouverture → set de métiers
+  for (const [metier, wins] of Object.entries(SLOTS_BY_METIER)) {
+    for (const [start] of wins) {
+      if (!byMin.has(start)) byMin.set(start, new Set());
+      byMin.get(start).add(metier);
+    }
+  }
+  // Ouverture "journée" (métiers sans fenêtre stricte)
+  const jStart = journeeAffichage[0][0];
+  if (!byMin.has(jStart)) byMin.set(jStart, new Set());
+  byMin.get(jStart).add('journée');
+  return [...byMin.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([min, set]) => ({ min, label: [...set].join(', ') }));
+}
 
 const STATUT_LABEL = {
   A_CLOSER: '🔥 à closer',
@@ -201,7 +217,8 @@ async function buildPlan(now, until, rows) {
   const inWindow = [];
   const hotLater = []; // A_CLOSER injoignables dans la fenêtre → jamais silencieux
   for (const lead of callables) {
-    const slots = SLOTS_BY_METIER[lead.metier] || SLOTS_DEFAULT;
+    // Fenêtres du lead : metier strict, sinon garage-par-nom (18h-20h), sinon bande journée.
+    const slots = creneauxPourLead(lead) || SLOTS_DEFAULT;
     const hit = slots
       .map(([s, e]) => [Math.max(s, nowMin), Math.min(e, untilMin)])
       .find(([s, e]) => s < e);
@@ -239,11 +256,12 @@ function groupBySlot(leads) {
   return [...groups.values()].sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
-/** "aujourd'hui 14h30 (restos aprem)" / "demain 9h (puis restos 9h30)". */
+/** "aujourd'hui 14h30 (restaurant)" / "demain 9h (journée)". Bornes dérivées de la source. */
 function nextOpeningLabel(fromMin) {
   const next = OPENINGS.find((o) => o.min > fromMin);
   if (next) return `aujourd'hui ${fmtMin(next.min)} (${next.label})`;
-  return 'demain 9h (puis restos 9h30)';
+  const first = OPENINGS[0]; // première ouverture du jour (journée à 9h)
+  return `demain ${fmtMin(first.min)} (${first.label})`;
 }
 
 // ---------------------------------------------------------------- formatage

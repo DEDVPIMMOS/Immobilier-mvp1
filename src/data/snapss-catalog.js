@@ -11,7 +11,114 @@
 // RÈGLE CRITIQUE : géoloc + campagnes marketing NÉCESSITENT l'app. Elles ne doivent JAMAIS
 // apparaître dans un recap en version lite. Si on ne parle pas d'app, on ne parle ni de géoloc
 // ni de campagnes.
+
+// ============================================================================
+// CRÉNEAUX D'APPEL — SOURCE UNIQUE (ne jamais dupliquer ailleurs)
+// ----------------------------------------------------------------------------
+// Fenêtres d'appel par `metier`, en minutes depuis minuit (heure de Paris),
+// format NUMÉRIQUE exploitable pour le calcul (pas des strings d'affichage).
+// Lue par le trieur (src/modules/snapss/trieur.js) ET par l'assistant
+// (src/modules/snapss/briefing.js + assistant.js). Toute autre définition de
+// créneaux d'appel a été supprimée : celle-ci fait foi.
+//
+// Deux formes de valeur :
+//   • tableau de fenêtres [[début, fin], …] → créneaux STRICTS (hors fenêtre =
+//     le lead est descendu jusqu'à l'ouverture de sa fenêtre, cf. trieur) ;
+//   • JOURNEE (null) → pas de fenêtre stricte, appelable en journée
+//     (jamais descendu par le trieur ; affiché dans la bande JOURNEE_AFFICHAGE
+//     par le plan de l'assistant).
+// Un metier absent de la table (dont metier null) → CRENEAU_DEFAUT (journée).
+const H = (h, m = 0) => h * 60 + m;
+const JOURNEE = null;
+
+const CRENEAUX_APPEL = {
+  restaurant: [[H(10), H(11, 15)], [H(14), H(18)]],       // 10h-11h15 · 14h-18h
+  coiffeur:   [[H(13), H(14)], [H(18, 30), H(20)]],       // 13h-14h · 18h30-20h  (barber)
+  institut:   [[H(10), H(11, 30)], [H(18), H(19, 30)]],   // 10h-11h30 · 18h-19h30
+  retail:     [[H(10), H(11, 45)], [H(14, 30), H(16)]],   // 10h-11h45 · 14h30-16h
+  // ⚠️ INERTE : aucun lead n'a metier="boulangerie" (ils sont classés "autre" ou
+  // "restaurant" côté Snapss). Valeurs conservées pour activation auto si Snapss
+  // expose un jour ce métier — ne s'applique à AUCUN lead aujourd'hui.
+  boulangerie: [[H(10), H(11, 30)], [H(14, 30), H(16)]],  // 10h-11h30 · 14h30-16h
+  tatoueur: JOURNEE,
+  coach: JOURNEE,
+  autre: JOURNEE,
+};
+const CRENEAU_DEFAUT = JOURNEE;              // metier inconnu / null → appelable en journée
+const JOURNEE_AFFICHAGE = [[H(9), H(18)]];   // bande d'affichage "journée" pour le plan de l'assistant
+
+// GARAGE : "garage" n'est PAS une valeur `metier` de l'API Snapss. Les garages/autos
+// sont classés `metier="autre"` (ou null) et identifiables par le NOM d'entreprise.
+// On leur applique un créneau 18h-20h par détection de nom, UNIQUEMENT quand le metier
+// n'a pas déjà de fenêtre stricte (un vrai métier gagne toujours). Regex vérifiée sans
+// faux positif sur les 554 leads réels (garage/auto/pneu/mécanique/carrosserie).
+const GARAGE_RE = /\bgarages?\b|\bcarross\w*|\bpneus?\b|\bm[ée]cani\w*|\bauto(?:mobiles?)?\b/i;
+const CRENEAU_GARAGE = [[H(18), H(20)]];     // 18h-20h
+
+// Libellés d'affichage (prose LLM / docs) — dérivés de la source, jamais saisis à la main.
+const METIER_LIBELLE = {
+  restaurant: 'restaurants', coiffeur: 'coiffeurs', institut: 'instituts',
+  retail: 'retail', boulangerie: 'boulangeries', tatoueur: 'tatoueurs', coach: 'coachs',
+};
+
+/** Fenêtres strictes d'un metier, ou null (JOURNEE) si pas de fenêtre stricte. */
+function creneauxPourMetier(metier) {
+  const v = CRENEAUX_APPEL[metier];
+  return v === undefined ? CRENEAU_DEFAUT : v;
+}
+
+/**
+ * Fenêtres d'appel d'un LEAD (metier + nom). Comme creneauxPourMetier, mais applique
+ * en plus la détection garage par nom sur les leads "autre"/null (créneau 18h-20h).
+ * Un metier à fenêtre stricte l'emporte toujours sur la détection de nom.
+ * @param {{metier?: string|null, nom_entreprise?: string}} lead
+ * @returns {Array<[number,number]>|null} fenêtres, ou JOURNEE (null)
+ */
+function creneauxPourLead(lead) {
+  const metier = lead && lead.metier;
+  const parMetier = creneauxPourMetier(metier);
+  if (Array.isArray(parMetier)) return parMetier; // fenêtre stricte du metier → prioritaire
+  const m = metier == null ? null : String(metier).toLowerCase();
+  if ((m === null || m === 'autre') && GARAGE_RE.test((lead && lead.nom_entreprise) || '')) {
+    return CRENEAU_GARAGE; // garage détecté par le nom → 18h-20h
+  }
+  return parMetier; // JOURNEE (coach, tatoueur, "autre" non-garage, null, inconnu)
+}
+
+function fmtCreneauMin(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`;
+}
+
+/** Phrase des créneaux (source unique → prose pour le contexte LLM et les docs). */
+function libelleCreneaux() {
+  const stricts = [];
+  const journee = [];
+  for (const [metier, wins] of Object.entries(CRENEAUX_APPEL)) {
+    if (Array.isArray(wins)) {
+      const lib = METIER_LIBELLE[metier] || metier;
+      stricts.push(`${lib} ${wins.map(([a, b]) => `${fmtCreneauMin(a)}-${fmtCreneauMin(b)}`).join(' et ')}`);
+    } else if (metier !== 'autre') {
+      // "autre" = catch-all, déjà couvert par "et autres commerces" ci-dessous.
+      journee.push(METIER_LIBELLE[metier] || metier);
+    }
+  }
+  const parts = [...stricts];
+  if (journee.length) parts.push(`${journee.join(', ')} et autres commerces appelables en journée`);
+  return parts.join(' ; ');
+}
+
 module.exports = {
+  // Créneaux d'appel — source unique (voir bloc ci-dessus).
+  creneauxAppel: CRENEAUX_APPEL,
+  creneauDefaut: CRENEAU_DEFAUT,
+  journeeAffichage: JOURNEE_AFFICHAGE,
+  creneauxPourMetier,
+  creneauxPourLead,
+  libelleCreneaux,
+  fmtCreneauMin,
+
   // Le SOCLE de chaque palier est LITE (carte Wallet + push + flyer/QR + scanner + volume).
   // Le volume dépend du palier. Toujours vendable seul, SANS setup.
   paliers: {
@@ -55,25 +162,17 @@ module.exports = {
   cartesSupplementaires: '0,55€ à 0,75€ / carte',
   notificationsSupplementaires: '50€ à 390€',
 
+  // Angles de closing par secteur. SEUL champ lu : `.angle` (redaction.js).
+  // Les créneaux d'appel NE vivent plus ici → voir `creneauxAppel` (source unique).
   argumentsParSecteur: {
     restaurant: {
-      creneaux: ['9h30-11h30', '15h30-17h30'],
-      eviter: ['12h-14h (service)', '18h+ (rush soir)'],
       angle: 'la carte digitale ne se perd jamais, contrairement à la carte papier',
     },
     retail: {
-      creneaux: ['10h-12h', '14h-17h'],
-      eviter: ['lundi matin'],
       angle: 'relancer le client par push quand il n\'est pas revenu depuis un moment',
     },
     wellness_barber: {
-      creneaux: ['13h-15h', 'mardi/mercredi'],
-      eviter: ['vendredi/samedi (rush)'],
       angle: 'positionner comme "carte de membre" plutôt que "carte de fidélité" sur le premium',
-    },
-    food_truck: {
-      creneaux: ['9h-11h', '15h-17h'],
-      eviter: ['11h30-14h (service)'],
     },
   },
 

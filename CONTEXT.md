@@ -270,18 +270,32 @@ L'API expose désormais un champ **`rdvAt`** (datetime ISO unique, aligné sur `
 
 -----
 
-## 11bis. Créneaux d'appel par secteur (pour la priorisation §1bis)
+## 11bis. Créneaux d'appel par métier (pour la priorisation §1bis)
 
-Horaires de référence d'Arthur (à respecter pour l'ordre d'appels) :
+**SOURCE UNIQUE : `src/data/snapss-catalog.js` → `creneauxAppel`** (numérique, minutes
+depuis minuit, heure de Paris). Le trieur (`trieur.js`) ET l'assistant (`briefing.js`,
+`assistant.js`) la lisent — aucune autre définition ailleurs. Keyée par `metier`
+(valeurs réelles de l'API : restaurant, coiffeur, institut, tatoueur, coach, retail, autre).
 
-|Secteur               |Bon créneau                                    |
-|----------------------|-----------------------------------------------|
-|Restaurant / Café     |9h30–11h · 14h30–17h30                         |
-|Coiffeur / Barbier    |12h30–14h · 19h–20h                            |
-|Coach / Salle de sport|pas de créneau idéal → appelable un peu partout|
-|Food truck (Resto)    |à partir de 14h30                              |
+|metier                     |Créneaux (stricts)      |
+|---------------------------|------------------------|
+|restaurant                 |10h–11h15 · 14h–18h     |
+|coiffeur (barber)          |13h–14h · 18h30–20h     |
+|institut                   |10h–11h30 · 18h–19h30   |
+|retail                     |10h–11h45 · 14h30–16h   |
+|tatoueur, coach, autre, null|appelable en journée (pas de fenêtre stricte)|
 
-Institut / Spa, Boutique / Retail, Tatoueur, Autre commerce : pas de fenêtre stricte définie pour l'instant → traiter comme « appelable en journée », à affiner avec Arthur.
+Hors fenêtre → le lead est **descendu** dans la file jusqu'à l'ouverture de sa fenêtre
+(le trieur ne le supprime pas). `A_CLOSER` reste appelable à toute heure.
+
+- **boulangerie** (10h–11h30 · 14h30–16h) : valeurs définies dans la source mais
+  **INERTES** — aucun lead n'a `metier="boulangerie"` (ils sont classés `autre`/`restaurant`
+  côté Snapss). S'activera automatiquement si Snapss expose ce métier.
+- **garage** (18h–20h) : n'est pas une valeur `metier` (les leads garage/auto sont en
+  `metier="autre"`/null). Détectés par le **nom d'entreprise** via `GARAGE_RE`
+  (`garage|carrosserie|pneu|mécanique|auto[mobile]`) → créneau 18h–20h, appliqué par
+  `creneauxPourLead(lead)`. Un vrai métier l'emporte toujours (jamais de faux positif sur
+  un resto/commerce). Regex vérifiée : 20 garages matchés, 0 faux positif sur 554 leads.
 
 -----
 
