@@ -72,7 +72,11 @@ async function interpretConfirmationReply(replyText, pending) {
         { role: 'system', content: buildIntentPrompt(pending) },
         { role: 'user', content: clean },
       ],
-      { temperature: 0.1, max_tokens: 8000, json: true, module: 'snapss-confirmation', timeout: 30000 },
+      // max_tokens 2000 (pas 8000) — dérogation ASSUMÉE à la règle « MAX_TOKENS ≥ 8000 » :
+      // la sortie est un petit JSON (~100-500 tokens même avec un long note_complement) et
+      // Groq compte input+max_tokens contre le TPM 70b → 8000 réservait toute la fenêtre
+      // (cf. calls/analyze.js pour la mesure du 2026-07-13). 2000 = large marge.
+      { temperature: 0.1, max_tokens: 2000, json: true, module: 'snapss-confirmation', timeout: 30000 },
     );
     const jsonStr = extractFirstJSON(extractContent(response));
     if (!jsonStr) throw new Error('No JSON in response');
