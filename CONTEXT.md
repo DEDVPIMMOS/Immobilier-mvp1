@@ -197,6 +197,7 @@ L'API expose désormais un champ **`rdvAt`** (datetime ISO unique, aligné sur `
 
 - `prospects` — `id`, `nom_entreprise`, `telephone`, `secteur`, … *(à aligner sur l'API CRM)*
 - `calls` — `prospect_id` (FK → prospects, **À PEUPLER**), `status`, `audio_url`, `transcript_raw`, `transcript_diarized`, `utterances`, `metrics` (JSONB), `analysis` (JSONB), `whatsapp_message_id` (UNIQUE).
+- `closers` (`db/migrations/024_closers.sql`) — mapping **multi-closer** : `numero_whatsapp` (PK, chiffres sans `+`), `snapss_api_key` (SENSIBLE), `nom`, `actif`, `created_at`, `updated_at`. **RLS activé sans policy** → lue uniquement par le backend (service-role). Clés JAMAIS en dur : seedées à la main dans Supabase. Voir §13.
 
 **Tables GELÉES** (legacy immo) : `agencies, agents, biens, acquereurs, jobs, dossiers_ab, dossier_ab, actions_suivi, timeline_events, tags, feedbacks…` → **ne pas toucher**.
 
@@ -296,6 +297,54 @@ Hors fenêtre → le lead est **descendu** dans la file jusqu'à l'ouverture de 
   (`garage|carrosserie|pneu|mécanique|auto[mobile]`) → créneau 18h–20h, appliqué par
   `creneauxPourLead(lead)`. Un vrai métier l'emporte toujours (jamais de faux positif sur
   un resto/commerce). Regex vérifiée : 20 garages matchés, 0 faux positif sur 554 leads.
+
+-----
+
+## 13. Multi-closer — isolation par clé API (IMPLÉMENTÉ, juillet 2026)
+
+Plusieurs closers partagent l'agent, **chacun avec SA clé API partenaire Snapss** (chaque clé
+ne voit que ses propres leads côté API). Objectif : quand un closer écrit, tout le pipeline
+tourne sous SA clé → il voit SES leads, signe de SON nom, écrit au CRM sous SA clé.
+
+**Mapping** : table `closers` (§6). `snapss/closers.js` → `resolveCloser(from)` : `msg.from`
+(numéro WhatsApp) → `{ numero, apiKey, nom }`. Cache mémoire 5 min (résolutions OK uniquement,
+un closer ajouté est reconnu à son prochain message). La clé API **n'est JAMAIS stockée en
+session** : re-résolue depuis `from` à chaque message (confinée à la table + mémoire process).
+
+**Politique STRICTE (Décision 3)** : numéro absent/inactif → refus (`UNKNOWN_MSG`, aucun lead,
+aucune écriture). Table Supabase INJOIGNABLE → repli d'URGENCE sur la clé env `SNAPSS_CRM_API_KEY`
+(bucket `'__env__'`), sinon refus. Seed manuel (jamais de clé en git).
+
+**Caches PAR CLOSER (bucket = numéro, `'__env__'` en repli)** :
+- `sync.js` : `liveIdsByBucket` / `liveAtByBucket` (Map) ; `syncLeads(closer)`, `getLiveSnapshot(bucket)`.
+- `trieur.js` : `_cacheByCloser` (Map) + un timer de sync 20 min par closer ; `getFileAppels(closer, now)`,
+  `refreshCache(closer)`, `cacheInfo(closer)`, `patchCacheLead(closer, id, patch)`.
+- `client.js` : cache signature `getCloserName(apiKey)` **par clé**. `snapssGet/snapssWrite` acceptent `{ apiKey }`.
+
+**FAIL-CLOSED (Décision 1, critique)** : `scopeToLive(rows, sync)` (briefing.js) renvoie `[]` si le
+snapshot est vide — **jamais la table partagée**. Un closer dont la sync échoue voit RIEN, pas les
+leads des autres. Idem `getFileAppels` sur un bucket sans cache → `[]`.
+
+**Écritures sous la bonne clé** : `crm-sync` `writeStatut(id, statut, closer)` /
+`syncConfirmedCall(callId, prospect, closer)` → `patchLeadStatus`/`postLeadNote(..., closer.apiKey)`.
+`SNAPSS_CRM_WRITE_MODE` inchangé.
+
+**Recherche scopée (fix fuite audit 13/07)** : `matching.matchProspect(analysis, closer)` et
+`redaction-command.resolveLead(nom, ent, closer)` filtrent sur le snapshot du closer (résync auto
+sous SA clé si vide puis retry).
+
+**Points d'entrée qui résolvent le closer depuis `from`** : `tunnel.js` (go/boutons/vocal Répondu/recap),
+`calls-handler.js` (CR générique + confirmation), `redaction-command.js` (recap/promo), `assistant.js`
+(brief/stats/nouveaux/fiche/libre). Session **inchangée** : déjà isolée par `phone` (session-store).
+
+**Sessions** : `tunnel_traites`/`tunnel_passes` etc. restent isolés par numéro (PK `phone`) — pas touché.
+
+**Test** : `node scripts/test-multi-closer.js` — 3 closers mockés (clés + Supabase mockés), 26 assertions
+(clé/nom, lecture, snapshot par bucket, fail-closed, trieur, signature, écritures, sessions).
+
+> Code de Joachim touché au strict minimum : `assistant.js` (4 points : `getCloserNameSafe`, `resolveLibre`,
+> `resolveSnapss`, `tryHandleSnapssMessage`) + `briefing.js` (2 points : `scopeToLive` fail-closed,
+> `runSyncSafe(closer)`). `assistant.js` porte aussi un refactor « nom neutre » d'une session concurrente.
 
 -----
 
