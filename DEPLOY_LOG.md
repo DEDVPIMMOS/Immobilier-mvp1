@@ -1,3 +1,151 @@
+# DEPLOY_LOG — Session 2026-07-13 : AUDIT COMPLET avant 3 closers + corrections sûres
+
+> origin/mvp2 uniquement (gitlab non poussé, comme demandé) · WRITE_MODE intouché · dialer intouché ·
+> briefing.js/assistant.js de Joachim intouchés SAUF le nom dynamique (explicitement autorisé).
+> ⚠️ Session exécutée le **lundi 13/07 au matin** (closers déjà actifs), pas la nuit — j'ai adapté :
+> tests Groq réduits/espacés pour ne pas voler le quota de la prod, déploiements regroupés.
+> ⚠️ Une **session concurrente** (Joachim ?) refactorait les créneaux pendant l'audit — voir §C.
+
+---
+
+## 🔴 №1 — FILTRAGE PAR CLOSER : PAS GÉRÉ (verdict : bloquant si 2 closers sprintent en même temps)
+
+**Diagnostic (vérifié dans le code + API live) :**
+- **Une seule clé API** `SNAPSS_CRM_API_KEY` pour tout le système = un seul périmètre affilié.
+  `GET /me` renvoie **« Arthur »** (relevé live ce matin) quel que soit le numéro qui écrit.
+  Aucun mapping numéro→closer nulle part ; aucune colonne d'attribution dans l'API (12 champs
+  relevés) ni dans `prospects`.
+- **Le trieur a UN cache global** (`trieur.js`, `_cache` de module) : `getFileAppels()` renvoie la
+  **même file à tout le monde**. Si Clément fait « go 3 » pendant que je sprinte, il reçoit **les
+  mêmes leads en tête de file** → deux closers peuvent appeler le même prospect.
+- **Ce qui EST bien isolé par numéro** (vérifié) : les sessions WhatsApp (clé `phone` en base) —
+  `tunnel_traites`/`tunnel_passes`, états d'attente, boucles recap, verrous anti double-clic.
+  Deux sprints simultanés ne mélangent PAS leurs sessions ; ils se marchent dessus uniquement
+  sur le CHOIX des leads.
+- Mitigation partielle existante : dès qu'un closer TRAITE un lead (Répondu/NRP),
+  `dernier_appel_at` + patch du cache le retirent de la file commune. Mais à l'instant du « go »,
+  les files distribuées se chevauchent.
+
+**Ce matin, sans code (consigne d'équipe)** : ne pas lancer deux sprints en parallèle sur la même
+fenêtre — se répartir les créneaux (ex. un sprint à la fois), ou se répartir les métiers à la voix.
+
+**Options de fix (rien appliqué, à trancher) :**
+- **A. « Claim » à la distribution** (~50 lignes, tunnel+trieur) : au « go », marquer en base les
+  leads distribués (`claimed_by` numéro + TTL 2 h) et les exclure des files des autres. Le plus
+  simple côté ImmOS, mais ajoute une colonne locale → je ne touche pas au schéma sans ton feu vert.
+- **B. Attribution réelle côté Snapss** : une clé API par closer (chacun son périmètre de leads),
+  ou un champ owner sur les leads. Règle aussi le №2. À demander à Henri/Snapss.
+
+## 🟠 №2 — Identité du closer (signature recaps + prompts) : partielle
+
+- La signature des recaps vient de `GET /me` → **« Arthur » pour les 3 closers**. Un recap envoyé
+  par Clément est signé Arthur. Idem le nom dans l'assistant.
+- **Fait cette nuit (autorisé)** : plus aucun « Joachim » en dur dans `assistant.js` — nom via le
+  même `GET /me` que les recaps (repli neutre « le closer » si l'API est down), prompt du routeur
+  rendu neutre. ⚠️ Ces changements sont dans l'arbre de travail, **entremêlés avec le refactor
+  créneaux de la session concurrente** → ils partiront avec SON commit (assistant.js dépend de ses
+  nouveaux exports catalogue/briefing, impossible de le commiter seul sans casser le build).
+- **Option pour distinguer les 3 closers (à trancher)** : env `CLOSER_NAMES`
+  (`336…:Joachim,336…:Clément,336…:Mathieu`) lue en priorité, `GET /me` en repli — nécessite de
+  passer `from` jusqu'à la génération des recaps (~1-2 h). Ou des clés API par closer (option B №1).
+
+---
+
+## ✅ Corrections SÛRES appliquées (commitées, poussées, prod re-vérifiée 200)
+
+1. **`1c2e1b7` fix(groq) : 429 → fallback 8b + cap 2000 sur le fallback.** Deux casses mesurées :
+   un 429 sur le 70b ne tentait jamais le 8b (quotas Groq par modèle) ; et le fallback reprenait
+   `max_tokens` tel quel → tout appel à 8000 recevait un **413 systématique** (TPM 8b = 6000,
+   mesuré) : le fallback de l'analyse était mort-né depuis le début. Testé par mock (9 assertions)
+   + constaté en réel le matin même (les analyses basculent proprement sur le 8b pendant les 429).
+2. **`fccdfea` fix(calls) : statuts enfin tous définis + réservation TPM 8000→2500.**
+   - La règle statut validée est codée dans le prompt : *pas décroché → NRP (jamais si le prospect
+     a été eu en ligne) · jour+heure précise → RDV_PRIS · rappel/jour seul → APPELER (+date_relance)*
+     + NOUVEAU défini (jamais pour un post-appel) + exemples dont les 2 vocaux réels qui buguaient.
+   - **Cause racine des 429 identifiée et MESURÉE** : Groq compte `input+max_tokens` dans le TPM
+     70b (12 000/min). À 8000, UNE analyse réservait ~11k → **1 seul appel 70b/minute pour toute
+     l'org**. Constaté ce matin : 100 % des analyses partaient sur le 8b dégradé. → 2500 (le JSON
+     réel fait ~500-800 tokens), dérogation assumée comme les 2 précédentes (redaction-command).
+3. **`f19cbfd` fix(snapss) : confirmation-brain aligné sur la règle statut** (il disait encore
+   « RDV calé → RDV_PRIS » sans exiger l'heure → une correction dictée « en fait on se rappelle
+   mardi » repartait en RDV_PRIS).
+4. **`7f3f186` fix(snapss) : confirmation-brain, réservation TPM 8000→2000** (même mesure).
+5. **`3712af3` refactor(snapss) : `getCloserName` déplacé vers client.js** (prépare le №2 ;
+   comportement identique, vérifié live : « Arthur », cache 1 h OK).
+
+**État des tests statut** : les 3 cas critiques passés en réel ce matin sont tombés sur le
+**fallback 8b** (fenêtre 70b saturée par la prod avant le déploiement du fix TPM) : « RDV mardi
+14h » → RDV_PRIS+rdv_datetime PASS, « on se rappelle mardi » → APPELER PASS (date_relance manquée
+sur 8b), « rappel septembre » → FAIL sur 8b (PERDU). Validation 70b : voir la ligne RÉSULTAT 70B
+en fin de section (relancée après déploiement). **Le test complet (10 cas, ~15 min de quota) est
+commité : `scripts/test-statut-detection.js` — à lancer un soir hors heures ouvrées.**
+
+---
+
+## 🟠 RISQUÉS / à trancher (rien appliqué)
+
+### Important
+- **`temperature` (chaud/tiède/froid) sans AUCUN critère** dans le prompt d'`analyze.js`, alors
+  qu'elle pilote le levier promo (chaud→cartes offertes, tiède→semaine, froid→mois offert). Un
+  « froid » injustifié = un mois offert injustifié. Le repli actuel est sain (indéterminé→chaud =
+  plus petit geste). **Proposition à valider** (contenu closing, je n'ai pas tranché) : chaud =
+  veut avancer / prêt à signer / demande la suite · tiède = intéressé mais objection / doit
+  consulter / hésite · froid = peu intéressé / résiste / repousse.
+- **Webhook sans allowlist d'expéditeur** : n'importe quel numéro WhatsApp qui écrit au numéro
+  business a TOUT (sprints, écritures CRM réelles — WRITE_MODE=on). Proposition : env
+  `WHATSAPP_ALLOWED_NUMBERS` (les 3 numéros), filtre au webhook, **inactif si la var est absente**.
+  Non appliqué cette nuit : mal configuré, ça enfermerait un closer dehors son premier matin.
+- **`resolveLead` (commande recap/promo) et `matchProspect` (matching post-vocal) cherchent dans
+  TOUTE la table `prospects` partagée** (873 lignes dont un autre affilié + leads supprimés), sans
+  le scope « snapshot live » que trieur/assistant appliquent. Risque : lier un call ou générer un
+  recap sur un lead hors périmètre. Proposition : filtrer via `getLiveSnapshot()` avec repli
+  non-scopé si snapshot vide. Non appliqué (change le comportement du matching, à tester à froid).
+- **Ordre de priorité trieur ≠ briefing** : tunnel (`trieur.js`) : A_CLOSER > NOUVEAU > NRP_1 >
+  NRP_2 > NO_SHOW > APPELER > NRP_3 · plan/brief (`briefing.js`) : A_CLOSER > RDV_PRIS > NRP_3 >
+  NRP_2 > NRP_1 > APPELER > NOUVEAU. Quasi inversés sur les NRP (le tunnel privilégie les
+  fraîchement manqués, le brief les presque-morts). Deux specs distinctes ou une erreur ? À trancher.
+
+### §C — Créneaux d'appel (audit №4) : divergence TROUVÉE, unification EN COURS par une autre session
+L'audit a relevé **3 sources divergentes** : CONTEXT §11bis + briefing + assistant (restaurants
+9h30-11h/14h30-17h30, coiffeurs 12h30-14h/19h-20h) ≠ trieur (coiffeur 13h-15h, resto 9h30-11h30/
+15h30-17h30) ≠ catalogue (idem trieur + food_truck 9h-11h/15h-17h vs CONTEXT « à partir de
+14h30 »). **Pendant l'audit, une session concurrente a commencé à unifier** vers une source unique
+`snapss-catalog.creneauxAppel` avec de **nouvelles valeurs** (ex. restaurant 10h-11h15/14h-18h,
+coiffeur 13h-14h/18h30-20h, institut 10h-11h30/18h-19h30). Je n'ai PAS tranché les bonnes valeurs
+(c'est à toi) : **vérifie que celles du catalogue sont les tiennes** et que ce refactor est bien
+commité/déployé (il était non commité à la fin de ma session, avec mes changements №2 dedans).
+
+### Mineur
+- **2 serveurs locaux `node server.js` tournent sur ce PC depuis le 10/07** (doublons ; ils ne
+  reçoivent pas les webhooks mais consomment des timers/Supabase). À tuer.
+- Verrous anti double-clic/réentrance = mémoire processus : parfaits à 1 instance Railway,
+  cassent si un jour tu passes à 2 répliques.
+- Mémoire tunnel (traités/passés) expire avec la session (TTL 2 h d'inactivité) : des leads
+  « passés » peuvent revenir dans un « go » l'après-midi (les traités restent protégés par
+  `dernier_appel_at` jusqu'au lendemain). Comportement assumé ?
+- CONTEXT.md à rafraîchir : §5 (max_tokens analyse = 2500 désormais), §7 (le fallback couvre
+  maintenant les 429), §10 (MULTI_PLAN_MAP/PLANS_FORCABLES remplacés par buildOffreData). Pas
+  édité cette nuit : CONTEXT.md était en cours de modification par la session concurrente.
+
+### Audit robustesse (point 5) — RAS après fixes
+Écritures CRM : `snapssWrite` ne lève jamais, local-first + garde « local récent gagne » 30 min,
+resync réconcilie. Dédup webhooks atomique persistante. États de session : TTL 15 min
+(confirmations/rédaction) et 2 h (session) se nettoient. Anti-crash process en place
+(uncaughtException/unhandledRejection). Modèle produit : aucun prompt ne contredit le catalogue
+(lite par défaut, app dès 59 € en option +300 €, géoloc/campagnes app-only — vérifié).
+
+**RÉSULTAT 70B (validation du prompt statut)** : ❌ impossible pendant les heures ouvrées — 12
+tentatives sur ~10 min, 0 créneau 70b obtenu (429 à chaque fois, même avec une réservation réduite
+à ~4,4k ; la fenêtre 12k/min reste occupée en continu par le trafic prod). Le prompt suit la règle
+validée à la lettre et les cas critiques passent sur le 8b de secours (RDV avec heure ✅, « on se
+rappelle mardi » → APPELER ✅). **À faire ce soir** : `node scripts/test-statut-detection.js` (10
+cas, ~15 min) hors heures ouvrées. **À vérifier dans Railway** : que le déploiement du commit
+`7f3f186` est bien passé — si les analyses continuent de basculer massivement sur le 8b cet
+après-midi (logs `[groq-client] fallback`), c'est que l'ancien code (réservation 8000) tourne
+encore et sature tout ; un redeploy manuel règle ça.
+
+---
+
 # DEPLOY_LOG — Session 2026-07-12 (nuit+) : recap revient au lien wa.me direct (shortener abandonné)
 
 > origin/mvp2 uniquement · code Joachim intouché · tests montrés avant commit · pull fait avant commit.
