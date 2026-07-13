@@ -24,11 +24,24 @@ const { snapssGet } = require('./client');
 const { resolveStatut, applyLocalScheduling, syncConfirmedCall, writeStatut } = require('./crm-sync');
 const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
+const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 
 const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|pas besoin|laisse)\s*[!.]*\s*$/i;
 const MAX_SPRINT = 100;
+
+/**
+ * MULTI-CLOSER : résout le closer (clé API + nom) depuis son numéro WhatsApp.
+ * null → numéro non reconnu : on prévient l'utilisateur et l'appelant DOIT s'arrêter
+ * (aucun lead, aucune écriture — Décision 3 strict). Le closer se re-résout depuis `from`
+ * à chaque entrée : la clé API n'est JAMAIS stockée en session.
+ */
+async function requireCloser(from) {
+  const { closer } = await resolveCloser(from);
+  if (!closer) { await sendTextMessage(from, UNKNOWN_MSG).catch(() => {}); return null; }
+  return closer;
+}
 
 // ------------------------------------------------------------------ data
 
@@ -44,11 +57,11 @@ async function loadProspect(id) {
 /** Nb de leads TERMINÉS (répondu + nrp). Sert au compteur et à la fin de sprint (les "passer" ne comptent pas). */
 function doneCount(t) { return (t.counts.repondu || 0) + (t.counts.nrp || 0); }
 
-/** Dernière VRAIE note (contenu réel) via GET /leads/:id, en excluant les lignes "Statut …". */
-async function getDerniereNote(snapssId) {
+/** Dernière VRAIE note (contenu réel) via GET /leads/:id (clé du closer), en excluant les lignes "Statut …". */
+async function getDerniereNote(snapssId, closer) {
   if (!snapssId) return null;
   try {
-    const detail = await snapssGet(`/leads/${encodeURIComponent(snapssId)}`);
+    const detail = await snapssGet(`/leads/${encodeURIComponent(snapssId)}`, { apiKey: closer && closer.apiKey });
     const notes = detail && Array.isArray(detail.notes) ? detail.notes : [];
     const real = notes
       .filter((n) => n && typeof n.action === 'string' && n.action.trim() && !n.action.trim().startsWith('Statut'))
@@ -70,8 +83,8 @@ function boutons(leadId) {
   ];
 }
 
-/** Affiche le lead courant (ids[0]) + 3 boutons. Saute les leads disparus. */
-async function showCurrentLead(from, session) {
+/** Affiche le lead courant (ids[0]) + 3 boutons. Saute les leads disparus. `closer` = pour la note (clé). */
+async function showCurrentLead(from, session, closer) {
   const t = session.tunnel;
   if (!t || !t.ids.length) return endSprint(from, session);
 
@@ -86,10 +99,10 @@ async function showCurrentLead(from, session) {
   if (!p) { // lead RÉELLEMENT disparu du miroir → on l'enlève sans le compter et on continue
     t.ids.shift();
     await saveSession(from, session);
-    return showCurrentLead(from, session);
+    return showCurrentLead(from, session, closer);
   }
 
-  const note = await getDerniereNote(p.snapss_id);
+  const note = await getDerniereNote(p.snapss_id, closer);
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
   // Compteur = nombre de leads DISTINCTS déjà présentés (avance à chaque lead, passer compris).
   // Un lead passé, rejoué après toute la file active, s'affiche « reprise » (pas un nouveau numéro).
@@ -108,8 +121,8 @@ async function showCurrentLead(from, session) {
 
 // ------------------------------------------------------------- progression
 
-/** Avance après une action. Marque le lead en mémoire de session (traité/passé). */
-async function avancer(from, session, outcome) {
+/** Avance après une action. Marque le lead en mémoire de session (traité/passé). `closer` relayé à l'affichage. */
+async function avancer(from, session, outcome, closer) {
   const t = session.tunnel;
   if (!t || !t.ids.length) return;
   const leadId = t.ids[0];
@@ -142,7 +155,7 @@ async function avancer(from, session, outcome) {
   // Fin de sprint : N leads TERMINÉS (répondu+nrp), OU plus rien à montrer.
   if (doneCount(t) >= t.n || t.ids.length === 0) return endSprint(from, session);
   await saveSession(from, session);
-  return showCurrentLead(from, session);
+  return showCurrentLead(from, session, closer);
 }
 
 async function endSprint(from, session) {
@@ -158,10 +171,12 @@ async function endSprint(from, session) {
 // ----------------------------------------------------------- lancement sprint
 
 async function startSprint(from, session, n) {
-  trieur.startSync(); // idempotent : lance le timer 20 min s'il ne tourne pas
-  if (trieur.cacheInfo().at === 0) await trieur.refreshCache(); // premier "go" : amorcer le cache
-  const info = trieur.cacheInfo();
-  const file = trieur.getFileAppels(new Date());
+  const closer = await requireCloser(from); // numéro inconnu → message + stop (aucun lead)
+  if (!closer) return;
+  trieur.startSync(closer); // idempotent : lance le timer 20 min DU closer s'il ne tourne pas
+  if (trieur.cacheInfo(closer).at === 0) await trieur.refreshCache(closer); // premier "go" : amorcer SON cache
+  const info = trieur.cacheInfo(closer);
+  const file = trieur.getFileAppels(closer, new Date());
   // Mémoire de session (persiste entre les "go", reset via "reset") : on ne re-propose jamais
   // un lead déjà traité (Répondu/NRP) ou passé cette session.
   if (!Array.isArray(session.tunnel_traites)) session.tunnel_traites = [];
@@ -189,9 +204,10 @@ async function startSprint(from, session, n) {
   delete session.tunnel_lead_id;
   delete session.tunnel_recap;
   await saveSession(from, session);
-  const warn = info.scoped ? '' : '⚠️ Synchro CRM incomplète — la file peut contenir des leads hors périmètre.\n';
+  // Fail-closed : non scopé = synchro KO → file vide (jamais de leads hors périmètre).
+  const warn = info.scoped ? '' : '⚠️ Synchro CRM incomplète pour toi — relance dans 1 min si la file est vide.\n';
   await sendTextMessage(from, `${warn}🚀 Sprint de ${size} lead${size > 1 ? 's' : ''}. C'est parti.`).catch(() => {});
-  return showCurrentLead(from, session);
+  return showCurrentLead(from, session, closer);
 }
 
 // -------------------------------------------------------------- texte (go)
@@ -231,6 +247,10 @@ async function handleTunnelTextInner(from, text) {
     return true;
   }
 
+  // Closer courant (clé + signature) pour les branches reprise/recap/retouche ci-dessous.
+  // Résolution DOUCE (null toléré : startSprint refait la garde stricte au « go »).
+  const { closer } = await resolveCloser(from);
+
   // 1. Attente du nombre de leads (après "go" sans nombre)
   if (session.state === 'attente_nombre_leads') {
     const m = t.match(/(\d{1,3})/); // accepte « 25 » ET « go 25 » (les deux formats suggérés par le prompt)
@@ -246,7 +266,7 @@ async function handleTunnelTextInner(from, text) {
       session.state = 'idle';
       await saveSession(from, session);
       await sendTextMessage(from, '↩️ On reprend.').catch(() => {});
-      await showCurrentLead(from, session);
+      await showCurrentLead(from, session, closer);
       return true;
     }
     const gm = t.match(GO_RE);
@@ -272,7 +292,7 @@ async function handleTunnelTextInner(from, text) {
       await sendTextMessage(from, '✍️ Je rédige le recap…').catch(() => {});
       // KO → message géré par envoyerRecap ; on RESTE dans la boucle (état déjà tunnel_retouche_recap) :
       // l'utilisateur réessaie en redisant sa demande, ou « c'est bon »/bouton pour avancer. Jamais bloqué.
-      await genRecapLocked(from, rec.leadId, []);
+      await genRecapLocked(from, rec.leadId, [], closer);
       return true;
     }
     if (NO_RE.test(t)) {
@@ -281,7 +301,7 @@ async function handleTunnelTextInner(from, text) {
       delete session.pending_retouche;
       delete session.pending_redaction;
       await saveSession(from, session);
-      await finishRepondu(from);
+      await finishRepondu(from, closer);
       return true;
     }
     await sendTextMessage(from, 'Recap ? clique « ✅ Oui, un recap » / « ⏭️ Non, suivant », ou réponds « oui » / « non ».').catch(() => {});
@@ -290,7 +310,7 @@ async function handleTunnelTextInner(from, text) {
 
   // 3ter. Boucle de modification du recap : tout texte = instruction de retouche, sortie sur validation.
   if (session.state === 'tunnel_retouche_recap' && session.tunnel_recap) {
-    await appliquerRetoucheRecap(from, session, t);
+    await appliquerRetoucheRecap(from, session, t, closer);
     return true;
   }
 
@@ -300,7 +320,7 @@ async function handleTunnelTextInner(from, text) {
       session.state = 'idle';
       delete session.tunnel_lead_id;
       await saveSession(from, session);
-      if (session.tunnel) { await showCurrentLead(from, session); return true; }
+      if (session.tunnel) { await showCurrentLead(from, session, closer); return true; }
       await sendTextMessage(from, 'OK, annulé.').catch(() => {});
       return true;
     }
@@ -330,19 +350,20 @@ async function handleTunnelTextInner(from, text) {
 }
 
 // recharge la session (elle contient encore le tunnel avec ids[0] = lead répondu) puis avance.
-async function finishRepondu(from) { const s = await getSession(from); await avancer(from, s, 'repondu'); }
+async function finishRepondu(from, closer) { const s = await getSession(from); await avancer(from, s, 'repondu', closer); }
 
 /**
  * Génère + envoie le brouillon recap (draft + lien wa.me). Jamais d'envoi auto au prospect.
  * @param {string[]} [retouches] - instructions de modification accumulées (boucle de retouche)
+ * @param {object} [closer] - closer courant : SA clé signe le recap (getCloserName sous sa clé)
  * @returns {Promise<boolean>} true si un brouillon a bien été envoyé
  */
-async function envoyerRecap(from, leadId, retouches = []) {
+async function envoyerRecap(from, leadId, retouches = [], closer) {
   try {
     const p = await loadProspect(leadId);
     if (!p) return false;
     const { buildDraftReply } = require('./redaction-command');
-    const draft = await buildDraftReply('recap', p, { retouches });
+    const draft = await buildDraftReply('recap', p, { retouches, apiKey: closer && closer.apiKey });
     if (!draft || !draft.ok) { // KO : message UNIQUE et cohérent — on reste dans la boucle, jamais bloqué
       await sendTextMessage(from, '⚠️ La rédaction du recap a échoué. Redis ta demande pour réessayer, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
       return false;
@@ -369,10 +390,10 @@ const RECAP_ABANDON_RE = /^\s*(non|stop|annule[rz]?|laisse( tomber)?)\s*[!.,…]
 // Verrou : une seule génération de recap à la fois par numéro (évite le double-« oui » pendant
 // la rédaction Groq et les brouillons livrés dans le désordre).
 const _recapGenInFlight = new Set();
-async function genRecapLocked(from, leadId, retouches) {
+async function genRecapLocked(from, leadId, retouches, closer) {
   if (_recapGenInFlight.has(from)) return true; // déjà en cours (le message d'attente est géré par l'appelant)
   _recapGenInFlight.add(from);
-  try { return await envoyerRecap(from, leadId, retouches); }
+  try { return await envoyerRecap(from, leadId, retouches, closer); }
   finally { _recapGenInFlight.delete(from); }
 }
 
@@ -380,7 +401,7 @@ async function genRecapLocked(from, leadId, retouches) {
  * Cœur de la boucle de modification du recap (texte OU vocal transcrit).
  * Validation/abandon → avance au lead suivant. Sinon → l'instruction s'empile et le brouillon est régénéré.
  */
-async function appliquerRetoucheRecap(from, session, texte) {
+async function appliquerRetoucheRecap(from, session, texte, closer) {
   const rec = session.tunnel_recap;
   const t = (texte || '').trim();
   if (!t) { await sendTextMessage(from, 'Dis-moi la modif (« plus court », « tutoie », « ajoute … ») ou « c\'est bon ».').catch(() => {}); return; }
@@ -409,7 +430,7 @@ async function appliquerRetoucheRecap(from, session, texte) {
     await sendTextMessage(from, abandon
       ? 'OK, on garde le dernier brouillon tel quel.'
       : '✅ Recap validé (rien ne part automatiquement — utilise le lien wa.me).').catch(() => {});
-    if (session.tunnel) await finishRepondu(from);
+    if (session.tunnel) await finishRepondu(from, closer);
     return;
   }
 
@@ -417,7 +438,7 @@ async function appliquerRetoucheRecap(from, session, texte) {
   session.tunnel_recap = { ...rec, retouches };
   await saveSession(from, session); // persiste AVANT la régénération (si Groq est lent/KO, l'instruction n'est pas perdue)
   await sendTextMessage(from, '✍️ Je retouche…').catch(() => {});
-  await genRecapLocked(from, rec.leadId, retouches); // KO → message géré par envoyerRecap (on reste dans la boucle)
+  await genRecapLocked(from, rec.leadId, retouches, closer); // KO → message géré par envoyerRecap (on reste dans la boucle)
 }
 
 /**
@@ -441,7 +462,8 @@ async function handleRecapRetoucheVocal(msg) {
       await sendTextMessage(from, 'La boucle recap est terminée entre-temps — ta dictée n\'a pas été appliquée.').catch(() => {});
       return true;
     }
-    await appliquerRetoucheRecap(from, fresh, texte);
+    const { closer } = await resolveCloser(from); // clé pour signer le recap régénéré (null toléré)
+    await appliquerRetoucheRecap(from, fresh, texte, closer);
   } catch (e) {
     console.error('[tunnel] retouche vocale KO:', e.message);
     await sendTextMessage(from, 'Transcription impossible, écris ta modif en texte.').catch(() => {});
@@ -515,9 +537,15 @@ async function handleTunnelButtonInner(from, buttonId) {
     await sendTextMessage(from, 'Finis d\'abord le recap : donne ta modif ou dis « c\'est bon ».').catch(() => {});
     return;
   }
+
+  // Closer courant : garde STRICTE ici car un clic NRP écrit RÉELLEMENT au CRM — jamais sous
+  // une mauvaise clé. Numéro inconnu → message + stop (aucune écriture).
+  const closer = await requireCloser(from);
+  if (!closer) return;
+
   if (t.ids[0] !== leadId) { // bouton périmé (double-clic / ancien message) → re-affiche le lead courant
     await sendTextMessage(from, 'Bouton périmé — voici le lead courant.').catch(() => {});
-    return showCurrentLead(from, session);
+    return showCurrentLead(from, session, closer);
   }
 
   // Un clic NRP/Passer annule un éventuel "Répondu" armé juste avant.
@@ -527,7 +555,7 @@ async function handleTunnelButtonInner(from, buttonId) {
 
   if (action === 'passer') {
     await saveSession(from, session);
-    return avancer(from, session, 'passer');
+    return avancer(from, session, 'passer', closer);
   }
 
   if (action === 'nrp') {
@@ -535,13 +563,13 @@ async function handleTunnelButtonInner(from, buttonId) {
     const next = resolveStatut('NRP_1', p && p.statut); // NRP_1→2→3, plancher NRP_3 ; jamais PERDU
     let ligne = `📵 ${p ? prospectLabel(p) : 'Lead'} → ${next}`;
     try {
-      const r = await writeStatut(leadId, next);
-      if (!r.simulated) trieur.patchCacheLead(leadId, { statut: next, dernier_appel_at: new Date().toISOString() });
+      const r = await writeStatut(leadId, next, closer); // écrit sous la clé DU closer
+      if (!r.simulated) trieur.patchCacheLead(closer, leadId, { statut: next, dernier_appel_at: new Date().toISOString() });
       if (r.simulated) ligne += ' (simulation)';
       else if (!r.ok) ligne += ` (⚠️ CRM : ${r.skippedReason || 'échec'})`;
     } catch (e) { ligne += ` (⚠️ ${e.message})`; }
     await sendTextMessage(from, ligne).catch(() => {});
-    return avancer(from, session, 'nrp');
+    return avancer(from, session, 'nrp', closer);
   }
 
   if (action === 'repondu') {
@@ -565,6 +593,11 @@ async function handleRepondVocal(msg, session) {
   const leadId = session.tunnel_lead_id;
   const mimeType = msg.audio?.mime_type || 'audio/ogg';
 
+  // Garde STRICTE : ce vocal déclenche une écriture CRM réelle (statut + note) → jamais sous
+  // une mauvaise clé. Numéro inconnu → message + stop (on garde l'état pour un closer reconnu).
+  const closer = await requireCloser(from);
+  if (!closer) return true;
+
   let p;
   try { p = await loadProspect(leadId); }
   catch (e) { // erreur base transitoire → on garde l'état armé pour une redite
@@ -575,7 +608,7 @@ async function handleRepondVocal(msg, session) {
     session.state = 'idle'; delete session.tunnel_lead_id;
     await saveSession(from, session);
     await sendTextMessage(from, 'Lead introuvable, on continue.').catch(() => {});
-    if (session.tunnel) { await showCurrentLead(from, session); return true; }
+    if (session.tunnel) { await showCurrentLead(from, session, closer); return true; }
     return true;
   }
 
@@ -600,7 +633,7 @@ async function handleRepondVocal(msg, session) {
   let crmBits = '';
   let r = null;
   try {
-    r = await syncConfirmedCall(result.callId, p);
+    r = await syncConfirmedCall(result.callId, p, closer); // écrit statut + note sous la clé DU closer
     crmBits = r.simulated ? ' (simulation CRM)' : (r.statutOk ? ` → ${r.statut}` : '');
   } catch (e) { crmBits = ' (⚠️ CRM voir logs)'; }
   // Patch cache trieur : dernier_appel_at + rdv/relance (écrits en local par applyLocalScheduling)
@@ -609,7 +642,7 @@ async function handleRepondVocal(msg, session) {
   if (result.analysis.rdv_datetime) patch.rdv_datetime = result.analysis.rdv_datetime;
   if (result.analysis.date_relance) patch.date_relance = result.analysis.date_relance;
   if (r && r.statut && !r.simulated) patch.statut = r.statut;
-  trieur.patchCacheLead(leadId, patch);
+  trieur.patchCacheLead(closer, leadId, patch);
   await sendTextMessage(from, `✅ ${prospectLabel(p)} traité${crmBits}.`).catch(() => {});
 
   // Proposition de recap (2 boutons) — l'avancée au lead suivant se fait après la réponse.

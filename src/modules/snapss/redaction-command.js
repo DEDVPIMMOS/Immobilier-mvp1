@@ -13,6 +13,8 @@ const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client
 const { sanitizeForPrompt, extractFirstJSON } = require('../../shared/helpers');
 const { snapssGet, getCloserName } = require('./client');
 const { normalize } = require('./matching');
+const { syncLeads, getLiveSnapshot } = require('./sync');
+const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { genererRecap, genererCodePromo } = require('./redaction');
 const { sendTextMessage } = require('../whatsapp/client');
 const { getSession } = require('../whatsapp/flows');
@@ -185,9 +187,15 @@ function waLink(telephone, message) {
 
 /**
  * Résout « nom + entreprise » contre la table prospects (les DEUX ensemble, pas le nom seul).
+ * MULTI-CLOSER : restreint aux leads DU closer (snapshot live de SA clé) — jamais la table
+ * partagée entière (sinon on générerait un recap sur le lead d'un autre closer). Fail-closed :
+ * snapshot vide → aucun candidat (l'appelant réamorce via syncLeads puis retente).
+ * @param {string} nom
+ * @param {string} entrepriseBrute
+ * @param {{numero?:string}} [closer] - closer courant (bucket du snapshot ; défaut '__env__')
  * @returns {Promise<{status:'exact'|'propose'|'multiple'|'none', matches:Array}>}
  */
-async function resolveLead(nom, entrepriseBrute) {
+async function resolveLead(nom, entrepriseBrute, closer) {
   if (!supabase) throw new Error('REDACTION_UNAVAILABLE: Supabase non configuré');
   const entreprise = stripLeadingArticles(entrepriseBrute);
   const { data, error } = await supabase
@@ -196,8 +204,13 @@ async function resolveLead(nom, entrepriseBrute) {
     .not('nom_entreprise', 'is', null);
   if (error) throw new Error(`REDACTION_SELECT_FAILED: ${error.message}`);
 
+  // Scope multi-closer : ne garder que les leads du snapshot live DU closer (fail-closed).
+  const snap = getLiveSnapshot(closer && closer.numero);
+  const liveIds = snap && snap.ids;
+  const rows = (data || []).filter((p) => liveIds && p.snapss_id && liveIds.has(p.snapss_id));
+
   const scored = [];
-  for (const p of data || []) {
+  for (const p of rows) {
     const ent = matchLevel(entreprise, p.nom_entreprise);
     if (!ent) continue; // l'entreprise doit matcher au moins approximativement
     const contact = p.nom_contact ? matchLevel(nom, p.nom_contact) : null;
@@ -248,7 +261,7 @@ function displayType(type) {
  * @returns {Promise<{reply:string, linkMessage:string|null, ok:boolean, draft:string|null}>}
  */
 async function buildDraftReply(type, prospect, options = {}) {
-  const closerName = await getCloserName();
+  const closerName = await getCloserName(options.apiKey); // signature sous la clé DU closer (repli env)
   const analysis = await getLatestAnalysis(prospect.id);
   const lead = { nom: prospect.nom_contact, entreprise: prospect.nom_entreprise, secteur: prospect.secteur };
   const plansForces = Array.isArray(options.plans_forces) ? options.plans_forces : [];
@@ -328,6 +341,11 @@ async function handleRedactionCommand(from, text) {
   const cleaned = (text || '').trim();
   if (!TRIGGER_RE.test(cleaned)) return false;
 
+  // MULTI-CLOSER : le recap se génère sur les leads DU closer et se signe de SON nom.
+  // Numéro inconnu → refus clair (Décision 3 strict), aucune génération.
+  const { closer } = await resolveCloser(from);
+  if (!closer) { await sendTextMessage(from, UNKNOWN_MSG).catch(() => {}); return true; }
+
   let intent;
   try {
     intent = await extractIntent(cleaned);
@@ -346,14 +364,19 @@ async function handleRedactionCommand(from, text) {
 
   let resolution;
   try {
-    resolution = await resolveLead(intent.nom, intent.entreprise);
+    resolution = await resolveLead(intent.nom, intent.entreprise, closer);
+    // Snapshot du closer peut être vide/périmé hors sprint → une resync sous SA clé puis retry.
+    if (resolution.status === 'none') {
+      try { await syncLeads(closer); resolution = await resolveLead(intent.nom, intent.entreprise, closer); }
+      catch (e) { console.warn('[redaction-command] resync KO:', e.message); }
+    }
   } catch (err) {
     console.error(`[redaction-command] Résolution failed: ${err.message}`);
     await sendTextMessage(from, '⚠️ Recherche du lead impossible (voir logs). Réessaie.').catch(() => {});
     return true;
   }
 
-  const options = { plans_forces: intent.plans_forces, instruction_additionnelle: intent.instruction_additionnelle };
+  const options = { plans_forces: intent.plans_forces, instruction_additionnelle: intent.instruction_additionnelle, apiKey: closer.apiKey };
 
   if (resolution.status === 'none') {
     await sendTextMessage(from, `Aucun lead trouvé pour « ${intent.nom} ${intent.entreprise} » (nom + entreprise). Vérifie l'orthographe ou le nom exact de l'entreprise. Rien n'a été généré.`).catch(() => {});
@@ -430,7 +453,9 @@ async function handleRedactionReply(from, text) {
     return true;
   }
 
-  const options = { plans_forces: pending.plans_forces, instruction_additionnelle: pending.instruction_additionnelle };
+  // Re-résolution du closer depuis `from` (clé jamais stockée en session) → signe sous SA clé.
+  const { closer } = await resolveCloser(from);
+  const options = { plans_forces: pending.plans_forces, instruction_additionnelle: pending.instruction_additionnelle, apiKey: closer && closer.apiKey };
 
   if (pending.mode === 'confirm') {
     if (YES_RE.test(t)) {
@@ -502,11 +527,14 @@ async function handleRedactionRetouche(from, text) {
   await saveSession(from, session);
 
   await sendTextMessage(from, 'Je réécris avec ta remarque…').catch(() => {});
+  // Re-résolution du closer depuis `from` (clé jamais stockée en session) → signe sous SA clé.
+  const { closer } = await resolveCloser(from);
   // generateAndSend ré-arme l'état de retouche (avec la liste de retouches à jour).
   await generateAndSend(from, pending.type, pending.prospect, {
     plans_forces: pending.plans_forces,
     instruction_additionnelle: pending.instruction_additionnelle,
     retouches: pending.retouches,
+    apiKey: closer && closer.apiKey,
   });
   return true;
 }

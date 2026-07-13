@@ -13,6 +13,7 @@ const { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect
 const { syncConfirmedCall, applyLocalScheduling } = require('../snapss/crm-sync');
 const { interpretConfirmationReply, applyCorrections } = require('../snapss/confirmation-brain');
 const { transcribeAudio } = require('../calls/transcribe');
+const { resolveCloser, UNKNOWN_MSG } = require('../snapss/closers');
 
 // Stricts : ne matchent que la reponse SEULE. "oui mais…" → cerveau (sinon correction perdue).
 const YES_RE = /^\s*(oui|ok|yes|ouais|valide|exact|parfait|c'?est (ca|ça)|\u{1F44D})\s*[!.]*\s*$/iu;
@@ -74,6 +75,11 @@ async function handleCallAudio(msg) {
     return await handleRecapOuiNonVocal(msg);
   }
 
+  // MULTI-CLOSER : ce chemin analyse + matche + écrit au CRM → exige un closer reconnu.
+  // Numéro inconnu → message clair, aucun traitement (Décision 3 strict).
+  const { closer } = await resolveCloser(from);
+  if (!closer) { await sendTextMessage(from, UNKNOWN_MSG).catch(() => {}); return true; }
+
   console.log(`[calls-handler] Audio appel recu de ${from} — mediaId: ${mediaId}`);
 
   let buffer;
@@ -95,7 +101,7 @@ async function handleCallAudio(msg) {
       if (t && t.transcript_raw) {
         const decision = await interpretConfirmationReply(t.transcript_raw, pending);
         if (decision && decision.intent !== 'nouveau_cr') {
-          await applyBrainDecision(from, session, pending, decision);
+          await applyBrainDecision(from, session, pending, decision, closer);
           return true;
         }
       }
@@ -129,9 +135,9 @@ async function handleCallAudio(msg) {
     return true;
   }
 
-  // Matching prospect → confirmation fusionnee (lead + ce qu'on a compris).
+  // Matching prospect (scopé au closer) → confirmation fusionnee (lead + ce qu'on a compris).
   try {
-    const match = await matchProspect(result.analysis);
+    const match = await matchProspect(result.analysis, closer);
     const summary = summaryLine(result.analysis);
     session.state = 'attente_confirmation_lead';
     session.pending_call = {
@@ -150,8 +156,8 @@ async function handleCallAudio(msg) {
   return true;
 }
 
-/** Finalise : ecrit calls.prospect_id (interne), pousse statut+note au CRM Snapss, confirme, reset. */
-async function finalizeLink(from, session, callId, prospect) {
+/** Finalise : ecrit calls.prospect_id (interne), pousse statut+note au CRM Snapss (clé DU closer), confirme, reset. */
+async function finalizeLink(from, session, callId, prospect, closer) {
   await linkCallToProspect(callId, prospect.id);
   // Écrit rdv_datetime / date_relance (depuis l'analyse) + dernier_appel_at sur le prospect.
   // Local, non-destructif, indépendant du mode d'écriture CRM.
@@ -162,7 +168,7 @@ async function finalizeLink(from, session, callId, prospect) {
 
   let crmLine = '';
   try {
-    const r = await syncConfirmedCall(callId, prospect);
+    const r = await syncConfirmedCall(callId, prospect, closer);
     crmLine = formatCrmLine(prospect, r);
   } catch (err) {
     console.error('[calls-handler] CRM sync failed:', err.message);
@@ -185,7 +191,7 @@ function formatCrmLine(prospect, r) {
  * Applique la decision du cerveau de confirmation (texte ou vocal interprete).
  * Correction → MAJ calls.analysis + re-propose. Jamais d'ecriture CRM sans « oui » explicite.
  */
-async function applyBrainDecision(from, session, pending, decision) {
+async function applyBrainDecision(from, session, pending, decision, closer) {
   const candidates = pending.candidates || [];
   const { intent, choix_numero, corrections } = decision;
 
@@ -198,13 +204,13 @@ async function applyBrainDecision(from, session, pending, decision) {
   }
 
   if (intent === 'choix' && choix_numero != null && candidates[choix_numero - 1]) {
-    await finalizeLink(from, session, pending.call_id, candidates[choix_numero - 1]);
+    await finalizeLink(from, session, pending.call_id, candidates[choix_numero - 1], closer);
     return;
   }
 
   if (intent === 'confirmer') {
     if (candidates.length === 1) {
-      await finalizeLink(from, session, pending.call_id, candidates[0]);
+      await finalizeLink(from, session, pending.call_id, candidates[0], closer);
       return;
     }
     if (candidates.length > 1) {
@@ -250,7 +256,7 @@ async function applyBrainDecision(from, session, pending, decision) {
  * Reponse texte non comprise par les fast-paths → cerveau de confirmation.
  * @returns {Promise<boolean>} true (toujours gere)
  */
-async function handleSmartReply(from, session, pending, text) {
+async function handleSmartReply(from, session, pending, text, closer) {
   const decision = await interpretConfirmationReply(text, pending);
   if (!decision) {
     const candidates = pending.candidates || [];
@@ -260,17 +266,22 @@ async function handleSmartReply(from, session, pending, text) {
     await sendTextMessage(from, fallback).catch(() => {});
     return true;
   }
-  await applyBrainDecision(from, session, pending, decision);
+  await applyBrainDecision(from, session, pending, decision, closer);
   return true;
 }
 
 /**
  * Gere la reponse d'Arthur a la confirmation de lead (etat attente_confirmation_lead).
+ * MULTI-CLOSER : lie + écrit au CRM sous la clé DU closer ; numéro inconnu → refus (aucune écriture).
  * @returns {Promise<boolean>} true si gere
  */
 async function handleLeadConfirmation(from, text) {
   const session = await getSession(from);
   if (session.state !== 'attente_confirmation_lead' || !session.pending_call) return false;
+
+  // Closer reconnu obligatoire : cette étape lie le call et écrit au CRM.
+  const { closer } = await resolveCloser(from);
+  if (!closer) { await sendTextMessage(from, UNKNOWN_MSG).catch(() => {}); return true; }
 
   const pending = session.pending_call;
   const candidates = pending.candidates || [];
@@ -281,21 +292,21 @@ async function handleLeadConfirmation(from, text) {
 
   // 1 seul candidat : oui → lie, non → re-precise
   if (candidates.length === 1) {
-    if (isYes) { await finalizeLink(from, session, pending.call_id, candidates[0]); return true; }
+    if (isYes) { await finalizeLink(from, session, pending.call_id, candidates[0], closer); return true; }
     if (isNo) {
       session.pending_call = { call_id: pending.call_id, candidates: [], summary: pending.summary, created_at: Date.now() };
       await saveSession(from, session);
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
     }
-    return handleSmartReply(from, session, pending, t);
+    return handleSmartReply(from, session, pending, t, closer);
   }
 
   // Plusieurs candidats : numero → lie, non → re-precise
   if (candidates.length > 1) {
     if (numMatch) {
       const idx = parseInt(numMatch[1], 10) - 1;
-      if (idx >= 0 && idx < candidates.length) { await finalizeLink(from, session, pending.call_id, candidates[idx]); return true; }
+      if (idx >= 0 && idx < candidates.length) { await finalizeLink(from, session, pending.call_id, candidates[idx], closer); return true; }
       await sendTextMessage(from, `Numero invalide. Choisis entre 1 et ${candidates.length}, ou « non ».`).catch(() => {});
       return true;
     }
@@ -305,7 +316,7 @@ async function handleLeadConfirmation(from, text) {
       await sendTextMessage(from, "OK. Donne le nom exact de l'entreprise (ou « non » pour ne rien lier).").catch(() => {});
       return true;
     }
-    return handleSmartReply(from, session, pending, t);
+    return handleSmartReply(from, session, pending, t, closer);
   }
 
   // Aucun candidat (ou re-precision demandee) : Arthur tape un nom d'entreprise.
@@ -321,7 +332,7 @@ async function handleLeadConfirmation(from, text) {
     await sendTextMessage(from, "Il n'y a pas encore de lead a lier. Donne le nom exact de l'entreprise (ou « non » pour annuler).").catch(() => {});
     return true;
   }
-  const match = await matchProspect({ societe: t, lead_evoque: null });
+  const match = await matchProspect({ societe: t, lead_evoque: null }, closer);
   if (match.status === 'none') {
     await sendTextMessage(from, `Toujours rien pour « ${t} ». Reessaie un autre nom, ou « non ».`).catch(() => {});
     return true;

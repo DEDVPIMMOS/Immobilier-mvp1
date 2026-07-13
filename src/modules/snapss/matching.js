@@ -6,13 +6,13 @@
  */
 
 const { supabase } = require('../../shared/supabase');
-const { syncLeads } = require('./sync');
+const { syncLeads, getLiveSnapshot } = require('./sync');
 
 const MAX_CANDIDATES = 8; // au-delà, on tronque la liste affichée (nom trop générique)
 
 // Filet anti « lead pas encore syncé » : sur un match vide, on resynchronise depuis l'API
-// Snapss puis on retente UNE fois. Cooldown pour ne pas marteler l'API sur des noms bidons.
-let _lastAutoSyncAt = 0;
+// Snapss puis on retente UNE fois. Cooldown PAR CLOSER (bucket) pour ne pas marteler l'API.
+const _lastAutoSyncByBucket = new Map(); // bucket → timestamp ms
 const AUTO_SYNC_COOLDOWN_MS = 2 * 60 * 1000;
 
 const FRUSTRATION_LABELS = {
@@ -54,10 +54,14 @@ function prospectLabel(p) {
 /**
  * Cherche le prospect correspondant au lead évoqué dans le vocal (une passe, base locale).
  * Priorité à l'entreprise (plus discriminant que le prénom).
+ * MULTI-CLOSER : restreint aux leads DU closer (snapshot live de SA clé) — jamais la table
+ * partagée entière (sinon on lierait un call au lead d'un autre closer). Fail-closed :
+ * snapshot vide → aucun candidat (le filet resync ci-dessous réamorce le snapshot puis retente).
  * @param {{societe?:string, lead_evoque?:string}} analysis
+ * @param {{numero?:string}} [closer] - closer courant (bucket du snapshot ; défaut '__env__')
  * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
  */
-async function matchProspectOnce(analysis) {
+async function matchProspectOnce(analysis, closer) {
   if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
   const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
   const targetSq = squash(rawTarget);
@@ -70,7 +74,10 @@ async function matchProspectOnce(analysis) {
     .select('id, snapss_id, nom_entreprise, nom_contact');
   if (error) throw new Error(`MATCH_SELECT_FAILED: ${error.message}`);
 
-  const rows = data || [];
+  // Scope multi-closer : ne garder que les leads du snapshot live DU closer (fail-closed).
+  const snap = getLiveSnapshot(closer && closer.numero);
+  const liveIds = snap && snap.ids;
+  const rows = (data || []).filter((r) => liveIds && r.snapss_id && liveIds.has(r.snapss_id));
   // 1) égalité exacte compacte — insensible casse/accents/ESPACES ("Unica Rouen" ≡ "UNICARouen")
   let matches = rows.filter((p) => squash(p.nom_entreprise) === targetSq);
   // 2) sinon, sous-chaîne compacte dans un sens ou l'autre. Exige >= 4 car des DEUX côtés :
@@ -118,19 +125,22 @@ async function matchProspectOnce(analysis) {
 
 /**
  * matchProspectOnce + filet : si aucun match, le lead vient peut-être d'être créé dans le
- * CRM Snapss et n'est pas encore dans notre miroir → resync (GET /leads) puis retry UNE fois.
+ * CRM Snapss et n'est pas encore dans notre miroir (ou le snapshot du closer est vide) →
+ * resync (GET /leads sous la clé DU closer) puis retry UNE fois. Cooldown par closer.
  * @param {{societe?:string, lead_evoque?:string}} analysis
+ * @param {{numero?:string, apiKey?:string}} [closer] - closer courant
  * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
  */
-async function matchProspect(analysis) {
-  const first = await matchProspectOnce(analysis);
+async function matchProspect(analysis, closer) {
+  const first = await matchProspectOnce(analysis, closer);
   if (first.status !== 'none' || !first.target) return first;
-  if (Date.now() - _lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) return first;
-  _lastAutoSyncAt = Date.now();
+  const bucket = (closer && closer.numero) || '__env__';
+  if (Date.now() - (_lastAutoSyncByBucket.get(bucket) || 0) < AUTO_SYNC_COOLDOWN_MS) return first;
+  _lastAutoSyncByBucket.set(bucket, Date.now());
   try {
-    console.log(`[snapss/matching] aucun match pour « ${first.target} » — resync leads Snapss puis retry`);
-    await syncLeads();
-    return await matchProspectOnce(analysis);
+    console.log(`[snapss/matching] aucun match pour « ${first.target} » (${bucket}) — resync leads Snapss puis retry`);
+    await syncLeads(closer);
+    return await matchProspectOnce(analysis, closer);
   } catch (err) {
     console.error('[snapss/matching] resync failed:', err.message);
     return first;

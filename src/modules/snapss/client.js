@@ -17,11 +17,15 @@ let _lastCallAt = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function getConfig() {
+/**
+ * Config d'appel. `explicitKey` = clé du closer courant (multi-tenant). Repli sur la
+ * clé env globale UNIQUEMENT si aucune clé explicite n'est fournie (mono-closer / urgence).
+ */
+function getConfig(explicitKey) {
   const baseUrl = process.env.SNAPSS_CRM_BASE_URL;
-  const apiKey = process.env.SNAPSS_CRM_API_KEY;
+  const apiKey = explicitKey || process.env.SNAPSS_CRM_API_KEY;
   if (!baseUrl || !apiKey) {
-    throw new Error('SNAPSS_UNAVAILABLE: SNAPSS_CRM_BASE_URL ou SNAPSS_CRM_API_KEY manquante');
+    throw new Error('SNAPSS_UNAVAILABLE: SNAPSS_CRM_BASE_URL ou clé API manquante');
   }
   return { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey };
 }
@@ -29,11 +33,11 @@ function getConfig() {
 /**
  * GET authentifié sur l'API Snapss avec espacement anti-rate-limit + 1 retry sur 429.
  * @param {string} path - ex. '/leads'
- * @param {Object} [opts] - { timeout }
+ * @param {Object} [opts] - { timeout, apiKey } — apiKey = clé du closer courant (repli env si absente)
  * @returns {Promise<any>} JSON parsé
  */
 async function snapssGet(path, opts = {}) {
-  const { baseUrl, apiKey } = getConfig();
+  const { baseUrl, apiKey } = getConfig(opts.apiKey);
   const url = `${baseUrl}${path}`;
 
   // Espacement minimal entre deux appels (rate limit 60/min).
@@ -87,11 +91,12 @@ async function snapssGet(path, opts = {}) {
 }
 
 /**
- * GET /leads — pipeline complet des leads de l'affilié.
+ * GET /leads — pipeline complet des leads de l'affilié (clé du closer courant, repli env).
+ * @param {string} [apiKey] - clé du closer courant
  * @returns {Promise<Array>} array de leads (cf. CONTEXT §4 "Forme des réponses")
  */
-async function getLeads() {
-  const data = await snapssGet('/leads');
+async function getLeads(apiKey) {
+  const data = await snapssGet('/leads', { apiKey });
   if (!Array.isArray(data)) {
     throw new Error('SNAPSS_BAD_SHAPE: GET /leads n\'a pas renvoyé un array');
   }
@@ -101,10 +106,11 @@ async function getLeads() {
 /**
  * Envoi authentifié (PATCH/POST) avec espacement anti-rate-limit + 1 retry 429.
  * Ne lève JAMAIS : renvoie { ok, status, error? }. Gère 401/404/429/400 sans crash.
+ * @param {Object} [opts] - { apiKey } = clé du closer courant (repli env si absente)
  */
-async function snapssWrite(method, path, body) {
+async function snapssWrite(method, path, body, opts = {}) {
   let config;
-  try { config = getConfig(); }
+  try { config = getConfig(opts.apiKey); }
   catch (err) { errorLog.log('snapss-client', err); return { ok: false, status: 0, error: err.message }; }
 
   const url = `${config.baseUrl}${path}`;
@@ -146,29 +152,31 @@ async function snapssWrite(method, path, body) {
 }
 
 /**
- * Nom du closer via GET /me — jamais de nom en dur. Cache 1 h.
- * ⚠️ LIMITE CONNUE (multi-closer) : une seule clé API pour tout le système → /me renvoie
- * le COMPTE affilié (relevé 2026-07-13 : "Arthur"), identique quel que soit le numéro
- * WhatsApp qui écrit. Identité par closer = TBD (clé par closer ou mapping numéro→nom).
+ * Nom du closer via GET /me — jamais de nom en dur. Cache 1 h PAR CLÉ (multi-closer :
+ * chaque clé API = un affilié différent → /me renvoie le nom propre à cette clé).
+ * @param {string} [apiKey] - clé du closer courant (repli env si absente)
  */
-let _closerCache = { nom: null, expiry: 0 };
-async function getCloserName() {
-  if (_closerCache.nom && Date.now() < _closerCache.expiry) return _closerCache.nom;
-  const me = await snapssGet('/me');
+const _closerCacheByKey = new Map(); // apiKey → { nom, expiry }
+async function getCloserName(apiKey) {
+  const cacheKey = apiKey || '__env__';
+  const hit = _closerCacheByKey.get(cacheKey);
+  if (hit && hit.nom && Date.now() < hit.expiry) return hit.nom;
+  const me = await snapssGet('/me', { apiKey });
   const nom = (me && (me.nom || me.name || me.fullName || (me.user && me.user.nom))) || null;
   if (!nom) throw new Error('SNAPSS_NO_CLOSER: GET /me sans nom exploitable');
-  _closerCache = { nom: String(nom).trim(), expiry: Date.now() + 3600000 };
-  return _closerCache.nom;
+  const clean = String(nom).trim();
+  _closerCacheByKey.set(cacheKey, { nom: clean, expiry: Date.now() + 3600000 });
+  return clean;
 }
 
-/** PATCH /leads/:snapssId/status — corps { statut }. snapss_id (jamais l'id interne). */
-async function patchLeadStatus(snapssId, statut) {
-  return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, { statut });
+/** PATCH /leads/:snapssId/status — corps { statut }. snapss_id (jamais l'id interne). apiKey = closer courant. */
+async function patchLeadStatus(snapssId, statut, apiKey) {
+  return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, { statut }, { apiKey });
 }
 
-/** POST /leads/:snapssId/note — corps { note }. snapss_id (jamais l'id interne). */
-async function postLeadNote(snapssId, note) {
-  return snapssWrite('POST', `/leads/${encodeURIComponent(snapssId)}/note`, { note });
+/** POST /leads/:snapssId/note — corps { note }. snapss_id (jamais l'id interne). apiKey = closer courant. */
+async function postLeadNote(snapssId, note, apiKey) {
+  return snapssWrite('POST', `/leads/${encodeURIComponent(snapssId)}/note`, { note }, { apiKey });
 }
 
 module.exports = { getLeads, snapssGet, patchLeadStatus, postLeadNote, getCloserName };

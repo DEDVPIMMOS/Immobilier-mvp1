@@ -180,61 +180,89 @@ function trierFile(leads, now = new Date()) {
 
 // -------------------------------------------------- cache + SYNC (rythme 20 min)
 
-let _cache = { leads: [], at: 0, scoped: false, count: 0 };
+// MULTI-CLOSER : un cache + un rythme de sync PAR CLOSER (bucket = numéro WhatsApp,
+// '__env__' pour le repli mono-closer/urgence). getFileAppels lit le cache DU closer
+// qui a lancé « go », jamais un cache global partagé → chacun sa file.
+const ENV_BUCKET = '__env__';
+function bucketOf(closer) { return (closer && closer.numero) || ENV_BUCKET; }
+
+const _cacheByCloser = new Map(); // bucket → { leads, at, scoped, count }
+const EMPTY_CACHE = { leads: [], at: 0, scoped: false, count: 0 };
+function cacheFor(bucket) { return _cacheByCloser.get(bucket) || EMPTY_CACHE; }
+
 const SYNC_INTERVAL_MS = 20 * 60 * 1000;
-let _timer = null;
+const _timers = new Map(); // bucket → interval handle
 
 /**
- * SYNC (20 min) : rafraîchit le CRM (syncLeads = SEUL appel réseau) puis recharge le cache
- * scopé live (jamais les 873). Ne lève jamais. @returns {object} état du cache.
+ * SYNC (20 min) d'UN closer : rafraîchit le CRM avec SA clé (syncLeads(closer)) puis recharge
+ * SON cache scopé live (snapshot vide → [] via scopeToLive fail-closed). Ne lève jamais.
+ * @param {{numero?:string, apiKey?:string}} [closer]
+ * @returns {Promise<object>} état du cache du closer.
  */
-async function refreshCache() {
+async function refreshCache(closer) {
+  const bucket = bucketOf(closer);
   try {
-    try { await syncLeads(); } catch (e) { console.warn('[trieur] syncLeads KO (cache conservé):', e.message); }
-    const snap = typeof getLiveSnapshot === 'function' ? getLiveSnapshot() : { ids: null };
+    try { await syncLeads(closer); } catch (e) { console.warn(`[trieur] syncLeads KO (${bucket}, cache conservé):`, e.message); }
+    const snap = getLiveSnapshot(bucket);
     const rows = await fetchProspectRows(SELECT_COLS);
-    const leads = scopeToLive(rows, snap); // filtré aux IDs de la dernière synchro OK — jamais les 873
+    const leads = scopeToLive(rows, snap); // fail-closed : snapshot vide → [] (jamais la table partagée)
     const scoped = !!(snap && snap.ids && snap.ids.size);
-    _cache = { leads, at: Date.now(), scoped, count: leads.length };
-    console.log(`[trieur] cache — ${leads.length} leads live${scoped ? '' : ' (⚠️ snapshot vide, non scopé)'}`);
+    const entry = { leads, at: Date.now(), scoped, count: leads.length };
+    _cacheByCloser.set(bucket, entry);
+    console.log(`[trieur] cache[${bucket}] — ${leads.length} leads live${scoped ? '' : ' (⚠️ snapshot vide → file vide, fail-closed)'}`);
+    return entry;
   } catch (err) {
-    console.error('[trieur] refreshCache KO:', err.message);
+    console.error(`[trieur] refreshCache KO (${bucket}):`, err.message);
+    return cacheFor(bucket);
   }
-  return _cache;
 }
 
-/** Démarre le timer de sync 20 min (idempotent) avec une sync immédiate. À appeler par le tunnel/serveur. */
-function startSync() {
-  if (_timer) return;
-  refreshCache();
-  _timer = setInterval(refreshCache, SYNC_INTERVAL_MS);
-  if (_timer.unref) _timer.unref(); // ne bloque pas la sortie du process
+/** Démarre le timer de sync 20 min DU closer (idempotent) avec une sync immédiate. */
+function startSync(closer) {
+  const bucket = bucketOf(closer);
+  if (_timers.has(bucket)) return;
+  refreshCache(closer);
+  const timer = setInterval(() => refreshCache(closer), SYNC_INTERVAL_MS);
+  if (timer.unref) timer.unref(); // ne bloque pas la sortie du process
+  _timers.set(bucket, timer);
 }
-function stopSync() { if (_timer) { clearInterval(_timer); _timer = null; } }
+/** Arrête le timer d'un closer, ou TOUS si appelé sans argument (tests / shutdown). */
+function stopSync(closer) {
+  if (arguments.length === 0) { for (const t of _timers.values()) clearInterval(t); _timers.clear(); return; }
+  const bucket = bucketOf(closer);
+  const t = _timers.get(bucket);
+  if (t) { clearInterval(t); _timers.delete(bucket); }
+}
 
 // ---------------------------------------------------------------- API publique
 
-/** TRI LOCAL (continu) : file ordonnée à l'instant `now`, lue depuis le cache. Aucun I/O. */
-function getFileAppels(now = new Date()) {
-  return trierFile(_cache.leads, now);
+/** TRI LOCAL (continu) : file ordonnée du closer à l'instant `now`, lue depuis SON cache. Aucun I/O. */
+function getFileAppels(closer, now = new Date()) {
+  return trierFile(cacheFor(bucketOf(closer)).leads, now);
 }
 
-/** Métadonnées du cache (pour le tunnel / debug). */
-function cacheInfo() { return { at: _cache.at, scoped: _cache.scoped, count: _cache.count }; }
+/** Métadonnées du cache DU closer (pour le tunnel / debug). */
+function cacheInfo(closer) {
+  const c = cacheFor(bucketOf(closer));
+  return { at: c.at, scoped: c.scoped, count: c.count };
+}
 
 /**
- * Met à jour un lead DANS le cache en mémoire après une écriture du tunnel (statut, dernier_appel_at…).
+ * Met à jour un lead DANS le cache DU closer après une écriture du tunnel (statut, dernier_appel_at…).
  * Sans ça, getFileAppels lirait l'ancien instantané jusqu'à la prochaine resync (20 min) et re-proposerait
- * un lead qu'on vient de traiter. Ne fait rien si le lead n'est pas dans le cache.
+ * un lead qu'on vient de traiter. Ne fait rien si le lead n'est pas dans le cache du closer.
  */
-function patchCacheLead(leadId, patch) {
-  if (!_cache || !Array.isArray(_cache.leads) || !leadId || !patch) return;
-  const i = _cache.leads.findIndex((l) => l && l.id === leadId);
-  if (i >= 0) _cache.leads[i] = { ..._cache.leads[i], ...patch };
+function patchCacheLead(closer, leadId, patch) {
+  const c = _cacheByCloser.get(bucketOf(closer));
+  if (!c || !Array.isArray(c.leads) || !leadId || !patch) return;
+  const i = c.leads.findIndex((l) => l && l.id === leadId);
+  if (i >= 0) c.leads[i] = { ...c.leads[i], ...patch };
 }
 
-/** Tests uniquement : injecte un cache sans réseau. */
-function _setCacheForTest(leads, scoped = true) { _cache = { leads, at: Date.now(), scoped, count: leads.length }; }
+/** Tests uniquement : injecte le cache d'un closer sans réseau (closer optionnel → bucket '__env__'). */
+function _setCacheForTest(leads, scoped = true, closer) {
+  _cacheByCloser.set(bucketOf(closer), { leads, at: Date.now(), scoped, count: leads.length });
+}
 
 module.exports = {
   // tri pur + API

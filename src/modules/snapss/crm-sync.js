@@ -33,11 +33,15 @@ function canWrite(snapssId) {
 }
 
 /**
- * Écrit dans le CRM Snapss le résultat d'un call confirmé.
+ * Écrit dans le CRM Snapss le résultat d'un call confirmé, sous la clé DU closer.
+ * @param {string} callId
+ * @param {{id:string}} prospect
+ * @param {{apiKey?:string}} [closer] - closer courant : SA clé signe les écritures (repli env si absent).
  * @returns {Promise<{simulated:boolean, statut:?string, statutOk:boolean,
  *   noteAttempted:boolean, noteOk:boolean, skippedReason:?string}>}
  */
-async function syncConfirmedCall(callId, prospect) {
+async function syncConfirmedCall(callId, prospect, closer) {
+  const apiKey = closer && closer.apiKey;
   const out = { simulated: false, statut: null, statutOk: false, noteAttempted: false, noteOk: false, skippedReason: null };
   if (!supabase) { out.skippedReason = 'Supabase indisponible'; return out; }
 
@@ -70,7 +74,7 @@ async function syncConfirmedCall(callId, prospect) {
     // LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects, il doit refléter
     // l'action tout de suite (avant même la réponse CRM). L'échec CRM ne défait pas le local.
     await supabase.from('prospects').update({ statut: out.statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospect.id);
-    const r = await patchLeadStatus(p.snapss_id, out.statut);
+    const r = await patchLeadStatus(p.snapss_id, out.statut, apiKey);
     out.statutOk = r.ok;
     if (!r.ok) out.skippedReason = out.skippedReason || `CRM statut ${r.status}`;
   }
@@ -79,7 +83,7 @@ async function syncConfirmedCall(callId, prospect) {
   if (wantNote) {
     out.noteAttempted = true;
     if (allowed) {
-      const r = await postLeadNote(p.snapss_id, note);
+      const r = await postLeadNote(p.snapss_id, note, apiKey);
       out.noteOk = r.ok;
     }
   }
@@ -126,7 +130,7 @@ async function applyLocalScheduling(callId, prospectId) {
  * local en avance ; la resync réconcilie mais la garde "local récent gagne" (sync.js) protège 30 min.
  * Ne lève jamais. @returns {{ok:boolean, simulated:boolean, statut:?string, skippedReason:?string}}
  */
-async function writeStatut(prospectId, statut) {
+async function writeStatut(prospectId, statut, closer) {
   const out = { ok: false, simulated: false, statut: null, skippedReason: null };
   if (!supabase) { out.skippedReason = 'Supabase indisponible'; return out; }
   if (!statut || !STATUTS.includes(statut)) { out.skippedReason = `statut invalide (${statut || '—'})`; return out; }
@@ -142,8 +146,8 @@ async function writeStatut(prospectId, statut) {
   // 1. LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects : le local doit
   //    refléter l'action TOUT DE SUITE, sans attendre la propagation CRM ni la resync 20 min.
   await supabase.from('prospects').update({ statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospectId);
-  // 2. CRM distant (l'échec CRM ne défait pas le local ; la resync réconcilie)
-  const r = await patchLeadStatus(p.snapss_id, statut);
+  // 2. CRM distant sous la clé DU closer (l'échec CRM ne défait pas le local ; la resync réconcilie)
+  const r = await patchLeadStatus(p.snapss_id, statut, closer && closer.apiKey);
   out.ok = r.ok;
   if (!r.ok) out.skippedReason = `CRM statut ${r.status}`;
   return out;

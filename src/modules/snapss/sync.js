@@ -29,14 +29,24 @@ class SnapssAuthError extends Error {
   constructor(msg) { super(msg); this.name = 'SnapssAuthError'; }
 }
 
-// Snapshot des snapss_id renvoyés par la dernière synchro réussie DE CE COMPTE.
-// La table `prospects` est partagée (autre compte affilié + leads supprimés côté
-// SNAPSS y laissent des lignes) : ce Set est le seul périmètre fiable "mes leads".
-let liveIds = null;
-let liveAt = 0;
+// Snapshot des snapss_id renvoyés par la dernière synchro réussie, PAR CLOSER.
+// La table `prospects` est PARTAGÉE entre les closers (chaque clé API n'apporte que
+// SES leads, mais tout atterrit dans la même table). Ce Set par closer est le SEUL
+// périmètre fiable "les leads de CE closer". Bucket = numéro WhatsApp du closer
+// (ou '__env__' pour le repli mono-closer/urgence).
+const ENV_BUCKET = '__env__';
+const liveIdsByBucket = new Map(); // bucket → Set<snapss_id>
+const liveAtByBucket = new Map();  // bucket → timestamp ms
 
-function getLiveSnapshot() {
-  return { ids: liveIds, at: liveAt };
+function bucketOf(closer) { return (closer && closer.numero) || ENV_BUCKET; }
+
+/**
+ * Snapshot "leads live" d'un closer.
+ * @param {string} [bucket] - numéro du closer (défaut '__env__').
+ * @returns {{ids: Set<string>|null, at: number}}
+ */
+function getLiveSnapshot(bucket = ENV_BUCKET) {
+  return { ids: liveIdsByBucket.get(bucket) || null, at: liveAtByBucket.get(bucket) || 0 };
 }
 
 function chunk(arr, size) {
@@ -97,9 +107,9 @@ function unwrap(payload) {
   return [];
 }
 
-async function fetchLeads() {
-  const token = process.env.SNAPSS_CRM_API_KEY || process.env.SNAPSS_TOKEN;
-  if (!token) throw new SnapssAuthError('SNAPSS_CRM_API_KEY manquant dans .env. Ajoute-le et redémarre.');
+async function fetchLeads(apiKey) {
+  const token = apiKey || process.env.SNAPSS_CRM_API_KEY || process.env.SNAPSS_TOKEN;
+  if (!token) throw new SnapssAuthError('Clé API Snapss manquante (closer sans clé et pas de repli env).');
   if (!BASE_URL) throw new Error('SNAPSS_CRM_BASE_URL manquant dans .env.');
 
   const url = BASE_URL + LEADS_PATH;
@@ -129,14 +139,18 @@ async function fetchLeads() {
 }
 
 /**
- * Synchronise les leads SNAPSS → table `prospects` (Supabase).
- * Retourne { ok, total, nouveaux, mis_a_jour, duree_ms }.
+ * Synchronise les leads SNAPSS d'UN closer → table `prospects` (Supabase).
+ * Utilise la clé API du closer (repli env si absente) et range le snapshot dans SON bucket.
+ * @param {{numero?:string, apiKey?:string}} [closer] - closer courant (défaut : clé env, bucket '__env__').
+ * @returns {Promise<{ok, total, nouveaux, mis_a_jour, duree_ms}>}
  */
-async function syncLeads() {
+async function syncLeads(closer) {
   if (!supabase) throw new Error('Supabase non configuré.');
   const t0 = Date.now();
+  const apiKey = closer && closer.apiKey;
+  const bucket = bucketOf(closer);
 
-  const raws = await fetchLeads();
+  const raws = await fetchLeads(apiKey);
   if (!raws.length) {
     // API vide : on ne blanchit PAS le snapshot (une réponse [] fugace ≠ CRM vidé)
     console.warn('[SNAPSS-SYNC] API a renvoyé 0 lead — snapshot conservé');
@@ -172,8 +186,8 @@ async function syncLeads() {
     if (error) throw new Error(`Supabase upsert prospects : ${error.message}`);
   }
 
-  liveIds = new Set(mapped.map((r) => r.snapss_id));
-  liveAt = Date.now();
+  liveIdsByBucket.set(bucket, new Set(mapped.map((r) => r.snapss_id)));
+  liveAtByBucket.set(bucket, Date.now());
 
   const result = {
     ok: true,
