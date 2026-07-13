@@ -53,8 +53,13 @@ coach, autre, null = appelable en journée (le plan les affiche dans la bande 9h
 le trieur ne les descend jamais). boulangerie définie mais INERTE (pas un metier réel).
 garage = détecté par NOM d'entreprise (`creneauxPourLead`, regex garage/auto/pneu/mécan)
 sur les leads autre/null → créneau 18h-20h (metier réel prioritaire, 0 faux positif/554).
-Priorité : A_CLOSER > RDV_PRIS > NRP_3 > NRP_2 > NRP_1 > APPELER > NOUVEAU.
+Priorité du PLAN (briefing) : A_CLOSER > RDV_PRIS > NRP_3 > NRP_2 > NRP_1 > APPELER > NOUVEAU.
 GAGNE/PERDU/NO_SHOW jamais dans le plan.
+Trieur (tunnel) : un lead HORS de sa fenêtre est EXCLU de la file (on ne rétrograde plus) tant
+qu'il n'est pas dans son créneau — A_CLOSER et métiers journée restent (toujours « en fenêtre »).
+Rang statut du trieur : A_CLOSER > NOUVEAU > NO_SHOW > NRP_1 > NRP_2 > APPELER > NRP_3
+(NO_SHOW = rdv raté, plus chaud qu'un froid → juste après NOUVEAU, devant APPELER et les NRP ;
+il ne bypasse PAS la fenêtre). RDV_PRIS dû → interruption en tête ; sinon exclu.
 
 ## Commandes utilisateur
 brief · brief jusqu'à 16h · j'ai 2h · détail · nouveaux · stats · fiche [nom] ·

@@ -25,7 +25,9 @@ const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, stat
 // File de base — ordre de priorité par statut (index = rang, 0 = plus haut).
 // A_CLOSER = priorité la plus haute dans la file (prêt à signer) — SAUF s'il a un rdv_datetime,
 // auquel cas il se comporte comme RDV_PRIS (interruption à l'heure, voir trierFile).
-const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NRP_1: 2, NRP_2: 3, NO_SHOW: 4, APPELER: 5, NRP_3: 6 };
+// NO_SHOW = client qui avait un rdv et l'a raté → plus chaud qu'un froid : classé juste après
+// NOUVEAU, DEVANT APPELER et les NRP. Il ne bypasse PAS la fenêtre (suit son créneau métier).
+const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 3, NRP_2: 4, APPELER: 5, NRP_3: 6 };
 const BASE_STATUTS = Object.keys(STATUT_RANK);
 // Exclus de la file : PERDU, GAGNE (et DEMO_FAITE, non listé). RDV_PRIS + A_CLOSER-avec-rdv → interruption.
 
@@ -154,6 +156,9 @@ function trierFile(leads, now = new Date()) {
       if (appeleAujourdhui(lead, now)) continue;         // déjà appelé aujourd'hui → pas re-proposé aujourd'hui
       // A_CLOSER sans rdv (ou rdv invalide) : priorité haute, jamais exclu par une relance.
       if (lead.statut !== 'A_CLOSER' && relanceFuture(lead, now)) continue;
+      // Hors de sa fenêtre d'appel → EXCLU de la file (on ne rétrograde plus, on retire). dansFenetre
+      // renvoie true pour A_CLOSER et les métiers "journée" → eux restent. NO_SHOW suit sa fenêtre.
+      if (!dansFenetre(lead, nowMin)) continue;
       base.push(lead);
     } catch (e) {
       // Backstop ultime : une ligne malformée ne doit JAMAIS faire tomber toute la file.
@@ -164,11 +169,9 @@ function trierFile(leads, now = new Date()) {
   // Interruptions RDV en TÊTE ABSOLUE, le plus tôt/en retard d'abord.
   interruptions.sort((a, b) => String(a.rdv_datetime).localeCompare(String(b.rdv_datetime)));
 
-  // Base : dans la fenêtre d'abord, puis priorité statut, puis ancienneté (created_at asc, rotation équitable).
+  // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
+  // Tri par priorité statut, puis ancienneté (created_at asc, rotation équitable).
   base.sort((a, b) => {
-    const wa = dansFenetre(a, nowMin) ? 0 : 1;
-    const wb = dansFenetre(b, nowMin) ? 0 : 1;
-    if (wa !== wb) return wa - wb;
     const ra = STATUT_RANK[a.statut];
     const rb = STATUT_RANK[b.statut];
     if (ra !== rb) return ra - rb;
