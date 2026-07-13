@@ -23,8 +23,9 @@ audio WhatsApp -> Deepgram (diarize) -> Groq analyse JSON strict -> feedback Wha
 - sanitizeForPrompt() avant envoi a Groq
 - .maybeSingle() jamais .single()
 - Audio > 25MB -> rejet
-- < 20 mots -> "Appel trop court"
+- transcript vide (0 mot apres trim) -> "Vocal non transcrit, redicte" (echec Deepgram, pas un seuil de duree ; un vocal de 2-3 mots part a l'analyse)
 - Diarisation 1 speaker -> flag diarisation_fiable: false
 
 ## Changelog
 - Initial : pipeline transcription + analyse + feedback WA
+- 2026-07-13 : gate "trop court" (< 20 mots) remplacee par detection de transcript reellement vide. Un CR court mais informatif ("annule, reporte jeudi", "pas interesse, mort") passe a l'analyse. Flag retour tooShort -> emptyTranscript.

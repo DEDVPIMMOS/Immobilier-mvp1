@@ -65,19 +65,23 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
     await updateStatus(callId, 'TRANSCRIBING');
     const transcription = await transcribeAudio(audioBuffer, mimeType);
 
-    // 3. Verification duree minimale
-    const wordCount = transcription.transcript_raw?.split(/\s+/).length || 0;
-    if (wordCount < 20) {
-      const shortMsg = '\u23F1\uFE0F Appel trop court pour analyse.';
+    // 3. Verification transcription non vide (echec reel Deepgram, pas une histoire de duree).
+    //    Un vocal court mais informatif ("annule, reporte jeudi") doit passer a l'analyse.
+    //    Piege JS : "".split(/\s+/).length === 1 → on trim AVANT de compter, sinon un vrai
+    //    transcript vide compterait 1 mot et ne serait jamais detecte.
+    const trimmed = (transcription.transcript_raw || '').trim();
+    const wordCount = trimmed.length === 0 ? 0 : trimmed.split(/\s+/).length;
+    if (wordCount === 0) {
+      const emptyMsg = '\uD83C\uDF99\uFE0F Vocal non transcrit, redicte.';
       await finishCall(callId, {
         status: 'DONE',
         transcript_raw: transcription.transcript_raw,
         audio_duration_sec: transcription.audio_duration_sec,
         diarisation_fiable: transcription.diarisation_fiable,
-        feedback_whatsapp: shortMsg,
+        feedback_whatsapp: emptyMsg,
       });
-      console.log(`[calls/pipeline] Call ${callId} — trop court (${wordCount} mots)`);
-      return { callId, analysis: null, feedback: shortMsg, tooShort: true, duration: transcription.audio_duration_sec };
+      console.log(`[calls/pipeline] Call ${callId} — transcript vide (echec transcription)`);
+      return { callId, analysis: null, feedback: emptyMsg, emptyTranscript: true, duration: transcription.audio_duration_sec };
     }
 
     // 4. Analyse Groq
