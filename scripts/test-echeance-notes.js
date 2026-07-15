@@ -1,0 +1,127 @@
+/**
+ * scripts/test-echeance-notes.js — Extraction d'échéance depuis les notes CRM (APPELER).
+ *
+ * 1. Cas unitaires tirés du CORPUS RÉEL des 88 leads APPELER (relevé 2026-07-15).
+ * 2. Tri avant/après : trierFile sur des leads simulés (mêmes règles que la prod).
+ */
+
+'use strict';
+
+const { extraireEcheance } = require('../src/modules/snapss/echeance-notes');
+const { trierFile, APPELER_MUR_RANK, STATUT_RANK } = require('../src/modules/snapss/trieur');
+
+// [note réelle, date de la note, attendu] — attendu null = "pas clairement datable" (règle d'or).
+const CAS = [
+  // Mois nommés
+  ['Rappel en septembre.', '2026-07-13T16:02:30Z', '2026-09-01'],
+  ["D'ici septembre", '2026-07-13T10:00:00Z', '2026-09-01'],
+  ['septembre', '2026-06-30T10:00:00Z', '2026-09-01'],
+  ['On se rappelle en novembre.', '2026-07-15T10:00:00Z', '2026-11-01'],
+  ['Fin novembre', '2026-07-10T10:00:00Z', '2026-11-25'],
+  ['Debut septembre', '2026-06-18T10:00:00Z', '2026-09-01'],
+  ['rappeler en octobre/novembre.', '2026-07-13T10:00:00Z', '2026-10-01'], // le plus tôt
+  ['Debut-mi aout', '2026-06-24T10:00:00Z', '2026-08-01'],
+  ['Rappel en fin d\'année décembre. Doit recevoir un récap.', '2026-07-15T13:40:22Z', '2026-12-01'],
+  ['interressé après aout', '2026-06-12T10:00:00Z', '2026-09-01'],
+  // Mois déjà passé dans l'année → année suivante
+  ['rappel en juin', '2026-07-13T10:00:00Z', '2027-06-01'],
+  // Relatifs ancrés sur la DATE DE LA NOTE
+  ['Doit rappeler dans 2-3 mois.', '2026-07-13T16:02:30Z', '2026-09-13'], // borne basse
+  ['À recontacter d\'ici 1 mois je dirais', '2026-06-18T10:00:00Z', '2026-07-18'],
+  ['Rdv dans 1 mois, coiffeur independant tres intéressé', '2026-06-17T10:00:00Z', '2026-07-17'],
+  ['rappeler dans 15 jours', '2026-06-24T10:00:00Z', '2026-07-09'],
+  ['dans 1 ans et demie', '2026-07-08T10:00:00Z', '2028-01-08'],
+  // Semaine / jours de semaine (2026-07-02 = jeudi)
+  ['Semaine prochaine', '2026-07-02T10:00:00Z', '2026-07-06'],   // lundi suivant
+  ['se rappl debut de semaine pro', '2026-07-09T10:00:00Z', '2026-07-13'],
+  ['RDV le mercredi à 10h30.', '2026-07-13T10:00:00Z', '2026-07-15'], // note lundi → mercredi suivant
+  ['Mecredi, vers 14h30', '2026-06-18T10:00:00Z', '2026-06-24'], // faute réelle, note jeudi → mercredi suivant
+  ['mercredi semaine prochaine', '2026-07-13T10:00:00Z', '2026-07-22'], // lundi → mercredi de la semaine d'après
+  // Dates explicites
+  ['10/07', '2026-06-24T10:00:00Z', '2026-07-10'],
+  ['rappel le 15 septembre', '2026-07-13T10:00:00Z', '2026-09-15'],
+  // Année explicite / rentrée
+  ['Debut 2027 …', '2026-06-24T10:00:00Z', '2027-01-01'],
+  ['on se revoit à la rentrée', '2026-07-13T10:00:00Z', '2026-09-01'],
+  // Intra-jour → jour de la note (si la note est vieille → échu → mûr, comportement voulu)
+  ["Mohamed n'était pas dispo, rappel dans 15 minutes.", '2026-07-15T12:27:22Z', '2026-07-15'],
+  ['Rappel dans une heure', '2026-07-13T10:00:00Z', '2026-07-13'],
+  ['a rappl ds 1H30', '2026-07-08T10:00:00Z', '2026-07-08'], // heure seule → jour de la note (rappel intra-jour)
+  ['Le prospect doit rappeler tout à l\'heure.', '2026-07-15T10:00:00Z', '2026-07-15'],
+  ['17H30', '2026-07-09T10:00:00Z', '2026-07-09'],
+  ['fin de journée', '2026-06-29T10:00:00Z', '2026-06-29'],
+  ['demain matin', '2026-07-13T10:00:00Z', '2026-07-14'],
+  // NON datables → null (JAMAIS de date inventée)
+  ['Doit me rappeler', '2026-06-15T10:00:00Z', null],
+  ['Veut réfléchir', '2026-06-24T10:00:00Z', null],
+  ['pitch fait, regarde ce qui existe sur le marché et reviens vers nous', '2026-07-10T10:00:00Z', null],
+  ['attend que sa graphiste finisse de faire son logo', '2026-07-07T10:00:00Z', null],
+  ['Pas le bon moment', '2026-06-18T10:00:00Z', null],
+  ['recap whatssap', '2026-06-29T10:00:00Z', null],
+  ['coiffeur indepedant, 10 clients/semaine. Je dois lui envoyer recap', '2026-07-10T10:00:00Z', null], // "/semaine" ≠ échéance
+  ['Stock de carte de fidélité papier (6mois minimum)', '2026-06-23T10:00:00Z', null], // durée, pas un rappel daté
+  ['Le prospect est très occupé et souhaite recevoir les informations par écrit.', '2026-07-15T10:00:00Z', null],
+  // Le numéro de téléphone dans la note ne doit PAS devenir une date
+  ['Pas le bon numéro, le bon est: 01 43 33 42 33. veut qu\'on le recontacte en septembre', '2026-06-09T10:00:00Z', '2026-09-01'],
+  // FAUX POSITIFS de la revue adversariale 2026-07-15 : contexte/passé ≠ échéance → null
+  ['il ne repond plus depuis janvier', '2026-07-10T10:00:00Z', null],
+  ['était en vacances en juin', '2026-07-10T10:00:00Z', null],
+  ['a signé chez un concurrent en avril dernier', '2026-07-10T10:00:00Z', null],
+  ['boutique ouverte en janvier', '2026-07-10T10:00:00Z', null],
+  ['RDV raté mercredi dernier', '2026-07-10T10:00:00Z', null],
+  ['fermé le lundi', '2026-07-10T10:00:00Z', null],
+  ['appelé lundi, pas de réponse', '2026-07-10T10:00:00Z', null],
+  ['il gere 2/3 boutiques', '2026-07-10T10:00:00Z', null],
+  ['ouvert 7/7', '2026-07-10T10:00:00Z', null],
+  ['note du 12/06 : pas interessé finalement', '2026-07-10T10:00:00Z', null],
+  ['a signé en 2025 avec un concurrent', '2026-07-10T10:00:00Z', null],
+  ['ouvert de 9h30 à 19h00', '2026-07-10T10:00:00Z', null],
+  ['joignable apres 18h30 uniquement', '2026-07-10T10:00:00Z', null],
+  ['travaille avec un concurrent en 2024', '2026-07-10T10:00:00Z', null],
+  // …mais les vraies échéances proches de ces pièges passent toujours
+  ['veut se concentrer sur l\'ouverture pour le moment. Rappel en fin d\'année décembre.', '2026-07-15T10:00:00Z', '2026-12-01'],
+  ['flyer à son enseigne à refaire, rappel en septembre', '2026-07-10T10:00:00Z', '2026-09-01'],
+];
+
+const NOW = new Date('2026-07-15T20:00:00Z');
+let ko = 0;
+console.log('--- extraireEcheance (corpus réel) ---');
+for (const [note, noteAt, want] of CAS) {
+  const got = extraireEcheance(note, noteAt, NOW);
+  const ok = got === want;
+  if (!ok) ko++;
+  console.log(`${ok ? 'OK ' : 'KO '} [${noteAt.slice(0, 10)}] "${note.slice(0, 60)}" → ${got} (attendu ${want})`);
+}
+if (ko) { console.error(`\n${ko} cas KO`); process.exit(1); }
+console.log('\nExtraction : tous les cas passent.');
+
+// --- Tri avant/après (leads simulés, mêmes règles que la prod) ---
+// Mardi 2026-07-15 15h Paris (fenêtre restaurant 14h-18h ouverte).
+const now = new Date('2026-07-15T13:00:00Z');
+const mk = (id, statut, extra = {}) => ({ id, snapss_id: id, nom_entreprise: id, statut, metier: 'restaurant', created_at: '2026-06-01', ...extra });
+const leads = [
+  mk('APPELER-sept (note: rappel en septembre)', 'APPELER', { date_relance: '2026-09-01' }), // futur → sorti
+  mk('APPELER-echu (note: rappel le 10/07)', 'APPELER', { date_relance: '2026-07-10' }),     // échu → mûr
+  mk('APPELER-sans-echeance (note: doit me rappeler)', 'APPELER'),                            // inchangé
+  mk('NOUVEAU-jamais-contacte', 'NOUVEAU'),
+  mk('NRP_1-hier', 'NRP_1'),
+];
+console.log('\n--- File AVANT (sans échéances extraites : date_relance ignorée) ---');
+const avant = trierFile(leads.map((l) => ({ ...l, date_relance: null })), now);
+avant.forEach((l, i) => console.log(`${i + 1}. ${l.id} [${l.statut}]`));
+console.log('\n--- File APRÈS (échéances extraites des notes) ---');
+const apres = trierFile(leads, now);
+apres.forEach((l, i) => console.log(`${i + 1}. ${l.id} [${l.statut}]`));
+
+const noms = apres.map((l) => l.id);
+const asserts = [
+  ['le mûr (10/07 échu) passe en tête, devant NOUVEAU', noms[0] === 'APPELER-echu (note: rappel le 10/07)'],
+  ['NOUVEAU devant l\'APPELER sans échéance', noms.indexOf('NOUVEAU-jamais-contacte') < noms.indexOf('APPELER-sans-echeance (note: doit me rappeler)')],
+  ['l\'APPELER de septembre est SORTI de la file du jour', !noms.some((n) => n.startsWith('APPELER-sept'))],
+  ['rang mûr entre A_CLOSER et NOUVEAU', APPELER_MUR_RANK > STATUT_RANK.A_CLOSER && APPELER_MUR_RANK < STATUT_RANK.NOUVEAU],
+];
+let ko2 = 0;
+console.log('');
+for (const [nom, ok] of asserts) { if (!ok) ko2++; console.log(`${ok ? 'OK ' : 'KO '} ${nom}`); }
+if (ko2) { console.error(`${ko2} assertions KO`); process.exit(1); }
+console.log('\nTri : toutes les assertions passent.');

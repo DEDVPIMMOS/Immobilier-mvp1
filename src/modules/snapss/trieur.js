@@ -18,6 +18,7 @@
 const { syncLeads, getLiveSnapshot } = require('./sync');
 const { fetchProspectRows, scopeToLive, parisMinutes } = require('./briefing');
 const { creneauxPourLead } = require('../../data/snapss-catalog');
+const { runExtractionPass } = require('./echeance-notes');
 
 // Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
@@ -28,6 +29,11 @@ const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, stat
 // NO_SHOW = client qui avait un rdv et l'a raté → plus chaud qu'un froid : classé juste après
 // NOUVEAU, DEVANT APPELER et les NRP. Il ne bypasse PAS la fenêtre (suit son créneau métier).
 const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 3, NRP_2: 4, APPELER: 5, NRP_3: 6 };
+// APPELER "MÛR" : le prospect a demandé un rappel à une date PRÉCISE (date_relance dictée ou
+// extraite de sa note CRM, cf. echeance-notes.js) et cette date est échue ou aujourd'hui → il
+// attend l'appel : prioritaire, juste derrière A_CLOSER, DEVANT les NOUVEAU. Un APPELER sans
+// échéance datable garde le rang APPELER normal (5) et le défaut +7 j.
+const APPELER_MUR_RANK = 0.5;
 const BASE_STATUTS = Object.keys(STATUT_RANK);
 // Exclus de la file : PERDU, DEMO_FAITE. RDV_PRIS + A_CLOSER-avec-rdv → interruption.
 // GAGNE (F2a) : ré-injecté par rotation de suivi tous les GAGNE_ROTATION_JOURS jours, tout en bas de la file.
@@ -203,10 +209,16 @@ function trierFile(leads, now = new Date()) {
   interruptions.sort((a, b) => String(a.rdv_datetime).localeCompare(String(b.rdv_datetime)));
 
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
-  // Tri par priorité statut, puis ancienneté (created_at asc, rotation équitable).
+  // Tri par priorité statut (APPELER mûr boosté), puis ancienneté (created_at asc, rotation équitable).
+  const today = parisDay(now);
+  const rankOfLead = (lead) => {
+    if (lead.statut === 'APPELER' && dateRelanceValide(lead.date_relance)
+      && String(lead.date_relance).slice(0, 10) <= today) return APPELER_MUR_RANK;
+    return rankOf(lead.statut);
+  };
   base.sort((a, b) => {
-    const ra = rankOf(a.statut);
-    const rb = rankOf(b.statut);
+    const ra = rankOfLead(a);
+    const rb = rankOfLead(b);
     if (ra !== rb) return ra - rb;
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
@@ -255,6 +267,10 @@ async function refreshCache(closer) {
     const entry = { leads, at: Date.now(), scoped, count: leads.length };
     _cacheByCloser.set(bucket, entry);
     console.log(`[trieur] cache[${bucket}] — ${leads.length} leads live${scoped ? '' : ' (⚠️ snapshot vide → file vide, fail-closed)'}`);
+    // Échéances de rappel des APPELER (notes CRM) : passe async NON bloquante — le premier "go"
+    // n'attend pas 40 GET /leads/:id. Les échéances extraites patchent le cache au fil de l'eau.
+    runExtractionPass(closer, leads, (leadId, patch) => patchCacheLead(closer, leadId, patch))
+      .catch((e) => console.warn('[trieur] passe échéances KO:', e.message));
     return entry;
   } catch (err) {
     console.error(`[trieur] refreshCache KO (${bucket}):`, err.message);
@@ -315,7 +331,7 @@ module.exports = {
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)
-  creneauxPourLead, STATUT_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
+  creneauxPourLead, STATUT_RANK, APPELER_MUR_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
   dansFenetre, rdvDu, relanceEffective, relanceFuture, gagneRotationDue, joursEcoules, addDaysIso, parisNaive, parisDay,
   _setCacheForTest,
 };

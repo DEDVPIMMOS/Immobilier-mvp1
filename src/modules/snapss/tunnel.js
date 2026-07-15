@@ -785,7 +785,8 @@ async function handleRepondVocal(msg, session) {
   // toujours ; statut seulement en écriture réelle. → getFileAppels reflète l'action tout de suite.
   const patch = { dernier_appel_at: new Date().toISOString() };
   if (result.analysis.rdv_datetime) patch.rdv_datetime = result.analysis.rdv_datetime;
-  if (result.analysis.date_relance) patch.date_relance = result.analysis.date_relance;
+  // Miroir d'applyLocalScheduling : échéance consommée par l'appel (null si pas de nouvelle date).
+  patch.date_relance = result.analysis.date_relance || null;
   if (r && r.statut && !r.simulated) patch.statut = r.statut;
   trieur.patchCacheLead(closer, leadId, patch);
   await sendTextMessage(from, `✅ ${prospectLabel(p)} traité${crmBits}.`).catch(() => {});
