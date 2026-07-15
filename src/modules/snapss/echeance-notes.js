@@ -279,6 +279,10 @@ async function runExtractionPass(closer, leads, onPatch) {
       examined++;
       const note = derniereNote(detail);
       if (!note) continue;
+      // Une note ANTÉRIEURE au dernier appel est déjà traitée : son échéance a été consommée
+      // par cet appel (applyLocalScheduling remet date_relance à null). Sans ce garde, la passe
+      // ré-extrairait la même vieille date à chaque TTL et re-boosterait le lead à vie.
+      if (l.dernier_appel_at && String(note.createdAt || '') <= String(l.dernier_appel_at)) continue;
       const echeance = extraireEcheance(note.action, note.createdAt);
       if (!echeance) continue;
       if (supabase) {

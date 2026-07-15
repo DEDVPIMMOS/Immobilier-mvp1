@@ -9,6 +9,19 @@
 const { supabase } = require('../../shared/supabase');
 const { patchLeadStatus, postLeadNote } = require('./client');
 const { STATUTS } = require('../calls/analyze');
+const { rdvEpoch } = require('./rdv-time');
+
+/**
+ * rdvAt à pousser au CRM Snapss : UNIQUEMENT pour un statut RDV_PRIS avec une heure PRÉCISE.
+ * rdv_datetime (naïf Paris "2026-07-20T14:30" ou déjà tz-aware) → ISO 8601 vrai UTC (format
+ * vérifié du champ Snapss). Date sans heure → null : on n'invente JAMAIS un T00:00.
+ * @returns {?string} ISO UTC ou null (null = clé omise du PATCH, la valeur CRM est préservée)
+ */
+function rdvAtPourCrm(statut, rdvDatetime) {
+  if (statut !== 'RDV_PRIS' || !rdvDatetime) return null;
+  const e = rdvEpoch(rdvDatetime); // NaN si pas d'heure exploitable (jamais de fausse heure)
+  return isNaN(e) ? null : new Date(e).toISOString();
+}
 
 const NRP_ORDER = ['NRP_1', 'NRP_2', 'NRP_3'];
 const isNrp = (s) => typeof s === 'string' && s.startsWith('NRP_');
@@ -86,8 +99,13 @@ async function syncConfirmedCall(callId, prospect, closer) {
     // LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects, il doit refléter
     // l'action tout de suite (avant même la réponse CRM). L'échec CRM ne défait pas le local.
     await supabase.from('prospects').update({ statut: out.statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospect.id);
-    const r = await patchLeadStatus(p.snapss_id, out.statut, apiKey);
+    // RDV_PRIS avec heure précise → pousse AUSSI la date au champ calendrier Snapss (rdvAt),
+    // en plus de la colonne locale rdv_datetime (applyLocalScheduling). null → clé omise,
+    // le rdvAt existant côté CRM n'est jamais écrasé par un vide.
+    const rdvAt = rdvAtPourCrm(out.statut, analysis.rdv_datetime);
+    const r = await patchLeadStatus(p.snapss_id, out.statut, apiKey, rdvAt);
     out.statutOk = r.ok;
+    out.rdvAtPushed = r.ok && !!rdvAt;
     if (!r.ok) out.skippedReason = out.skippedReason || `CRM statut ${r.status}`;
   }
 
@@ -105,8 +123,10 @@ async function syncConfirmedCall(callId, prospect, closer) {
 
 /**
  * Écrit en LOCAL (table prospects) les colonnes de planning issues de l'analyse du call :
- *  - rdv_datetime / date_relance : repris de calls.analysis (extraits par analyze.js), écrits
- *    SEULEMENT s'ils sont non-null (un call sans RDV n'efface pas un RDV déjà noté).
+ *  - rdv_datetime : repris de calls.analysis, écrit SEULEMENT si non-null (un call sans RDV
+ *    n'efface pas un RDV déjà noté).
+ *  - date_relance : nouvelle valeur si dictée ; sinon remise à null (échéance consommée par
+ *    l'appel), SAUF si l'appel est un NRP (la date venait du prospect, on la garde).
  *  - dernier_appel_at : horodatage courant, TOUJOURS mis à jour (rotation anti-rappel).
  * Indépendant du mode d'écriture CRM (données LOCALES, jamais poussées à l'API Snapss).
  * Ne lève jamais. @returns {{ok:boolean, rdv_datetime:?string, date_relance:?string, dernier_appel_at:string}}
@@ -120,7 +140,12 @@ async function applyLocalScheduling(callId, prospectId) {
     const analysis = (call && call.analysis) || {};
     const patch = { dernier_appel_at: nowIso };
     if (analysis.rdv_datetime) patch.rdv_datetime = analysis.rdv_datetime;
+    // date_relance : nouvelle valeur si dictée ; sinon REMISE À NULL quand l'appel a ABOUTI —
+    // l'échéance de rappel est CONSOMMÉE (sans ça, un APPELER "mûr" resterait boosté en tête de
+    // file tous les jours, revue 2026-07-15). EXCEPTION NRP : l'appel n'a pas abouti, l'info
+    // "absent jusqu'au X" venait du prospect et reste valable → on ne l'efface pas.
     if (analysis.date_relance) patch.date_relance = analysis.date_relance;
+    else if (!/^NRP/.test(analysis.statut_detecte || '')) patch.date_relance = null;
 
     const { error } = await supabase.from('prospects').update(patch).eq('id', prospectId);
     if (error) { console.error('[crm-sync] applyLocalScheduling KO:', error.message); return out; }
@@ -165,4 +190,4 @@ async function writeStatut(prospectId, statut, closer) {
   return out;
 }
 
-module.exports = { syncConfirmedCall, resolveStatut, resolveNrpClick, applyLocalScheduling, writeStatut };
+module.exports = { syncConfirmedCall, resolveStatut, resolveNrpClick, applyLocalScheduling, writeStatut, rdvAtPourCrm };

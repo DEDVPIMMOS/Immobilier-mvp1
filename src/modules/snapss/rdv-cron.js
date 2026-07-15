@@ -23,23 +23,25 @@ const { runSyncSafe, fetchProspectRows, scopeToLive } = require('./briefing');
 const { getLiveSnapshot } = require('./sync');
 const { sendTextMessage } = require('../whatsapp/client');
 const { getSession } = require('../whatsapp/session-store');
-const { rdvEpoch, isSameParisDay, fmtRdvHeure, parisDayStr, parisHour } = require('./rdv-time');
+const { rdvEpoch, fmtRdvHeure, parisDayStr, parisHour } = require('./rdv-time');
 
 const TICK_MS = 60 * 1000;
 const REMINDER_MIN = Number(process.env.RDV_REMINDER_MIN) || 5;   // fenêtre H-5min (minutes avant le RDV)
 const BRIEFING_HOUR = Number(process.env.RDV_BRIEFING_HOUR) || 8; // heure (Paris) du briefing matinal
+const SOIR_HOUR = Number(process.env.RDV_BRIEFING_SOIR_HOUR) || 19; // heure (Paris) du briefing de la veille au soir
 const SYNC_THROTTLE_MS = 8 * 60 * 1000;                           // ne re-synchronise pas un closer plus souvent que ça
 const SELECT = 'id, snapss_id, nom_entreprise, nom_contact, statut, rdv_datetime';
 
 // État en mémoire (process unique) — réinitialisé au changement de jour Paris.
 let _curDay = null;
-const _reminded = new Set();    // clés "numero|leadId|jour" déjà rappelées
-const _briefedDay = new Map();  // numero → jour déjà briefé
-const _lastSyncAt = new Map();  // numero → timestamp de la dernière resync
+const _reminded = new Set();       // clés "numero|leadId|jour" déjà rappelées
+const _briefedDay = new Map();     // numero → jour déjà briefé (matin)
+const _briefedSoirDay = new Map(); // numero → jour déjà briefé (veille au soir, RDV du lendemain)
+const _lastSyncAt = new Map();     // numero → timestamp de la dernière resync
 
 function rolloverIfNeeded(now) {
   const d = parisDayStr(now);
-  if (d !== _curDay) { _curDay = d; _reminded.clear(); _briefedDay.clear(); _lastSyncAt.clear(); }
+  if (d !== _curDay) { _curDay = d; _reminded.clear(); _briefedDay.clear(); _briefedSoirDay.clear(); _lastSyncAt.clear(); }
 }
 
 /** Snapshot "mes leads" d'un closer : resync throttlée (SA clé), sinon dernier snapshot en mémoire. */
@@ -54,15 +56,20 @@ async function ensureSnapshot(closer, now) {
   return { ok: !!(s.ids && s.ids.size), ids: s.ids, at: s.at };
 }
 
-/** RDV du JOUR (Paris) d'un closer, triés chronologiquement, à partir des lignes prospects déjà lues. */
-function rdvsFromRows(rows, snap, now) {
+/**
+ * RDV d'un JOUR (Paris) d'un closer, triés chronologiquement, à partir des lignes prospects déjà lues.
+ * @param {string} [targetDay] - "YYYY-MM-DD" Paris ciblé (défaut : le jour de `now`) — permet le
+ *   briefing de la veille au soir (RDV du LENDEMAIN) sans dupliquer la logique.
+ */
+function rdvsFromRows(rows, snap, now, targetDay) {
+  const day = targetDay || parisDayStr(now);
   const leads = scopeToLive(rows, snap); // fail-closed : snapshot vide → []
   const out = [];
   for (const l of leads) {
     if (l.statut !== 'RDV_PRIS' || !l.rdv_datetime) continue;
-    if (!isSameParisDay(l.rdv_datetime, now)) continue;
     const e = rdvEpoch(l.rdv_datetime);
     if (isNaN(e)) continue;
+    if (parisDayStr(e) !== day) continue;
     out.push({ ...l, epoch: e, heure: fmtRdvHeure(l.rdv_datetime) });
   }
   return out.sort((a, b) => a.epoch - b.epoch);
@@ -128,6 +135,8 @@ async function runRdvBriefing(now = new Date()) {
   const day = parisDayStr(now);
   const closers = await listActiveClosers();
   if (!closers.length) return { closers: 0, sent: 0 };
+  // Même sortie anticipée que le briefing du soir : pas de lecture prospects si déjà briefés.
+  if (closers.every((c) => _briefedDay.get(c.numero) === day)) return { closers: closers.length, sent: 0 };
   const rows = await fetchProspectRows(SELECT);
   let sent = 0;
   for (const closer of closers) {
@@ -143,6 +152,39 @@ async function runRdvBriefing(now = new Date()) {
   return { closers: closers.length, sent };
 }
 
+/**
+ * Briefing de la VEILLE AU SOIR : à partir de SOIR_HOUR (19h Paris par défaut), une fois/jour/closer,
+ * la liste des RDV du LENDEMAIN. Silencieux si 0 RDV demain (marqué briefé quand même — pas de
+ * re-vérification toute la soirée). Désactivable via RDV_BRIEFING_SOIR=off.
+ * @returns {Promise<{closers,sent}>}
+ */
+async function runRdvBriefingSoir(now = new Date()) {
+  rolloverIfNeeded(now);
+  if (parisHour(now) < SOIR_HOUR) return { closers: 0, sent: 0 };
+  const day = parisDayStr(now);
+  const closers = await listActiveClosers();
+  if (!closers.length) return { closers: 0, sent: 0 };
+  // Sortie anticipée : tout le monde déjà briefé ce soir → AUCUNE lecture prospects (sinon le
+  // tick 60s relirait la table complète toute la soirée pour rien).
+  if (closers.every((c) => _briefedSoirDay.get(c.numero) === day)) return { closers: closers.length, sent: 0 };
+  // Jour de Paris du LENDEMAIN : epoch +24h suffit (on est déjà après 19h, on ne peut pas
+  // retomber sur le même jour, même les jours de changement d'heure à 23/25h).
+  const demain = parisDayStr(now.getTime() + 24 * 3600 * 1000);
+  const rows = await fetchProspectRows(SELECT);
+  let sent = 0;
+  for (const closer of closers) {
+    if (_briefedSoirDay.get(closer.numero) === day) continue;
+    const snap = await ensureSnapshot(closer, now);
+    const rdvs = rdvsFromRows(rows, snap, now, demain);
+    _briefedSoirDay.set(closer.numero, day); // briefé ce soir (même si 0 RDV demain)
+    if (!rdvs.length) continue;
+    const lines = [`🌙 Demain, ${rdvs.length} RDV :`, ...rdvs.map((r) => `• ${r.heure || '?'} ${rdvLabel(r)}`)];
+    const ok = await sendTextMessage(closer.numero, lines.join('\n')).then(() => true, () => false);
+    if (ok) sent++;
+  }
+  return { closers: closers.length, sent };
+}
+
 // ------------------------------------------------------------------ scheduler
 let _timer = null;
 let _running = false;
@@ -151,25 +193,33 @@ let _running = false;
 function startRdvCron() {
   if (String(process.env.RDV_CRON || 'on').toLowerCase() === 'off') { console.log('[rdv-cron] désactivé (RDV_CRON=off)'); return; }
   if (_timer) return;
+  // Briefing matinal : par défaut le briefing des RDV se déclenche à la SALUTATION
+  // (« bonjour immos », cf. rdv-greeting.js), PAS à heure fixe — décision produit d'Arthur.
+  // Le cron 8h reste disponible en option (RDV_BRIEFING_CRON=on) mais est OFF par défaut
+  // pour éviter un double briefing (cron + salutation).
+  const briefingCron = String(process.env.RDV_BRIEFING_CRON || 'off').toLowerCase() === 'on';
+  // Briefing de la veille au soir (RDV du lendemain) : ON par défaut, RDV_BRIEFING_SOIR=off pour couper.
+  const briefingSoir = String(process.env.RDV_BRIEFING_SOIR || 'on').toLowerCase() !== 'off';
   const tick = async () => {
     if (_running) return; // jamais deux passes en parallèle
     _running = true;
     try {
       const now = new Date();
-      await runRdvBriefing(now);
+      if (briefingCron) await runRdvBriefing(now);
+      if (briefingSoir) await runRdvBriefingSoir(now);
       await runRdvReminders(now);
     } catch (e) { console.error('[rdv-cron] tick KO:', e.message); }
     finally { _running = false; }
   };
   _timer = setInterval(tick, TICK_MS);
   if (_timer.unref) _timer.unref(); // ne bloque pas la sortie du process
-  console.log(`[rdv-cron] démarré — tick ${TICK_MS / 1000}s · rappel H-${REMINDER_MIN}min · briefing ${BRIEFING_HOUR}h Paris`);
+  console.log(`[rdv-cron] démarré — tick ${TICK_MS / 1000}s · rappel H-${REMINDER_MIN}min · briefing ${briefingCron ? `cron ${BRIEFING_HOUR}h Paris` : 'sur salutation (bonjour immos)'} · veille au soir ${briefingSoir ? `${SOIR_HOUR}h Paris` : 'off'}`);
 }
 
 function stopRdvCron() { if (_timer) { clearInterval(_timer); _timer = null; } }
 
 module.exports = {
-  startRdvCron, stopRdvCron, runRdvReminders, runRdvBriefing,
+  startRdvCron, stopRdvCron, runRdvReminders, runRdvBriefing, runRdvBriefingSoir,
   // exposés pour tests
-  rdvsFromRows, rdvLabel, _reset: () => { _curDay = null; _reminded.clear(); _briefedDay.clear(); _lastSyncAt.clear(); },
+  rdvsFromRows, rdvLabel, _reset: () => { _curDay = null; _reminded.clear(); _briefedDay.clear(); _briefedSoirDay.clear(); _lastSyncAt.clear(); },
 };

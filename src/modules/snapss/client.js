@@ -169,9 +169,17 @@ async function getCloserName(apiKey) {
   return clean;
 }
 
-/** PATCH /leads/:snapssId/status — corps { statut }. snapss_id (jamais l'id interne). apiKey = closer courant. */
-async function patchLeadStatus(snapssId, statut, apiKey) {
-  return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, { statut }, { apiKey });
+/**
+ * PATCH /leads/:snapssId/status — corps { statut [, rdvAt] }. snapss_id (jamais l'id interne).
+ * rdvAt (optionnel) : ISO 8601 UTC — le champ calendrier "DATE & HEURE DU RDV" du back-office
+ * Snapss (vérifié inscriptible par ce endpoint le 2026-07-15, stocké en VRAI UTC).
+ * GARDE-FOU : clé omise si absente — un PATCH sans rdvAt PRÉSERVE la valeur côté Snapss
+ * (vérifié), alors qu'un rdvAt:null explicite l'EFFACERAIT. On n'envoie donc JAMAIS null.
+ */
+async function patchLeadStatus(snapssId, statut, apiKey, rdvAt) {
+  const body = { statut };
+  if (rdvAt) body.rdvAt = rdvAt;
+  return snapssWrite('PATCH', `/leads/${encodeURIComponent(snapssId)}/status`, body, { apiKey });
 }
 
 /** POST /leads/:snapssId/note — corps { note }. snapss_id (jamais l'id interne). apiKey = closer courant. */
