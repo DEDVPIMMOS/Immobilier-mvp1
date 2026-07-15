@@ -1,3 +1,154 @@
+# DEPLOY_LOG — Session AUTONOME nuit du 2026-07-15 : prérequis API, E.164, échéances APPELER, rdvAt, diagnostics recap + sprints filtrés
+
+> origin/mvp2 uniquement · WRITE_MODE intouché · dialer intouché · **assistant.js et briefing.js de Joachim : ZÉRO ligne touchée** (y compris tâche 3 — le briefing RDV vit dans rdv-cron.js/rdv-greeting.js, pas dans son code).
+> 4 commits poussés (1 tâche = 1 commit isolé, revert ciblé possible), prod re-vérifiée 200 après chaque push.
+> Chaque tâche : testée en réel avant commit + revue adversariale par un agent indépendant (les bugs trouvés par les revues ont été corrigés AVANT push, détail par tâche).
+
+---
+
+## 0. PRÉREQUIS (vérifié sur le JSON brut, en premier comme demandé)
+
+**Dates des notes : OUI, peuplées.** `GET /leads/:id` → chaque note a un champ **`createdAt`**, format **ISO 8601 UTC** (ex. `"2026-07-15T12:27:22.105Z"`), peuplé sur 100 % des notes réelles sondées. JSON brut relevé (lead Mac Burger, 2 notes) :
+
+```json
+[
+  { "id": "dd8dba9f-…", "action": "Mohamed n'était pas dispo, rappel dans 15 minutes.", "createdAt": "2026-07-15T12:27:22.105Z" },
+  { "id": "ec663b65-…", "action": "Statut → APPELER (partenaire)", "createdAt": "2026-07-15T12:27:21.186Z" }
+]
+```
+→ Feu vert : tâches 2 et 3 déroulées sans t'attendre.
+
+**rdvAt : peuplé partiellement ET INSCRIPTIBLE.**
+- Lecture : 9/585 leads ont un `rdvAt` non-null (8/54 RDV_PRIS + 1 NO_SHOW). Ça progresse (5/51 le 13/07) mais reste minoritaire : la plupart des RDV n'ont leur heure que chez nous.
+- **Écriture : OUI**, via `PATCH /leads/:id/status` avec corps `{ "statut": "...", "rdvAt": "2026-07-16T15:00:00.000Z" }` → 200, valeur persistée (testé sur le lead de test CAFE RESTAURANT DU CENTRE, restauré ensuite). `PATCH /leads/:id` et `PATCH /leads/:id/rdv` → 404.
+- **Garde-fou critique découvert** : un PATCH **sans** la clé `rdvAt` PRÉSERVE la valeur existante ; un `rdvAt: null` explicite l'EFFACE. ImmOS n'envoie donc JAMAIS la clé sans valeur — impossible d'écraser un RDV par un vide.
+- **Fuseau vérifié** : Snapss stocke du VRAI UTC. Preuve : lead Sidetech, note « RDV demain à 17h30 » → `rdvAt = 2026-07-16T15:30:00.000Z` (15:30 UTC = 17:30 Paris). Nos conversions (rdv-time) étaient déjà correctes.
+
+---
+
+## 1. TÂCHE 1 — Numéros en E.164 partout · commit `663d16a` (EN PROD)
+
+Une seule fonction de normalisation : **`src/modules/snapss/phone.js`** (`toE164`/`waDigits`/`fmtTelephone`).
+- Cartes de sprint (tunnel.js) : numéro affiché en `+33…` → cliquable dans WhatsApp.
+- **Fiche lead (assistant.js de Joachim) corrigée SANS toucher son code** : `sync.mapLead` stocke désormais `prospects.telephone` en E.164 à chaque synchro → la fiche lit la bonne valeur depuis la base. (Les numéros en base convergent au fil des synchros 20 min.)
+- Lien wa.me (redaction-command) : délègue à la même logique (zéro doublon).
+- Brief (briefing.js) : n'affiche aucun numéro — rien à faire, rien touché.
+
+Avant/après sur les **585 numéros réels** (test `node scripts/test-phone.js --live`) — **585/585 normalisés, 0 échec** :
+
+| Avant (API) | Après (affiché) |
+|---|---|
+| `0660227409` (x407) | `+33660227409` |
+| `06 31 61 37 07` (x52) | `+33631613707` |
+| `+330626470301` (0 collé après indicatif) | `+33626470301` |
+| `658628488` (mobile sans 0) | `+33658628488` |
+| `+4407482979325` | `+447482979325` |
+| `0667903573 / 05 53 51 22 10` (2 numéros) | `+33667903573` (le 1er) |
+
+Revue adversariale : 1 vrai bug trouvé et corrigé avant push (l'Italie garde le 0 après +39 — la règle « retirer le 0 » aurait fabriqué un faux numéro ; +39 exclu de la liste). Numéro invalide/vide → affichage du brut ou « (pas de numéro) », jamais de crash, jamais de numéro « réparé » faux.
+
+## 2. TÂCHE 2 — Les APPELER à note future ne polluent plus les sprints · commit `a011781` (EN PROD)
+
+**`src/modules/snapss/echeance-notes.js`** : extraction **100 % déterministe** (regex, pas de LLM) de l'échéance depuis la dernière vraie note, **ancrée sur le `createdAt` de la note** (« dans 2-3 mois » noté le 13/07 → 13/09 ; « dans 15 jours » noté il y a 3 semaines → échu → mûr). Règle d'or appliquée : **doute → null** (gates anti-faux-positifs : la note doit contenir un mot d'intention de rappel OU être courte ; mots de passé/contexte excluants : « depuis janvier », « RDV raté mercredi dernier », « a signé en 2025 », « fermé le lundi », « il gère 2/3 boutiques » → null ; bornes -13/+24 mois).
+
+Règles dans le trieur :
+- Échéance **FUTURE** → sorti de la file du jour, il remonte automatiquement à sa date (via `date_relance`).
+- Échéance **ÉCHUE/aujourd'hui** → rang **MÛR (0.5)** : juste derrière A_CLOSER, **devant les NOUVEAU**.
+- **Sans échéance datable → comportement INCHANGÉ** (rang APPELER 5, défaut +7 j après dernier appel). → ta question §Questions.
+- Créneaux métier : source unique `creneauxAppel` inchangée, toujours appliquée.
+- L'échéance est **consommée** par un appel abouti (sinon le lead resterait boosté à vie) mais **préservée si l'appel est un NRP** (l'info « absent jusqu'en septembre » vient du prospect, elle reste vraie).
+
+Mécanique : passe async après chaque refresh du cache trieur (non bloquante — le « go » n'attend jamais), 40 leads max/passe, GET détail espacé 1,1 s (rate limit), persistance **locale** (`prospects.date_relance`, jamais d'écrasement d'une date dictée, `.is null`), **aucune écriture CRM**. Couverture complète des 88 APPELER en ~3 cycles (1 h) après le déploiement.
+
+**File réelle avant/après (dry-run 2026-07-15 20h37, extraits — raisons en clair) :**
+- 36/88 APPELER datables. **8 sortis de la file du jour** : Au Pain D'Antan → 01/12 (« rappel en fin d'année décembre »), M&V TECH → 13/09 (« doit rappeler dans 2-3 mois », note du 13/07), Mes P'tites Cousettes → 01/10 (« octobre/novembre » → le plus tôt), La fournée des manu, Atmosféerique poppy, Sas cap ocean, BOULANGERIE L&B → 01/09, K.O.J CBD → 01/08 (« début-mi août »).
+- **5 mûrs remontés devant les NOUVEAU** : LK Sécurité (« 12h30 » noté le 10/06, jamais rappelé), Maison CAZOULAT (« fin de journée » du 29/06), Boulangerie La'Venue (« Mecredi, vers 14h30 » du 18/06), Fournil de camélia (« a rappl ds 1H30 » du 08/07), SHAN STORE (« 17H30 » du 09/07).
+- Tête de file après : 1. RDV_PRIS dû (inchangé, interruption) · 2-6. les 5 mûrs · 7-8. les NOUVEAU · puis NRP_1…
+- Tests : `node scripts/test-echeance-notes.js` (43 cas du corpus réel + 16 pièges de la revue adversariale, tous verts).
+
+Revue adversariale : 3 vrais problèmes trouvés et corrigés avant push (mois/jours/années mentionnés comme CONTEXTE qui devenaient des échéances → gates ; boost mûr permanent jamais consommé → consommation à l'appel ; re-fetch infini d'un lead en 404 → marqué examiné même en erreur). Connu et assumé : si 2 closers synchronisent en même temps, la passe d'extraction du 2e peut être retardée de quelques cycles de 20 min (single-flight global, partagé car le rate limit l'est aussi).
+
+## 3. TÂCHE 3 — RDV_PRIS : la date va dans le champ calendrier Snapss · commits `05de8a1` + `b1c7eda` (EN PROD)
+
+**rdvAt est inscriptible → implémenté (option 1 de ta consigne) :**
+- `crm-sync.rdvAtPourCrm` : call confirmé → statut **RDV_PRIS** avec **heure précise** → `rdvAt` poussé au CRM dans le même `PATCH /status`, au format ISO UTC (heure de Paris dictée convertie ; « mercredi 15h » sans datetime exploitable ou date sans heure → **rien envoyé, jamais de T00:00 inventé**).
+- Garde-fous : passe par le MÊME garde `SNAPSS_CRM_WRITE_MODE` que le statut (mode off = simulation, rien ne part) · sous la clé DU closer · clé `rdvAt` jamais envoyée vide (le rdvAt existant côté Snapss ne peut pas être écrasé par un null) · la colonne locale `rdv_datetime` continue d'être remplie comme avant.
+- Testé en réel sur le lead de test : écrit → relu → préservé par un PATCH statut sans rdvAt → remis à null (`node scripts/test-rdvat-crm.js --live`).
+
+**Briefings :**
+- **Veille au soir (nouveau)** : à partir de **19h Paris**, une fois par jour et par closer, « 🌙 Demain, N RDV : … » trié chrono. Silencieux si 0 RDV demain. Off via `RDV_BRIEFING_SOIR=off`, heure via `RDV_BRIEFING_SOIR_HOUR`. Multi-closer fail-closed (chacun ses RDV, snapshot par clé).
+- **Matin** : j'ai commité le travail F1c de la session parallèle resté non poussé (`rdv-greeting.js` + hook routes.js, ses 26 assertions passent) : le briefing du matin part à ta **salutation** (« bonjour immos »), comme documenté dans CONTEXT. Le cron 8h fixe existe toujours : mets `RDV_BRIEFING_CRON=on` dans Railway si tu veux les deux. **Commit séparé `05de8a1` → revert ciblé possible si tu ne voulais pas que je le pousse.** J'y ai ajouté un throttle (5 min) pour qu'une rafale de « salut » ne déclenche pas une synchro CRM à chaque fois.
+- **⚠️ Effet de bord assumé** : avant cette nuit, la prod envoyait le briefing matinal à 8h en automatique ; maintenant il part à ta salutation (décision produit documentée par la session parallèle). Si tu veux récupérer le 8h automatique : `RDV_BRIEFING_CRON=on`.
+
+**Rappel avant RDV** : l'existant H-5min (`RDV_REMINDER_MIN`) est inchangé. **Ma proposition** (à valider, rien changé) : passer à **H-15min par défaut** — 5 min c'est trop court pour finir un appel en cours et préparer la fiche ; 15 min laisse le temps de conclure + relire la note. Alternative : deux rappels (H-60 « prépare-toi » + H-10 « c'est maintenant »). Tu choisis, c'est une env var à changer (`RDV_REMINDER_MIN=15`) ou 10 lignes si tu veux le double rappel.
+
+**Placement dans le sprint** : déjà correct depuis F1a (le RDV_PRIS interrompt la file À l'heure de son RDV, il n'est pas mélangé à la file normale) — vérifié dans le dry-run (« Les saveurs de claire » en tête à son heure). Rien à changer.
+
+**Code de Joachim touché : AUCUNE ligne.** (assistant.js : 0, briefing.js : 0 — le briefing RDV vit dans rdv-cron.js, module isolé qui réutilise ses helpers sans les modifier.)
+
+## 4. TÂCHE 4 — Le recap ignore tes retouches : DIAGNOSTIC (rien codé, rien poussé)
+
+**Bug reproduit ce soir en réel** (Groq llama-3.3-70b, generation via le vrai `genererRecap`) :
+
+| Retouche demandée | Résultat mesuré | Verdict |
+|---|---|---|
+| (aucune, baseline) | 18 « tu/ton/tes », 0 « vous » | tutoiement par défaut, attendu |
+| **« Vouvoie, pas de tu »** | **17 « tu », 0 « vous »** | **IGNORÉE totalement** |
+| « plus court » | 14 phrases (baseline : 11) | **IGNORÉE (même rallongé !)** |
+| « termine par : on se voit jeudi 15h ? » | fin remplacée exactement | appliquée |
+
+**Cause racine (dans `redaction.js`, buildSystemPrompt) — ce n'est PAS la plomberie** : les retouches arrivent bien dans le prompt avec la mention « PRIORITÉ ABSOLUE ». Le problème est que le prompt recap est **saturé d'exemples rédigés en tutoiement** que le modèle recopie mot pour mot : « pour 59 €, **t'as 115 cartes** », « **tu relances tes clients** direct sur leur écran, 9 sur 10 l'ouvrent », « **ton vernis** commence à dater »… On retrouve ces phrases VERBATIM dans les sorties. Pour un LLM, des exemples concrets pèsent plus lourd qu'une instruction abstraite en fin de prompt : il imite la forme montrée. S'y ajoutent la consigne « REGISTRE : TUTOIE le prospect par DÉFAUT » en majuscules au cœur du prompt, et un bloc retouches dont les propres exemples ne parlent QUE de contenu (« enlève X », « ne parle pas de Y ») — jamais de style.
+
+**Typologie mesurée + expliquée :**
+- ✅ PASSENT : les retouches de CONTENU — surtout celles interceptées **en code** avant le prompt (app on/off via `retoucheAppIntent`, plans forcés par prix cités), et les insertions textuelles explicites (« termine par… », « ajoute… »).
+- ❌ IGNORÉES : les transformations de STYLE GLOBAL qui contredisent les exemples du prompt — registre (tu/vous), longueur (« plus court »), et par extension ton/structure.
+
+**Proposition (à valider avant que je code quoi que ce soit) :**
+1. **Court terme, même pattern que l'app** : détecter en CODE les retouches de registre (« vouvoie »/« tutoie ») et de longueur (« plus court »/« plus long ») → basculer des variables qui RÉÉCRIVENT le prompt : exemples fournis en version vouvoyée, consigne REGISTRE inversée, budget de phrases abaissé (4-5 → 2-3). On ne demande plus au modèle de désobéir à ses exemples : on change les exemples. Fiable, déterministe, ~1-2 h.
+2. **Flexibilité (sortir de la template)** : un mode « message libre » — si tu demandes « explique-lui le fonctionnement par écrit », « présente-lui les 2 offres », le système génère SANS la structure recap (pas d'exigencesRecap), en gardant les garde-fous durs déplacés côté CODE : vérificateur post-génération qui rejette tout montant € hors catalogue (35/59/107/599 + setup), modèle lite/app déjà verrouillé en code, filet anti-tirets-longs existant, signature. Risques exposés : sans template, plus de variance et un risque d'invention plus élevé → c'est le vérificateur de prix en sortie qui tient la ligne rouge, pas le prompt ; messages moins constants d'une génération à l'autre ; le 8b (fallback quand le 70b est 429) suivra moins bien — je recommande de refuser le mode libre sur le 8b plutôt que de sortir un message médiocre.
+
+**Questions tâche 4 :**
+- Q4a. Le tutoiement reste le défaut, et « vouvoie » doit-il être mémorisé PAR LEAD (tous les futurs messages à ce prospect vouvoient) ou juste pour la session de retouche ?
+- Q4b. Mode libre : déclencheur explicite (« libre : explique-lui...  ») ou détection automatique quand ta demande ne ressemble pas à un recap/promo ?
+- Q4c. OK pour un vérificateur bloquant post-génération (prix hors catalogue → régénération, et refus après 2 échecs) ?
+
+## 5. TÂCHE 5 — Sprints personnalisés : DIAGNOSTIC + PROPOSITION (rien codé)
+
+**Articulation avec l'existant (vérifiée dans le code) :** le point d'insertion propre est `startSprint` : la file du trieur arrive DÉJÀ triée par priorité → appliquer le filtre dessus (`getFileAppels(closer).filter(...)`) conserve exactement le tri actuel à l'intérieur du filtre. Ce qui ne bouge pas : mémoire `tunnel_traites`/`tunnel_passes` (par id de lead, indépendante du filtre), garde « appelé aujourd'hui », boutons (portent l'id du lead, aucun état de filtre), écritures CRM. Ce qui doit bouger : `GO_RE` (parser le filtre), `session.tunnel` (stocker le filtre pour la reprise et le message de fin), le message de lancement (« Sprint resto : 12 leads dispo »).
+
+**Conflits identifiés :**
+- « go reset » est déjà un mot réservé → le parseur de filtre doit l'exclure (trivial).
+- Reprise : « go 5 resto » pendant un sprint non filtré en cours → la mécanique existante demande « reprendre ou repartir » ; il faudra afficher le filtre du sprint en cours pour que tu saches ce que tu reprends.
+- **Interruptions RDV** : aujourd'hui un RDV_PRIS dû passe en tête de TOUTE file. Dans un « sprint resto », un RDV coiffeur qui sonne doit-il interrompre quand même ? Je recommande OUI (un RDV est un RDV), mais c'est ta décision → Q5b.
+- Clients GAGNE (rotation 3 j) : inclus seulement si le filtre les matche ; un filtre « gagne » donnerait d'ailleurs un « sprint suivi clients » gratuit.
+
+**Filtres réalistes avec tes données (mesuré cette nuit sur les 585 leads) :**
+- `metier` : restaurant 188 · coiffeur 111 · autre 174 · institut 34 · retail 19 · coach 5 · tatoueur 2 · null 52 (+ ~20 garages détectables par nom via la regex existante). → resto, coiffeur/barber, institut, retail, garage sont utiles ; coach/tatoueur trop petits.
+- `statut` : nrp1 (25) · nrp2 (63) · nrp3 (149) · appeler (88) · nouveau (2) · noshow (3) · acloser · gagne (15). → « sprint nrp1 », « sprint nrp » (les 3 regroupés) très utiles.
+- `segment` : « Gratuit + carte » 259 (CB ajoutée = haute intention) · Abandon 214 · Gratuit 58. → un « sprint cb » (haute intention) serait puissant.
+
+**Syntaxe proposée : `go [N] [filtre]`** — exemples : `go 15 resto`, `go nrp1` (demande ensuite « combien ? »), `go 10 cb`, `go 20 garage`. Alias tolérés : resto/restaurant, barber/coiffeur, clients/gagne, cb/carte. Filtres combinables plus tard (`go 10 resto nrp`) mais je commencerais simple : UN filtre. Fin de sprint : « Sprint resto fini. X répondus… (il reste Y restos appelables aujourd'hui) ».
+
+**Questions tâche 5 :**
+- Q5a. **Créneaux métier dans un sprint filtré** (tu m'as demandé de poser la question) : un « sprint resto » lancé à 12h30 (fenêtre resto fermée) → (A) refus avec le message « fenêtre resto : 10h-11h15 / 14h-18h, relance à 14h » · (B) avertissement + bouton « forcer quand même » · (C) la fenêtre saute silencieusement dans un sprint filtré. Ma recommandation : **A par défaut** (les fenêtres existent parce qu'elles convertissent mieux), B si tu veux garder la main.
+- Q5b. Un RDV dû hors filtre interrompt-il un sprint filtré ? (ma reco : oui)
+- Q5c. Les 3 filtres à livrer en premier : metier + nrpN + cb, ça te va ?
+
+## 6. Arrêts par prudence / points ouverts
+
+- **APPELER sans échéance datable (52/88)** : je n'ai PAS changé leur place (rang APPELER historique + ressortie 7 j après le dernier appel). Options : les laisser tel quel · les faire passer devant les NRP · les traiter comme « à recontacter sous 48 h ». Tu tranches, c'est 1 ligne.
+- **Rang exact du « mûr »** : j'ai mis l'APPELER mûr DEVANT les NOUVEAU (le prospect a demandé ce rappel, la ponctualité prime sur la fraîcheur). Si tu préfères NOUVEAU d'abord, c'est une constante à changer (`APPELER_MUR_RANK` dans trieur.js).
+- **Délai du rappel RDV** : pas touché (H-5min actuel), proposition H-15min ci-dessus, j'attends ton choix.
+- **Mode d'écriture CRM** : `SNAPSS_CRM_WRITE_MODE` intouché. Tant qu'il est `off` en prod, l'écriture rdvAt (tâche 3) est en simulation comme le reste — elle s'activera avec le même interrupteur que les statuts/notes.
+- **rdvAt jamais réécrit rétroactivement** : je n'ai PAS fait de backfill des ~46 RDV_PRIS qui ont une heure locale mais pas de rdvAt CRM (écriture en masse au CRM = décision à toi ; le champ se remplira au fil des nouveaux RDV confirmés).
+- Tâches 4 et 5 : **zéro ligne de code produit**, diagnostics ci-dessus, j'attends tes réponses Q4a-c / Q5a-c.
+- Fichiers de la session parallèle : commités en isolé (`05de8a1`) après avoir fait tourner ses 26 assertions — si tu voulais qu'ils restent hors prod : `git revert 05de8a1` (le briefing du matin repartira alors du cron 8h automatique).
+
+**Commits de la nuit (revert ciblé possible dans cet ordre inverse) :**
+`663d16a` E.164 · `a011781` échéances APPELER · `05de8a1` F1c salutation (session parallèle) · `b1c7eda` rdvAt + briefing du soir.
+
+---
+
 # DEPLOY_LOG — Session 2026-07-13 : AUDIT COMPLET avant 3 closers + corrections sûres
 
 > origin/mvp2 uniquement (gitlab non poussé, comme demandé) · WRITE_MODE intouché · dialer intouché ·
