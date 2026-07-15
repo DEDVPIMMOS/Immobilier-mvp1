@@ -31,6 +31,7 @@ const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
 const { fmtRdvHeure, parisDayStr } = require('./rdv-time');
+const { fmtTelephone } = require('./phone');
 
 const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
@@ -159,9 +160,10 @@ async function showCurrentLead(from, session, closer) {
   // rotation), ou Passer. Pas de bloc frustrations (hors sujet pour un client déjà signé).
   if (p.statut === 'GAGNE') {
     const contactG = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
+    const telG = fmtTelephone(p.telephone); // E.164 (+33…) → cliquable dans WhatsApp
     const lignesG = [
       `🤝 ${pos} · ${prospectLabel(p)} (client)`,
-      p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
+      telG ? `📱 ${telG}` : '📱 (pas de numéro)',
       contactG ? `👤 ${contactG}` : null,
       `🗒️ ${note || '—'}`,
     ].filter(Boolean);
@@ -187,9 +189,10 @@ async function showCurrentLead(from, session, closer) {
     }
   }
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
+  const tel = fmtTelephone(p.telephone); // E.164 (+33…) → cliquable dans WhatsApp
   const lignes = [
     `📞 ${pos} — ${prospectLabel(p)}`,
-    p.telephone ? `📱 ${p.telephone}` : '📱 (pas de numéro)',
+    tel ? `📱 ${tel}` : '📱 (pas de numéro)',
     `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
   ];
   // Heure du RDV (F1a) : si le lead est en RDV_PRIS avec un rdv_datetime exploitable, on l'affiche.

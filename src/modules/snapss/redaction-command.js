@@ -160,22 +160,10 @@ function stripLeadingArticles(s) {
 }
 
 // Normalise un numéro pour wa.me : chiffres seuls, indicatif pays, sans "+" ni 0 initial.
-// "0665291626" et "+33 6 65 29 16 26" → "33665291626". Défaut France (33) si numéro national.
-const DEFAULT_CC = '33';
+// "0665291626" et "+33 6 65 29 16 26" → "33665291626". Délègue à la source unique phone.js
+// (même logique que l'affichage E.164 des fiches — un seul normaliseur dans tout le module).
 function normalizePhone(raw) {
-  if (!raw) return null;
-  const hadPlus = String(raw).trim().startsWith('+');
-  let s = String(raw).replace(/\D/g, ''); // enlève +, espaces, points, tirets, parenthèses
-  if (!s) return null;
-  if (hadPlus) {
-    // "+..." → indicatif pays déjà présent, on garde tel quel
-  } else if (s.startsWith('00')) {
-    s = s.slice(2); // préfixe international "00"
-  } else if (s.startsWith('0')) {
-    s = DEFAULT_CC + s.slice(1); // numéro national FR → 33 + reste
-  }
-  // sinon (ni +, ni 0 initial) : on suppose l'indicatif déjà présent
-  return s.length >= 8 && s.length <= 15 ? s : null; // garde-fou longueur E.164
+  return require('./phone').waDigits(raw);
 }
 
 /** Lien wa.me pré-rempli avec le message (URL-encodé), ou null si pas de numéro exploitable. */

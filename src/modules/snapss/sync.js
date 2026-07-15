@@ -16,6 +16,7 @@
 'use strict';
 
 const { supabase } = require('../../shared/supabase');
+const { toE164 } = require('./phone');
 
 const BASE_URL = (process.env.SNAPSS_CRM_BASE_URL || '').replace(/\/+$/, '');
 const LEADS_PATH = '/leads';
@@ -78,7 +79,12 @@ function mapLead(raw) {
     snapss_id: snapssId,
     nom_entreprise: first(raw.entreprise, raw.company, raw.companyName, raw.business, raw.nom_entreprise) || null,
     nom_contact: nomContact,
-    telephone: first(raw.telephone, raw.phone, raw.tel, raw.phoneNumber, raw.mobile) || null,
+    // Normalisé E.164 (+33…) au stockage : tout affichage en aval (tunnel, fiche assistant,
+    // brief) sort cliquable dans WhatsApp. Non normalisable → brut conservé (jamais de perte).
+    telephone: (() => {
+      const brut = first(raw.telephone, raw.phone, raw.tel, raw.phoneNumber, raw.mobile) || null;
+      return brut ? (toE164(brut) || brut) : null;
+    })(),
     email: first(raw.email, raw.mail) || null,
     statut: first(raw.statut, raw.status, raw.state) || 'NOUVEAU',
     metier: first(raw.metier, raw.job, raw.poste) || null,
