@@ -534,6 +534,10 @@ router.post('/webhook/whatsapp', async (req, res) => {
           await handleTextMessage(from, textBody);
           return;
         }
+        // Salutation ("bonjour immos") → briefing des RDV du jour du closer (F1c). Idle uniquement,
+        // AVANT l'assistant : une pure salutation n'a pas d'intent snapss et partirait au fallback.
+        const { handleGreetingBrief } = require('../snapss/rdv-greeting');
+        if (await handleGreetingBrief(from, cleaned)) return;
         // Assistant snapss ("brief", "nouveaux ?", "mon boss a rajouté des leads ?",
         // "fiche X", questions libres closing) — session idle uniquement : ne
         // court-circuite jamais un flow en cours (confirmation lead, CR, score…)
