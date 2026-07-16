@@ -26,7 +26,7 @@ const { getSession } = require('../whatsapp/session-store');
 const { rdvEpoch, fmtRdvHeure, parisDayStr, parisHour } = require('./rdv-time');
 
 const TICK_MS = 60 * 1000;
-const REMINDER_MIN = Number(process.env.RDV_REMINDER_MIN) || 5;   // fenêtre H-5min (minutes avant le RDV)
+const REMINDER_MIN = Number(process.env.RDV_REMINDER_MIN) || 15;  // rappel H-15min (validé Arthur 2026-07-16 : 5 min trop court pour finir un appel et préparer la fiche)
 const BRIEFING_HOUR = Number(process.env.RDV_BRIEFING_HOUR) || 8; // heure (Paris) du briefing matinal
 const SOIR_HOUR = Number(process.env.RDV_BRIEFING_SOIR_HOUR) || 19; // heure (Paris) du briefing de la veille au soir
 const SYNC_THROTTLE_MS = 8 * 60 * 1000;                           // ne re-synchronise pas un closer plus souvent que ça
