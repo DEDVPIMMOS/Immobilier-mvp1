@@ -14,7 +14,7 @@
 
 'use strict';
 
-const { creneauxPourMetier, fmtCreneauMin, garageRe } = require('../../data/snapss-catalog');
+const { creneauxPourMetier, fmtCreneauMin, garageRe, boulangerieRe } = require('../../data/snapss-catalog');
 
 // mot-clé (tapé par le closer, insensible casse/accents) → définition du filtre
 const FILTRES = {};
@@ -26,6 +26,10 @@ def(['retail'], { key: 'retail', type: 'metier', value: 'retail', label: 'retail
 def(['tatoueur', 'tatoueurs'], { key: 'tatoueur', type: 'metier', value: 'tatoueur', label: 'tatoueurs' });
 def(['coach', 'coachs', 'coaches'], { key: 'coach', type: 'metier', value: 'coach', label: 'coachs' });
 def(['garage', 'garages'], { key: 'garage', type: 'garage', label: 'garages' });
+// Boulangerie : détection par NOM (metier autre/null), comme garage — mais SANS fenêtre
+// stricte (boulangerie reste "journée", choix conscient 2026-07-21) → jamais d'avertissement
+// hors créneau pour ce filtre.
+def(['boulangerie', 'boulangeries', 'boulanger', 'boulangers'], { key: 'boulangerie', type: 'boulangerie', label: 'boulangeries' });
 def(['nrp1'], { key: 'nrp1', type: 'statuts', value: ['NRP_1'], label: 'NRP_1' });
 def(['nrp2'], { key: 'nrp2', type: 'statuts', value: ['NRP_2'], label: 'NRP_2' });
 def(['nrp3'], { key: 'nrp3', type: 'statuts', value: ['NRP_3'], label: 'NRP_3' });
@@ -77,6 +81,13 @@ function matchLead(lead, filtre) {
   if (filtre.type === 'garage') {
     const m = lead.metier == null ? null : String(lead.metier).toLowerCase();
     return (m === null || m === 'autre') && garageRe.test(lead.nom_entreprise || '');
+  }
+  if (filtre.type === 'boulangerie') {
+    // Même périmètre que garage (metier autre/null seulement) ; un lead qui matche AUSSI le
+    // pattern garage reste un garage (précédence alignée sur detecterMetierParNom).
+    const m = lead.metier == null ? null : String(lead.metier).toLowerCase();
+    return (m === null || m === 'autre') && !garageRe.test(lead.nom_entreprise || '')
+      && boulangerieRe.test(lead.nom_entreprise || '');
   }
   if (filtre.type === 'statuts') return filtre.value.includes(lead.statut);
   if (filtre.type === 'segment') return lead.segment === filtre.value;

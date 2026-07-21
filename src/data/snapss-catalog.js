@@ -55,6 +55,45 @@ const JOURNEE_AFFICHAGE = [[H(9), H(18)]];   // bande d'affichage "journée" pou
 const GARAGE_RE = /\bgarages?\b|\bcarross\w*|\bpneus?\b|\bm[ée]cani\w*|\bauto(?:mobiles?)?\b/i;
 const CRENEAU_GARAGE = [[H(18), H(20)]];     // 18h-20h
 
+// BOULANGERIE : même principe que garage — pas une valeur `metier` API, les boulangeries sont
+// classées `autre` (parfois `restaurant`/`retail`, où le metier strict gagne). Détection par NOM,
+// validée le 2026-07-21 sur les 670 leads live + 1000 lignes prospects : 38 matchs live, TOUS de
+// vraies boulangeries côté metier autre/null (le seul match hors-cible, un resto "…Pain-Salades",
+// a un metier strict → jamais reclassé). 0 faux positif applicable.
+// ⚠️ AUCUNE fenêtre appliquée (choix conscient : boulangerie reste "journée" — l'entrée
+// CRENEAUX_APPEL.boulangerie ci-dessus reste INERTE). Détection = libellé/classification
+// UNIQUEMENT (carte tunnel, filtre de sprint), jamais creneauxPourLead.
+const BOULANGERIE_RE = /\bboulang\w*|\bfournils?\b|\bpains?\b/i;
+
+/**
+ * Métier RÉEL déduit du NOM pour les leads `metier` autre/null : 'garage' | 'boulangerie' | null.
+ * Un metier strict (fenêtres définies) l'emporte toujours → null. Garage testé en premier
+ * (il pilote une fenêtre via creneauxPourLead ; boulangerie est purement affichage/filtre).
+ * @param {{metier?: string|null, nom_entreprise?: string}} lead
+ */
+function detecterMetierParNom(lead) {
+  const metier = lead && lead.metier;
+  if (Array.isArray(creneauxPourMetier(metier))) return null; // metier strict → on ne reclasse jamais
+  const m = metier == null ? null : String(metier).toLowerCase();
+  if (m !== null && m !== 'autre') return null; // tatoueur/coach : metier réel connu, pas de reclassement
+  const nom = (lead && lead.nom_entreprise) || '';
+  if (GARAGE_RE.test(nom)) return 'garage';
+  if (BOULANGERIE_RE.test(nom)) return 'boulangerie';
+  return null;
+}
+
+/**
+ * Libellé métier pour l'AFFICHAGE (carte tunnel) : le metier API, enrichi de la détection par
+ * nom — "autre (garage)", "autre (boulangerie)", "(boulangerie)" si metier null. Jamais utilisé
+ * pour les fenêtres d'appel. Renvoie '' si rien à afficher.
+ */
+function metierAffiche(lead) {
+  const det = detecterMetierParNom(lead);
+  const metier = (lead && lead.metier) || '';
+  if (!det) return metier;
+  return metier ? `${metier} (${det})` : `(${det})`;
+}
+
 // Libellés d'affichage (prose LLM / docs) — dérivés de la source, jamais saisis à la main.
 const METIER_LIBELLE = {
   restaurant: 'restaurants', coiffeur: 'coiffeurs', institut: 'instituts',
@@ -120,6 +159,10 @@ module.exports = {
   fmtCreneauMin,
   // Détection garage par nom (leads metier autre/null) — réutilisée par les sprints filtrés.
   garageRe: GARAGE_RE,
+  // Détection boulangerie par nom (affichage + filtre UNIQUEMENT, jamais de fenêtre).
+  boulangerieRe: BOULANGERIE_RE,
+  detecterMetierParNom,
+  metierAffiche,
 
   // Le SOCLE de chaque palier est LITE (carte Wallet + push + flyer/QR + scanner + volume).
   // Le volume dépend du palier. Toujours vendable seul, SANS setup.

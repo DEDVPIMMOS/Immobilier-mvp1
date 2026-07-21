@@ -33,6 +33,7 @@ const { parseGo, filtrerFile, filtreParKey, fenetresLabel } = require('./sprint-
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
 const { fmtRdvJourHeure, parisDayStr } = require('./rdv-time');
 const { fmtTelephone } = require('./phone');
+const { metierAffiche } = require('../../data/snapss-catalog');
 
 // Le parsing de « go [N] [filtre] » vit dans sprint-filtre.parseGo (source unique).
 // STOP : « stop », « stop sprint », « arrête (le) sprint »… — arrêt propre du sprint en cours.
@@ -193,10 +194,13 @@ async function showCurrentLead(from, session, closer) {
   }
   const contact = (p.nom_contact && p.nom_contact !== p.nom_entreprise) ? p.nom_contact : '';
   const tel = fmtTelephone(p.telephone); // E.164 (+33…) → cliquable dans WhatsApp
+  // Métier affiché : le metier API, enrichi de la détection par nom pour les autre/null —
+  // "autre (garage)", "autre (boulangerie)". Affichage seulement, aucune fenêtre déduite.
+  const met = metierAffiche(p);
   const lignes = [
     `📞 ${pos} — ${prospectLabel(p)}`,
     tel ? `📱 ${tel}` : '📱 (pas de numéro)',
-    `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
+    `${p.statut || '?'}${met ? ` · ${met}` : ''}${contact ? ` · ${contact}` : ''}`,
   ];
   // Heure du RDV (F1a) : si le lead est en RDV_PRIS avec un rdv_datetime exploitable, on l'affiche.
   // AVEC le jour quand ce n'est pas aujourd'hui (« RDV demain 10h23 », « RDV du 17/07 13h (en
