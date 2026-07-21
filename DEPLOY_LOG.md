@@ -1,3 +1,59 @@
+# DEPLOY_LOG — Session AUTONOME 2026-07-21 (2e vague) : règle RDV jour-seul, ordre final des rangs, CR hors tunnel
+
+> Autonomie complète (Arthur absent). origin/mvp2 uniquement · 1 tâche = 1 commit+push · prod re-vérifiée 200 après chaque push.
+> **Code de Joachim (assistant.js, briefing.js, confirmation-brain) : ZÉRO ligne touchée.** (calls-handler.js et routes.js touchés a minima — 2 blocs d'interception sur le motif des 3 blocs tunnel existants — ces fichiers ne sont pas dans la liste protégée de la consigne.)
+> Deux tâches étaient DÉJÀ faites par les sessions parallèles du matin (commits `360f72a`/`bdfde0b` pour la tâche 1, `1338bd6` pour la tâche 2) : intégrées et re-vérifiées, pas réécrites.
+
+## Tâche 0a — Jour précis sans heure = RDV_PRIS · FAIT · commit `3122018`
+
+- Prompt analyze.js réécrit : la décision RDV_PRIS vs APPELER se joue sur le JOUR convenu, plus sur l'heure. RDV_PRIS sans heure : `rdv_datetime` reste null (jamais de T00:00), **le jour va dans `date_relance`** (décision autonome : seule colonne jour existante, réversible, aucune migration).
+- Trieur : un RDV_PRIS « jour seul » remonte en interruption DÈS son jour (avant : il devenait invisible — ni interruption ni file). Épinglé si passé jamais traité. Absent avant son jour. Clé de tri = minuit de son jour (tri seulement, rien de stocké).
+- Carte : « 🕐 RDV aujourd'hui (heure à caler) » / « RDV le 23/07 (heure à caler) ».
+- Tests (`scripts/test-rdv-jour-seul.js`) : 8 unitaires trieur + Groq LIVE : « rappelez-moi mercredi » → RDV_PRIS, rdv null, relance 2026-07-23 ✓ · « à rappeler » → APPELER ✓ · « mardi 14h » → RDV_PRIS + 2026-07-28T14:00 ✓.
+- Limite connue : les rappels H-15 et briefings RDV (rdv-cron) ignorent les jour-seul (pas d'heure à rappeler).
+
+## Tâche 0b — Fallback ancienneté RESSERRÉ aux attentes ACTIVES · FAIT · commit `cb8d0f7`
+
+- `ATTENTE_RE` réduit à : « attend que/un/de… », « en attente de », « doit recevoir » (quelque chose d'extérieur se débloque). NE remontent PLUS : « doit me rappeler »/« me recontacte » (rang APPELER ordinaire), recap/mail à envoyer, « veut réfléchir », « doit en parler à son associé ». Négatifs : gérés à la main, inchangé.
+- **Sur les 81 APPELER réels : 1 SEUL lead boosté après resserrement** — The House of Hair (« attend que sa graphiste finisse de faire son logo », 14 j) — contre ~24 avant. Les FBH/Boulangerie Léonard « doit me rappeler » (30 j+) sont bien redescendus au rang 5.
+
+## Tâche 1 (URGENCE RDV date ignorée) — DÉJÀ CORRIGÉ ce matin par la session parallèle · VÉRIFIÉ
+
+- Code fautif (avant `360f72a`) : `trieur.js` rdvDu comparait des CHAÎNES : `lead.rdv_datetime.slice(0, 16) <= parisNaive(now).slice(0, 16)` — les `rdvAt` CRM sont en UTC (« …T08:23Z » = 10h23 Paris) lus comme de l'heure de Paris → RDV dû 2 h trop tôt ; et le tri `localeCompare` mélangeait les deux formats. Corrigé en epoch complet (`rdvEpoch(...) <= now.getTime()`), affichage du jour ajouté par `bdfde0b`.
+- **Re-vérifié sur les 2 vrais leads** (retrouvés dans l'API) : El Jawariya (Ilias, rdvAt 2026-07-21T08:23Z) → ABSENT la veille, ABSENT le jour J à 9h00, PRÉSENT à 10h30 ✓. Meca auto clean 01 (Anthony, 17/07 jamais traité) → reste épinglé en tête ✓ (comportement voulu, pas cassé). Matrice complète (demain même heure / aujourd'hui passé / futur / hier) couverte dans `scripts/test-rdv-jour-seul.js` (commit `3122018`).
+- ⚠️ Dégât collatéral du bug : **ces 2 leads sont passés NO_SHOW** (sortis prématurément → clic NRP → NO_SHOW automatique). Je n'ai PAS corrigé leur statut CRM (écriture produit) → à valider.
+
+## Tâche 2 (stop sprint) — DÉJÀ FAIT ce matin par la session parallèle (`1338bd6`) · VÉRIFIÉ
+
+Conforme point par point : « stop »/« stop sprint »/« arrête le sprint » (même point d'entrée que go), décompte « X traités, Y passés, Z restants », `tunnel_traites`/`tunnel_passes` vidés, garde « appelé aujourd'hui » (dernier_appel_at en base) INTACTE — un go suivant ne re-propose pas les traités du jour. Test existant re-passé : 21 assertions vertes (`scripts/test-tunnel-stop.js`), y compris « go après stop ».
+
+## Tâche 3 — ORDRE FINAL + gating date_relance · FAIT · commit `92a2425`
+
+- `STATUT_RANK` final appliqué : A_CLOSER 0 · RDV_PRIS à part (heure) · NOUVEAU 1 · NO_SHOW 2 · **APPELER MÛRS 3** · NRP_1 4 · NRP_2 et APPELER ordinaires 5 · NRP_3 6. Fenêtres inchangées. Le rang mûr intègre les DEUX voies existantes sans les écraser : échéance explicite échue (ex-0.5) ET attente active ancienne (0b) — tie-break : explicites d'abord (plus en retard en premier), puis plus vieille note.
+- **Gating date_relance : le champ EST exploitable, aucun fallback nécessaire.** FUTURE → en réserve jusqu'à sa date (mécanique existante re-testée) · échue/aujourd'hui → présent au rang 3 · NULL → INCLUS au rang 5 (jamais exclu faute de donnée) + **warning de mesure par sync** (« N APPELER sans date_relance ») pour quantifier le manque. Aucun scoring IA.
+- Tests : ordre complet vérifié à métier/heure égaux, gating future/échue/null, lissage conservé, multi-closer 26/26.
+
+## Tâche 4 — CR hors tunnel · FAIT (existant adapté, pas reconstruit) · commit `65f70b1`
+
+- **État de l'existant (investigation d'abord)** : le CR générique existe déjà (calls-handler : tout vocal hors états tunnel → analyse → matching par nom → confirmation → « ✅ Call lié… ») et il fonctionne pendant un sprint (l'état est idle entre deux cartes ; les compteurs du sprint ne sont pas touchés par ce chemin). SES DÉFAUTS diagnostiqués : (1) le matching post-vocal (`matchProspect`, sous-chaîne compacte) est plus faible que le matching tolérant de redaction-command → « Toujours rien pour… », le nom à répéter ; (2) la boucle du « non » sur nom brut documentée dans CONTEXT vit dans handleLeadConfirmation ; (3) pendant un sprint, ambiguïté : impossible de dire « ce vocal n'est PAS pour le lead affiché ».
+- **Adaptation** (`snapss/cr-libre.js`) : commande **« cr [prénom] [entreprise] »** ou **« cr [téléphone] »** → cible le lead AVANT le vocal avec `resolveLead` (tolérant : typos, ordre des mots, toutes les découpes nom|entreprise essayées, téléphone normalisé E.164) → le vocal suivant est rattaché à CE lead SANS matching (mécanique éprouvée du bouton Répondu) → chaîne existante analyze/link/scheduling/crm-sync (garde WRITE_MODE + clé DU closer) → confirmation avec statut + RDV/relance extraits.
+- **Sprint garanti intact** : aucun champ tunnel_* lu ni écrit ; assertion dédiée (lead courant + compteur X/N identiques octet pour octet avant/après). Ambiguïté levée : sans « cr », un vocal reste un CR générique (comportement inchangé) ; avec « cr », zéro question sur le nom.
+- Garde-fous : jamais de préemption d'une boucle en cours (message de guidage), TTL 15 min, « annuler », état périmé → le vocal repart en CR générique, multiple → liste numérotée + « précise ».
+- Tests : `scripts/test-cr-libre.js`, 18 assertions (harnais mocké complet), + non-régression tunnel-stop 21 / multi-closer 26 / noshow 14.
+
+## À VALIDER AU RETOUR D'ARTHUR (décisions autonomes + reliquats)
+
+1. **RDV jour-seul stocké dans `date_relance`** (0a) : seule colonne jour existante, zéro migration, réversible. Alternative propre si tu préfères : colonne dédiée `rdv_jour` (migration à valider).
+2. **Mûrs explicites rétrogradés de 0.5 à 3** : ton ORDRE FINAL ne listait qu'une entrée « APPELER MÛRS : 3 » — j'y ai rangé LES DEUX voies (échéance échue + attente active), donc un « rappel demandé le 10/07 » passe désormais APRÈS les NOUVEAU (avant il passait devant). C'est ma lecture de ta liste ; dis-moi si l'échéance explicite échue devait rester devant NOUVEAU.
+3. **El Jawariya + Meca auto clean : statuts NO_SHOW à réparer ?** (victimes du bug d'avant-fix). Je ne réécris pas un statut CRM sans ton feu vert.
+4. RDV jour-seul : pas de rappel H-15 ni de briefing (pas d'heure) — on pourrait ajouter un rappel « ce matin : RDV à caler avec X » dans le briefing du matin.
+5. « cr » ne préempte pas une boucle recap/confirmation en cours (guidage) — si tu veux qu'il préempte comme la commande recap, c'est 3 lignes.
+6. Tâche 2 : rien recommis — le travail du matin (`1338bd6`) couvrait déjà tout le cahier des charges.
+
+**Commits de la session (revert ciblé)** : `3122018` (0a) · `cb8d0f7` (0b) · `92a2425` (tâche 3) · `65f70b1` (tâche 4) · docs à suivre. Déjà en prod du matin : `360f72a`/`bdfde0b` (tâche 1), `1338bd6` (tâche 2).
+
+---
+
 # DEPLOY_LOG — Session 2026-07-21 : fallback ancienneté APPELER, catalogue 29 €, migration registre
 
 > Suite des retours d'Arthur sur la session du 15-16/07. origin/mvp2 uniquement · code de Joachim intouché.
