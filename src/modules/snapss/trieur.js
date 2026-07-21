@@ -244,7 +244,8 @@ function trierFile(leads, now = new Date(), opts = {}) {
   interruptions.sort((a, b) => cleInterruption(a) - cleInterruption(b));
 
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
-  // Tri par priorité statut (APPELER mûr boosté), puis ancienneté (created_at asc, rotation équitable).
+  // Tri par priorité statut (APPELER mûr boosté), puis métier-en-fenêtre (à rang égal), puis
+  // ancienneté (created_at asc, rotation équitable).
   const today = parisDay(now);
 
   // MÛRS PAR ANCIENNETÉ (validé Arthur 2026-07-16) : APPELER famille "attente" (note_attente_le,
@@ -266,10 +267,24 @@ function trierFile(leads, now = new Date(), opts = {}) {
     if (boostesAnciennete.has(lead.id)) return ANCIENNETE_RANK;
     return rankOf(lead.statut);
   };
+  // PRIORITÉ MÉTIER EN FENÊTRE (Arthur 2026-07-21) : à RANG STATUT ÉGAL, un lead dont le métier a
+  // une fenêtre stricte OUVERTE à cet instant (resto, coiffeur, institut, retail — et garage détecté
+  // par nom) passe DEVANT les leads "journée" (tatoueur/coach/autre/null) : sa fenêtre est courte,
+  // le "journée" reste appelable après. Ne change JAMAIS l'ordre entre rangs différents (un NRP_1
+  // "autre" bat toujours un NRP_2 resto). Hors de toute fenêtre active — ou en sprint FORCÉ pour un
+  // lead hors de SA fenêtre — boost neutre : comportement historique (rang puis ancienneté).
+  const enFenetreActive = (lead) => {
+    const f = creneauxPourLead(lead);
+    return Array.isArray(f) && f.some(([s, e]) => nowMin >= s && nowMin < e) ? 0 : 1;
+  };
+  const fenetreBoost = new Map(base.map((l) => [l, enFenetreActive(l)]));
   base.sort((a, b) => {
     const ra = rankOfLead(a);
     const rb = rankOfLead(b);
     if (ra !== rb) return ra - rb;
+    const fa = fenetreBoost.get(a);
+    const fb = fenetreBoost.get(b);
+    if (fa !== fb) return fa - fb;
     // Rappels explicites (0.5) : l'échéance la plus en retard d'abord.
     if (ra === APPELER_MUR_RANK) return String(a.date_relance).localeCompare(String(b.date_relance));
     // Ancienneté (3) : la note la plus vieille d'abord.
