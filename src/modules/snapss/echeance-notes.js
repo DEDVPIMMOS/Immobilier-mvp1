@@ -15,7 +15,8 @@
  * Deux exports :
  *  - extraireEcheance(texte, noteAtIso, now) : PUR, testable → "YYYY-MM-DD" | null
  *  - runExtractionPass(closer, leads, onPatch) : passe async lancée par trieur.refreshCache
- *    (fire-and-forget) — GET /leads/:id des APPELER sans date_relance, extraction, persistance.
+ *    (fire-and-forget) — GET /leads/:id des APPELER sans date_relance OU à date_relance ÉCHUE
+ *    (une note CRM plus récente peut l'avoir périmée), extraction, persistance.
  */
 
 'use strict';
@@ -241,6 +242,20 @@ const MAX_PAR_PASSE = 40; // borne la durée d'une passe (~45 s à 1,1 s/appel) 
 const _checkedAt = new Map(); // snapss_id → timestamp du dernier examen
 let _passRunning = false;     // une seule passe à la fois (tous closers confondus — même rate limit)
 
+// Une note créée dans les 5 min qui suivent dernier_appel_at est la note POSÉE PAR IMMOS pour ce
+// même appel (mesuré en réel : ~1,4 s d'écart) : elle est déjà consommée par applyLocalScheduling,
+// la ré-extraire pourrait ANNULER une date dictée au vocal si son texte n'est pas datable.
+const NOTE_CONSOMMEE_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** La dernière note du lead est-elle déjà consommée par son dernier appel (tolérance 5 min) ? */
+function noteConsommee(lead, note) {
+  if (!lead.dernier_appel_at || !note) return false;
+  const appelMs = new Date(lead.dernier_appel_at).getTime();
+  const noteMs = new Date(note.createdAt || 0).getTime();
+  if (isNaN(appelMs) || isNaN(noteMs)) return false; // date illisible → on traite la note (jamais bloqué)
+  return noteMs <= appelMs + NOTE_CONSOMMEE_TOLERANCE_MS;
+}
+
 // FALLBACK PAR ANCIENNETÉ — RESSERRÉ (Arthur 2026-07-21) : ne remontent QUE les vraies ATTENTES
 // ACTIVES, c'est-à-dire quand quelque chose d'EXTÉRIEUR va se débloquer : "il attend que son
 // graphiste finisse son logo", "il attend un devis", "il attend de lancer sa boîte", "en attente
@@ -264,22 +279,34 @@ function derniereNote(detail) {
 }
 
 /**
- * Passe d'extraction pour UN closer : ses leads APPELER sans date_relance → GET /leads/:id,
- * extraction depuis la dernière note, persistance LOCALE (prospects.date_relance, seulement si
- * la colonne est encore vide — une date dictée par le closer entre-temps n'est jamais écrasée).
+ * Passe d'extraction pour UN closer : GET /leads/:id de ses APPELER SANS date_relance (extraction
+ * initiale) ET de ceux à date_relance ÉCHUE/du jour (re-vérification : une note CRM plus récente
+ * — ajoutée directement dans Snapss, donc jamais passée par applyLocalScheduling — peut avoir
+ * périmé la date, qui sinon boostait le lead en tête de sprint À VIE). Une note plus récente que
+ * le dernier appel (+ tolérance 5 min, cf. noteConsommee) REMPLACE la date échue par sa nouvelle
+ * échéance, ou la met à NULL si son texte n'est pas datable. Écritures LOCALES en compare-and-swap
+ * (.is null / .eq ancienne valeur) : une date dictée au vocal pendant la passe n'est jamais écrasée.
+ * Les date_relance FUTURES ne sont pas re-vérifiées (économie d'API : elles redeviennent éligibles
+ * en arrivant à échéance, une note périmée est donc rattrapée en ≤ 1 TTL après sa date).
+ * Coût : 0 LLM (extraction regex) ; réseau borné par MAX_PAR_PASSE + espacement 1,1 s du client.
  * Ne lève jamais. @param {Function} [onPatch] - callback (leadId, patch) pour patcher le cache trieur.
- * @returns {Promise<{examined:number, extracted:number, skipped?:boolean}>}
+ * @returns {Promise<{examined:number, extracted:number, remplacees:number, annulees:number, skipped?:boolean}>}
  */
 async function runExtractionPass(closer, leads, onPatch) {
-  if (_passRunning) return { examined: 0, extracted: 0, skipped: true };
+  if (_passRunning) return { examined: 0, extracted: 0, remplacees: 0, annulees: 0, skipped: true };
   _passRunning = true;
   try {
     const nowMs = Date.now();
-    const todo = (leads || []).filter((l) =>
-      l && l.statut === 'APPELER' && l.snapss_id && !l.date_relance
-      && nowMs - (_checkedAt.get(l.snapss_id) || 0) > CHECK_TTL_MS,
-    ).slice(0, MAX_PAR_PASSE);
-    let examined = 0, extracted = 0;
+    const today = parisDayStr(new Date()) || '';
+    const eligibles = (leads || []).filter((l) =>
+      l && l.statut === 'APPELER' && l.snapss_id
+      && nowMs - (_checkedAt.get(l.snapss_id) || 0) > CHECK_TTL_MS
+      && (!l.date_relance || String(l.date_relance).slice(0, 10) <= today),
+    );
+    // Échues d'abord : ce sont elles qui boostent le sprint à tort si leur note a changé.
+    eligibles.sort((a, b) => (a.date_relance ? 0 : 1) - (b.date_relance ? 0 : 1));
+    const todo = eligibles.slice(0, MAX_PAR_PASSE);
+    let examined = 0, extracted = 0, remplacees = 0, annulees = 0;
     for (const l of todo) {
       let detail = null;
       try { detail = await snapssGet(`/leads/${encodeURIComponent(l.snapss_id)}`, { apiKey: closer && closer.apiKey }); }
@@ -292,36 +319,48 @@ async function runExtractionPass(closer, leads, onPatch) {
       }
       _checkedAt.set(l.snapss_id, Date.now());
       examined++;
+      const courante = l.date_relance ? String(l.date_relance).slice(0, 10) : null;
       const note = derniereNote(detail);
-      if (!note) { _attenteBySnapssId.delete(l.snapss_id); continue; }
-      // Une note ANTÉRIEURE au dernier appel est déjà traitée : son échéance a été consommée
-      // par cet appel (applyLocalScheduling remet date_relance à null). Sans ce garde, la passe
-      // ré-extrairait la même vieille date à chaque TTL et re-boosterait le lead à vie.
-      // Même logique pour l'attente : "doit me rappeler" noté AVANT mon dernier appel est périmé.
-      if (l.dernier_appel_at && String(note.createdAt || '') <= String(l.dernier_appel_at)) {
-        _attenteBySnapssId.delete(l.snapss_id);
-        continue;
-      }
+      // Pas de note, ou note déjà consommée par le dernier appel (une échéance dictée au vocal a
+      // été posée par applyLocalScheduling à ce moment-là — elle fait foi, on n'y touche pas ;
+      // sans ce garde la passe ré-extrairait la même vieille note à chaque TTL et re-boosterait
+      // le lead à vie). Même logique pour l'attente : "doit me rappeler" noté AVANT l'appel est périmé.
+      if (!note || noteConsommee(l, note)) { _attenteBySnapssId.delete(l.snapss_id); continue; }
       const echeance = extraireEcheance(note.action, note.createdAt);
       if (!echeance) {
-        // Pas d'échéance dans le texte → fallback ancienneté si la note est une ATTENTE (famille B).
+        // Pas d'échéance dans le texte. Une date ÉCHUE encore en place est donc PÉRIMÉE (la note
+        // la plus récente ne la confirme pas) → NULL : le lead retombe au rang ordinaire au lieu
+        // de rester épinglé en tête de sprint sur une vieille date.
+        if (courante && supabase) {
+          const { error } = await supabase.from('prospects')
+            .update({ date_relance: null })
+            .eq('snapss_id', l.snapss_id)
+            .eq('date_relance', courante);
+          if (error) console.warn(`[echeance] annulation KO (${l.snapss_id}): ${error.message}`);
+          else {
+            annulees++;
+            if (onPatch) { try { onPatch(l.id, { date_relance: null }); } catch { /* cache seulement */ } }
+            console.log(`[echeance] ${l.nom_entreprise || l.snapss_id} → date_relance ${courante} ANNULÉE (note du ${String(note.createdAt).slice(0, 10)} sans échéance datable)`);
+          }
+        }
+        // Fallback ancienneté si la note est une ATTENTE (famille B).
         if (ATTENTE_RE.test(fold(note.action))) _attenteBySnapssId.set(l.snapss_id, String(note.createdAt || ''));
         else _attenteBySnapssId.delete(l.snapss_id); // famille C : jamais par ancienneté
         continue;
       }
       _attenteBySnapssId.delete(l.snapss_id); // échéance explicite → l'ancienneté ne s'applique plus
+      if (echeance === courante) continue; // déjà à jour (re-vérification idempotente)
       if (supabase) {
-        // .is('date_relance', null) : n'écrit QUE si la colonne est toujours vide (anti-course
+        // Compare-and-swap : n'écrit que si la colonne vaut encore ce qu'on a lu (anti-course
         // avec une date dictée au vocal pendant la passe).
-        const { error } = await supabase.from('prospects')
-          .update({ date_relance: echeance })
-          .eq('snapss_id', l.snapss_id)
-          .is('date_relance', null);
+        let q = supabase.from('prospects').update({ date_relance: echeance }).eq('snapss_id', l.snapss_id);
+        q = courante ? q.eq('date_relance', courante) : q.is('date_relance', null);
+        const { error } = await q;
         if (error) { console.warn(`[echeance] persist KO (${l.snapss_id}): ${error.message}`); continue; }
       }
-      extracted++;
+      if (courante) remplacees++; else extracted++;
       if (onPatch) { try { onPatch(l.id, { date_relance: echeance }); } catch { /* cache seulement */ } }
-      console.log(`[echeance] ${l.nom_entreprise || l.snapss_id} → rappel le ${echeance} (note du ${String(note.createdAt).slice(0, 10)})`);
+      console.log(`[echeance] ${l.nom_entreprise || l.snapss_id} → rappel le ${echeance}${courante ? ` (remplace ${courante})` : ''} (note du ${String(note.createdAt).slice(0, 10)})`);
     }
     // RE-PROJECTION de l'ancienneté sur le cache trieur : le cache vient d'être reconstruit
     // depuis la base (le champ synthétique note_attente_le a disparu) — on le repose pour TOUS
@@ -338,17 +377,17 @@ async function runExtractionPass(closer, leads, onPatch) {
       attentes++;
       if (onPatch) { try { onPatch(l.id, { note_attente_le: jour }); } catch { /* cache seulement */ } }
     }
-    if (examined || attentes) console.log(`[echeance] passe finie : ${examined} examinés, ${extracted} échéances extraites, ${attentes} attentes datées (ancienneté)`);
-    return { examined, extracted };
+    if (examined || attentes) console.log(`[echeance] passe finie : ${examined} examinés, ${extracted} extraites, ${remplacees} remplacées, ${annulees} annulées, ${attentes} attentes datées (ancienneté)`);
+    return { examined, extracted, remplacees, annulees };
   } catch (e) {
     console.error('[echeance] passe KO:', e.message);
-    return { examined: 0, extracted: 0 };
+    return { examined: 0, extracted: 0, remplacees: 0, annulees: 0 };
   } finally {
     _passRunning = false;
   }
 }
 
 module.exports = {
-  extraireEcheance, runExtractionPass, derniereNote, ATTENTE_RE,
+  extraireEcheance, runExtractionPass, derniereNote, noteConsommee, ATTENTE_RE,
   _resetForTest: () => { _checkedAt.clear(); _attenteBySnapssId.clear(); },
 };

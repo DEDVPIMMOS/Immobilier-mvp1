@@ -7,6 +7,31 @@
 
 'use strict';
 
+// --- Mocks injectés AVANT tout require (la section 3, runExtractionPass, écrit dans "prospects").
+// Supabase mocké en mémoire : update + filtres eq/is, applique le patch aux lignes injectées.
+process.env.SNAPSS_CRM_BASE_URL = 'https://mock.snapss.local/api';
+process.env.SNAPSS_CRM_API_KEY = 'MOCK_KEY';
+const mockRows = []; // lignes "prospects" du scénario courant
+const mockSupabase = {
+  from(table) {
+    const st = { update: null, filters: [] };
+    const exec = () => {
+      let out = mockRows.filter((r) => st.filters.every(([c, v]) => (r[c] === undefined ? null : r[c]) === v));
+      if (st.update) out.forEach((r) => Object.assign(r, st.update));
+      return Promise.resolve({ data: out, error: null });
+    };
+    const api = {
+      update(p) { st.update = p; return api; },
+      eq(c, v) { st.filters.push([c, v]); return api; },
+      is(c, v) { st.filters.push([c, v]); return api; },
+      then(res, rej) { exec().then(res, rej); },
+    };
+    return api;
+  },
+};
+const supabasePath = require.resolve('../src/shared/supabase');
+require.cache[supabasePath] = { id: supabasePath, filename: supabasePath, loaded: true, exports: { supabase: mockSupabase } };
+
 const { extraireEcheance } = require('../src/modules/snapss/echeance-notes');
 const { trierFile, APPELER_MUR_RANK, STATUT_RANK } = require('../src/modules/snapss/trieur');
 
@@ -81,6 +106,8 @@ const CAS = [
   // …mais les vraies échéances proches de ces pièges passent toujours
   ['veut se concentrer sur l\'ouverture pour le moment. Rappel en fin d\'année décembre.', '2026-07-15T10:00:00Z', '2026-12-01'],
   ['flyer à son enseigne à refaire, rappel en septembre', '2026-07-10T10:00:00Z', '2026-09-01'],
+  // Cas RÉEL Mac Burger (bug date_relance échue jamais rafraîchie, corrigé 2026-07-21)
+  ["pas d'argent car travaux, rappl fin d'année", '2026-07-21T08:22:43.503Z', '2026-12-01'],
 ];
 
 // Apostrophe COURBE (clavier iPhone) : "d’ici 1 mois" doit matcher "d'ici" (faux négatif réel).
@@ -202,3 +229,116 @@ chk('rangs re-séparés : explicite 0.5, ancienneté 3', require('../src/modules
 
 if (ko3) { console.error(`${ko3} assertions ancienneté KO`); process.exit(1); }
 console.log('\nAncienneté : toutes les assertions passent.');
+
+// --- Section 3 : runExtractionPass — re-vérification des date_relance ÉCHUES (fix 2026-07-21).
+// Bug corrigé : une note CRM ajoutée DIRECTEMENT dans Snapss (sans passer par Immos) n'était
+// jamais relue tant qu'une vieille date_relance échue restait en place → lead épinglé en tête
+// de sprint à vie (cas réel Mac Burger). Supabase + fetch mockés, aucune écriture réelle.
+const { runExtractionPass, _resetForTest } = require('../src/modules/snapss/echeance-notes');
+
+const fetchedIds = [];
+const detailById = new Map(); // snapss_id → { lead, notes, deal }
+global.fetch = async (url) => {
+  const id = decodeURIComponent(String(url).split('/leads/')[1] || '');
+  fetchedIds.push(id);
+  const detail = detailById.get(id) || { lead: {}, notes: [], deal: null };
+  return { ok: true, status: 200, json: async () => detail };
+};
+
+// Dates du cas RÉEL Mac Burger (relevé 2026-07-21). NB : le garde "pas plus de ~13 mois dans le
+// passé" de extraireEcheance rendra ces cas obsolètes vers mi-2027 — mettre alors à jour les dates.
+const MB = {
+  id: 'uuid-macburger', snapss_id: 'snap-macburger', nom_entreprise: 'Mac Burger', statut: 'APPELER',
+  date_relance: '2026-07-19', dernier_appel_at: '2026-07-16T12:53:49.117+00:00',
+};
+const notesMacBurger = [
+  { id: 'n1', action: "pas d'argent car travaux, rappl fin d'année", createdAt: '2026-07-21T08:22:43.503Z' },
+  { id: 'n2', action: "Rappel dans 3 jours car son associé n'est pas revenu.", createdAt: '2026-07-16T12:53:50.495Z' },
+  { id: 'n3', action: 'Statut → APPELER (partenaire)', createdAt: '2026-07-16T12:53:49.610Z' },
+];
+
+async function scenario(nom, lead, notes, checks) {
+  _resetForTest();
+  fetchedIds.length = 0;
+  mockRows.length = 0;
+  mockRows.push({ ...lead });
+  detailById.clear();
+  detailById.set(lead.snapss_id, { lead: {}, notes, deal: null });
+  const patches = [];
+  const res = await runExtractionPass(null, [lead], (leadId, patch) => patches.push({ leadId, patch }));
+  console.log(`\n[${nom}] résultat passe :`, JSON.stringify(res), '| ligne :', JSON.stringify(mockRows[0].date_relance));
+  checks(res, mockRows[0], patches);
+}
+
+let ko4 = 0;
+const chk4 = (nom, ok) => { if (!ok) ko4++; console.log(`${ok ? 'OK ' : 'KO '} ${nom}`); };
+
+(async () => {
+  console.log('\n--- runExtractionPass : re-vérification des date_relance échues (cas Mac Burger) ---');
+
+  // A. Cas Mac Burger EXACT : note du 21/07 plus récente que le dernier appel (16/07) →
+  //    la date échue 2026-07-19 est REMPLACÉE par fin d'année (2026-12-01).
+  await scenario('Mac Burger', MB, notesMacBurger, (res, row, patches) => {
+    chk4('date_relance 2026-07-19 (échue) → 2026-12-01 (fin d\'année)', row.date_relance === '2026-12-01');
+    chk4('comptée comme REMPLACÉE', res.remplacees === 1 && res.annulees === 0);
+    chk4('cache trieur patché avec la nouvelle date', patches.some((p) => p.patch.date_relance === '2026-12-01'));
+  });
+
+  // B. Note plus récente SANS échéance datable → date échue PÉRIMÉE → NULL (pas de date inventée,
+  //    pas de plantage) : le lead retombe au rang APPELER ordinaire.
+  await scenario('note sans date → NULL',
+    { ...MB, id: 'uuid-b', snapss_id: 'snap-b' },
+    [{ id: 'nb', action: 'veut réfléchir, à voir', createdAt: '2026-07-21T09:00:00Z' }],
+    (res, row, patches) => {
+      chk4('date_relance échue → NULL (aucune date exploitable dans la nouvelle note)', row.date_relance === null);
+      chk4('comptée comme ANNULÉE', res.annulees === 1 && res.remplacees === 0);
+      chk4('cache trieur patché à null', patches.some((p) => p.patch.date_relance === null));
+    });
+
+  // C. Dernière note CONSOMMÉE (posée par Immos ~2 s après dernier_appel_at, tolérance 5 min) →
+  //    la date en place (potentiellement dictée au vocal) n'est JAMAIS touchée.
+  await scenario('note consommée (tolérance 5 min)',
+    { ...MB, id: 'uuid-c', snapss_id: 'snap-c' },
+    [{ id: 'nc', action: "Rappel dans 3 jours car son associé n'est pas revenu.", createdAt: '2026-07-16T12:53:50.495Z' }],
+    (res, row) => {
+      chk4('date dictée préservée (note d\'Immos ignorée)', row.date_relance === '2026-07-19');
+      chk4('aucune écriture', res.remplacees === 0 && res.annulees === 0);
+    });
+
+  // D. Note plus récente redonnant la MÊME date → aucune écriture (re-vérification idempotente).
+  await scenario('idempotent (même date)',
+    { ...MB, id: 'uuid-d', snapss_id: 'snap-d' },
+    [{ id: 'nd', action: 'rappel le 19/07', createdAt: '2026-07-18T10:00:00Z' }],
+    (res, row) => {
+      chk4('même échéance → rien à écrire', row.date_relance === '2026-07-19' && res.remplacees === 0);
+    });
+
+  // E. Comportement HISTORIQUE intact : APPELER sans date_relance → extraction initiale.
+  await scenario('extraction initiale (date_relance null)',
+    { ...MB, id: 'uuid-e', snapss_id: 'snap-e', date_relance: null, dernier_appel_at: null },
+    [{ id: 'ne', action: 'rappeler en septembre', createdAt: '2026-07-20T10:00:00Z' }],
+    (res, row) => {
+      chk4('extraction initiale inchangée (null → 2026-09-01)', row.date_relance === '2026-09-01' && res.extracted === 1);
+    });
+
+  // F. date_relance FUTURE → PAS re-fetchée (économie d'API : re-vérifiée quand elle arrivera
+  //    à échéance). G. RDV_PRIS "jour seul" (date_relance partagée, décision Arthur 2026-07-21)
+  //    → JAMAIS touché par la passe (réservée aux APPELER).
+  _resetForTest();
+  fetchedIds.length = 0;
+  mockRows.length = 0;
+  const futur = { ...MB, id: 'uuid-f', snapss_id: 'snap-f', date_relance: '2027-01-15' };
+  const rdvJourSeul = { ...MB, id: 'uuid-g', snapss_id: 'snap-g', statut: 'RDV_PRIS', date_relance: '2026-07-19' };
+  mockRows.push({ ...futur }, { ...rdvJourSeul });
+  await runExtractionPass(null, [futur, rdvJourSeul], () => {});
+  chk4('date_relance future → pas de fetch (re-vérifiée à échéance)', !fetchedIds.includes('snap-f'));
+  chk4('RDV_PRIS jour-seul → jamais touché par la passe', !fetchedIds.includes('snap-g') && mockRows[1].date_relance === '2026-07-19');
+
+  // Tri : avec sa nouvelle date 2026-12-01 (future), Mac Burger SORT de la file du jour.
+  const fileApres = trierFile([{ ...MB, date_relance: '2026-12-01' }], new Date('2026-07-21T15:00:00Z'));
+  chk4('Mac Burger (date_relance 2026-12-01) SORT de la file du jour', fileApres.length === 0);
+
+  if (ko4) { console.error(`\n${ko4} assertions runExtractionPass KO`); process.exit(1); }
+  console.log('\nrunExtractionPass : toutes les assertions passent.');
+  process.exit(0);
+})().catch((e) => { console.error('Section 3 KO:', e); process.exit(1); });
