@@ -124,11 +124,16 @@ module.exports = {
   // Le SOCLE de chaque palier est LITE (carte Wallet + push + flyer/QR + scanner + volume).
   // Le volume dépend du palier. Toujours vendable seul, SANS setup.
   paliers: {
-    35:  { prix: 35,  cartes: 65,   notifs: 500,   scanners: 1 },
+    29:  { prix: 29,  cartes: 65,   notifs: 500,   scanners: 1 }, // entrée de gamme (29 € depuis le 2026-07-16, remplace 35 €)
     59:  { prix: 59,  cartes: 115,  notifs: 2000,  scanners: 2 },
     107: { prix: 107, cartes: 235,  notifs: 5000,  scanners: 4 },
     599: { prix: 599, cartes: 1500, notifs: 50000, scanners: 20 },
   },
+
+  // PRIX ANNUELS (mensualité quand le client paie à l'année) — réellement vendus (2026-07-16).
+  // Servent aujourd'hui à l'allowlist du vérificateur de prix (retouche.js) ; la rédaction
+  // par défaut reste sur les paliers mensuels ci-dessus.
+  prixAnnuels: { plus: 49, enterprise: 89, ultimate: 499 },
 
   // L'APP est une OPTION sur le socle lite. Disponible à partir de 59 €, +300 € de setup one-shot.
   // Les features ci-dessous NÉCESSITENT l'app → jamais dans un recap lite.
@@ -179,7 +184,7 @@ module.exports = {
   },
 
   reglesClosing: {
-    planParDefaut: 35,
+    planParDefaut: 29,
     monterSeulementSi: 'le prospect amène lui-même le sujet (app, Shopify, volume, campagnes)',
     jamaisPourCeMois: true, // toujours "pour aujourd'hui"
     maxRelancesFroid: 3,

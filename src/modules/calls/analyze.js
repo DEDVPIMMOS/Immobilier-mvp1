@@ -74,7 +74,7 @@ NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) �
 - Ne recopie pas resume_factuel mot à mot (reformule) — mais un vocal minimal peut légitimement porter le même fait dans les deux champs : ne laisse JAMAIS la note vide si quelque chose a été dit.
 
 FIDÉLITÉ (règle transverse, prioritaire) : chaque détail CONCRET dicté doit se retrouver dans la sortie — jamais résumé au point de disparaître, jamais remplacé par une formule vague.
-- Un PRIX ou PLAN dicté ("59€", "le pack à 107", "l'offre à 35") → chiffre exact dans "plan_mentionne" (UN seul nombre : si plusieurs prix sont dictés, mets celui retenu/le dernier discuté et cite les autres dans la note) ET repris dans note_fondateurs.
+- Un PRIX ou PLAN dicté ("59€", "le pack à 107", "l'offre à 29") → chiffre exact dans "plan_mentionne" (UN seul nombre : si plusieurs prix sont dictés, mets celui retenu/le dernier discuté et cite les autres dans la note) ET repris dans note_fondateurs.
 - Un RDV CALÉ dicté (jour + heure) → "rdv_datetime" (les conditions de DATES STRUCTURÉES s'appliquent : calé + heure précise, sinon null) ET mentionné dans note_fondateurs avec les mots d'Arthur. Un RDV seulement PROPOSÉ/à confirmer → uniquement dans la note, pas dans rdv_datetime.
 - Un report/rappel dicté ("à rappeler dans 2 semaines", "me rappelle si problème") → "date_relance" si datable, ET mentionné dans note_fondateurs.
 - Besoin précis, frein, promesse du prospect, contexte (ouverture, travaux, saison…) → dans note_fondateurs.

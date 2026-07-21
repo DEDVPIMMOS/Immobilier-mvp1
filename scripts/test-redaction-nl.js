@@ -44,8 +44,8 @@ async function runCommand(titre, commande, { genererSiPropose = true } = {}) {
 
 (async () => {
   // 1. Plan forcé, sans instruction additionnelle
-  const r1 = await runCommand('TEST 1 — plan forcé', "recap de l'offre à 35 pour magali cafe du centre");
-  if (r1 && !/35\s*€|35 euros/.test(r1)) console.warn('⚠ TEST 1 : le brouillon ne mentionne pas 35 €');
+  const r1 = await runCommand('TEST 1 — plan forcé', "recap de l'offre à 29 pour magali cafe du centre");
+  if (r1 && !/29\s*€|29 euros/.test(r1)) console.warn('⚠ TEST 1 : le brouillon ne mentionne pas 29 €');
 
   await pause(PAUSE_70B_MS);
 

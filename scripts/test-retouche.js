@@ -21,9 +21,12 @@ let ko = 0;
 const check = (nom, ok, detail) => { if (!ok) ko++; console.log(`${ok ? 'OK ' : 'KO '} ${nom}${detail ? ` (${detail})` : ''}`); };
 
 console.log('--- vérificateur de prix (unitaires) ---');
-check('prix catalogue acceptés', verifierPrix('l\'offre à 59 € par mois, setup 300 €, ou 107 euros').ok);
+check('paliers mensuels acceptés (29/59/107/599)', verifierPrix('29 €, 59 € par mois, 107 euros ou 599€').ok);
+check('prix annuels acceptés (49/89/499)', verifierPrix('en annuel : 49 €, 89 € ou 499 €').ok);
+check('setup 300 accepté', verifierPrix('setup 300 €').ok);
+check('cartes/notifs suppl. acceptées', verifierPrix('carte à 0,55€ ou 0,75€, notifs de 50€ à 390€').ok);
+check('ANCIEN prix 35 € BLOQUÉ (plus un prix de vente)', !verifierPrix('l\'offre à 35 € par mois').ok, JSON.stringify(verifierPrix('l\'offre à 35 €').horsCatalogue));
 check('prix inventé bloqué', !verifierPrix('une offre à 79 € par mois').ok, JSON.stringify(verifierPrix('une offre à 79 € par mois').horsCatalogue));
-check('49€ collé bloqué', !verifierPrix('pour 49€ tout compris').ok);
 check('montants extraits', JSON.stringify(montantsEuros('59 € puis 300€ et 2000 notifications')) === JSON.stringify([59, 300]));
 check('texte sans € ok', verifierPrix('115 cartes et 2000 notifications').ok);
 if (ko) { console.error(`${ko} unitaires KO`); process.exit(1); }

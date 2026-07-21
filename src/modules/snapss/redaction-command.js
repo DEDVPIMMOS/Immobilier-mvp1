@@ -1,6 +1,6 @@
 /**
  * snapss/redaction-command.js — Commande WhatsApp « recap|promo … » en langage naturel
- * (ex. « recap de l'offre à 35 pour magali cafe du centre »). Génération de brouillon
+ * (ex. « recap de l'offre à 29 pour magali cafe du centre »). Génération de brouillon
  * à la demande, EN PARALLÈLE du flux automatique post-call (message_a_rediger).
  * Le texte est interprété par Groq (type, lead, plan forcé, instruction additionnelle),
  * puis : résolution du lead exact (nom + entreprise) → approximatif proposé (typo,
@@ -31,17 +31,19 @@ const NO_RE = /^\s*(non|nan|no|annule|annuler|pas lui|pas elle|mauvais|pas le bo
 // Message ENTIER d'approbation → on sort de la boucle de retouche (pas d'auto-envoi).
 // "ok mais tutoie" ne matche pas (ancré début→fin) → traité comme une retouche.
 const APPROVE_RE = /^\s*(c'?est bon|c'?est parfait|parfait|nickel|impec+able?|impec|ok|okay|ça me va|ca me va|ça marche|ca marche|valid[ée]|merci|c'?est tout bon|top|envoie|envoie[ -]?le)\s*[!.…]*\s*$/i;
-const PLANS_VALIDES = [35, 59, 107, 599];
+const PLANS_VALIDES = [29, 59, 107, 599]; // 29 = entrée de gamme depuis le 2026-07-16 (remplace 35)
 // Plans lus en CODE (pas par le 8b, peu fiable là-dessus) : tous les prix cités dans
 // la commande, dans l'ordre, dédupliqués. \b évite de capter un prix dans un autre nombre.
 // Un seul plan → offre forcée ; plusieurs → présentation multi-paliers.
-const PLAN_RE = /\b(35|59|107|599)\b/g;
+// "35" reste LU (réflexe de closer / ancienne note) mais est rabattu sur 29 (nouveau prix
+// d'entrée) — jamais écrit tel quel dans un brouillon.
+const PLAN_RE = /\b(29|35|59|107|599)\b/g;
 function plansMentioned(text) {
   const found = String(text).match(PLAN_RE);
   if (!found) return [];
   const out = [];
   for (const s of found) {
-    const n = Number(s);
+    const n = Number(s) === 35 ? 29 : Number(s); // ex-prix d'entrée → nouveau palier
     if (PLANS_VALIDES.includes(n) && !out.includes(n)) out.push(n);
   }
   return out;
@@ -323,7 +325,7 @@ async function generateAndSend(from, type, prospect, options = {}) {
 
 /**
  * Point d'entrée texte : commande en langage naturel commençant par recap|promo.
- * Ex. « recap de l'offre à 35 pour magali cafe du centre », « promo Cameron QC Barber ».
+ * Ex. « recap de l'offre à 29 pour magali cafe du centre », « promo Cameron QC Barber ».
  * @returns {Promise<boolean>} true si le texte était une commande recap/promo (gérée)
  */
 async function handleRedactionCommand(from, text) {

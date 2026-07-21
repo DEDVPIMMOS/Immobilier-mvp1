@@ -35,7 +35,8 @@ function prixAutorises() {
   const montants = montantsEuros(JSON.stringify(catalog)); // montants écrits "X €" dans les textes
   const paliers = Object.keys(catalog.paliers || {}).map(Number).filter(Number.isFinite);
   const setup = Number(catalog.appOption && catalog.appOption.setup); // nombre nu dans le catalogue
-  _prixAutorisesCache = new Set([0, ...paliers, ...(Number.isFinite(setup) ? [setup] : []), ...montants]);
+  const annuels = Object.values(catalog.prixAnnuels || {}).map(Number).filter(Number.isFinite); // 49/89/499
+  _prixAutorisesCache = new Set([0, ...paliers, ...annuels, ...(Number.isFinite(setup) ? [setup] : []), ...montants]);
   return _prixAutorisesCache;
 }
 

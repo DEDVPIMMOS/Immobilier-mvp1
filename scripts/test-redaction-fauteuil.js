@@ -6,15 +6,15 @@
 require('dotenv').config();
 const { extractIntent, resolveLead, buildDraftReply } = require('../src/modules/snapss/redaction-command');
 
-const COMMANDE = "Ok maintenant je veux un recap pour Léo MOUGENE de Le Fauteuil pour l'offre à 35€, 59€ et 107€. Parle lui aussi de l'app";
+const COMMANDE = "Ok maintenant je veux un recap pour Léo MOUGENE de Le Fauteuil pour l'offre à 29€, 59€ et 107€. Parle lui aussi de l'app";
 
 (async () => {
   console.log(`Commande : « ${COMMANDE} »\n`);
 
   const intent = await extractIntent(COMMANDE);
   console.log(`Extraction : ${JSON.stringify(intent)}`);
-  if (JSON.stringify(intent.plans_forces) !== JSON.stringify([35, 59, 107])) {
-    console.warn(`⚠ plans_forces attendu [35,59,107], obtenu ${JSON.stringify(intent.plans_forces)}`);
+  if (JSON.stringify(intent.plans_forces) !== JSON.stringify([29, 59, 107])) {
+    console.warn(`⚠ plans_forces attendu [29,59,107], obtenu ${JSON.stringify(intent.plans_forces)}`);
   }
 
   const r = await resolveLead(intent.nom, intent.entreprise);

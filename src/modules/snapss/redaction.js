@@ -68,24 +68,26 @@ function retoucheAppIntent(retouches) {
 // plus proche, MAIS seulement s'il en est vraiment proche (tolérance 15 €) : "l'offre à 50/60"
 // → 59, tandis qu'un plan_mentionne aberrant ("200 couverts" mal extrait, 1000…) → null (on ne
 // devine JAMAIS un plan hors gamme, cohérent avec le chemin commande qui exige un palier exact).
-const PALIERS = [35, 59, 107, 599];
+const PALIERS = [29, 59, 107, 599];
 function snapPalier(prix) {
   if (!Number.isFinite(prix) || prix <= 0) return null;
   const nearest = PALIERS.reduce((best, p) => (Math.abs(p - prix) < Math.abs(best - prix) ? p : best), PALIERS[0]);
   return Math.abs(nearest - prix) <= 15 ? nearest : null;
 }
 // Palier cité dans une note libre : on EXIGE un mot d'offre juste avant le nombre
-// ("offre à 59", "pack 107", "plan à 35"). Sans ce contexte, un "35 rue", "59 ans", un numéro
+// ("offre à 59", "pack 107", "plan à 29"). Sans ce contexte, un "29 rue", "59 ans", un numéro
 // de téléphone ou le département 59 seraient pris à tort pour un prix (bug revue C1).
-const PRIX_RE = /\b(?:offre|plan|pack|forfait|formule|abonnement|tarif|prix)\b.{0,20}?\b(35|59|107|599)\b/i;
+// 35 gardé en LECTURE : les anciennes notes citent l'ex-prix d'entrée (35 €) → snapPalier le
+// rabat sur 29 (tolérance 15 €). 35 n'est plus JAMAIS écrit dans un brouillon.
+const PRIX_RE = /\b(?:offre|plan|pack|forfait|formule|abonnement|tarif|prix)\b.{0,20}?\b(29|35|59|107|599)\b/i;
 
 /**
- * Plan évoqué AVEC ce prospect, pour ne pas retomber sur le 35 par défaut quand un prix
+ * Plan évoqué AVEC ce prospect, pour ne pas retomber sur le 29 par défaut quand un prix
  * précis a été discuté. Ordre de fiabilité :
  *  1. plan_mentionne (champ structuré extrait du vocal) → rabattu sur le palier proche, sinon ignoré ;
  *  2. sinon un palier cité APRÈS un mot d'offre dans la note fondateurs / le résumé de l'appel
  *     (leads analysés avant l'existence de plan_mentionne).
- * @returns {number|null} un palier (35|59|107|599) ou null si aucun plan évoqué
+ * @returns {number|null} un palier (29|59|107|599) ou null si aucun plan évoqué
  */
 function planFromContext(a) {
   if (!a || typeof a !== 'object') return null;
@@ -95,7 +97,8 @@ function planFromContext(a) {
   }
   const texte = `${a.note_fondateurs || ''} ${a.resume_factuel || ''}`;
   const m = texte.match(PRIX_RE);
-  return m ? Number(m[1]) : null; // m[1] = palier déjà valide
+  // snapPalier : un "35" d'une ancienne note (ex-prix d'entrée) est rabattu sur 29.
+  return m ? snapPalier(Number(m[1])) : null;
 }
 
 /**

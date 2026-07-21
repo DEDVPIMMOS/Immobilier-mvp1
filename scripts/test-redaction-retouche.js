@@ -28,8 +28,8 @@ async function checkResolve(label, nom, entreprise, attendu) {
   const prospect = rOk.matches[0];
 
   // 2. Boucle de retouche : brouillon initial, puis remarques cumulées → régénération
-  console.log('\n--- Brouillon initial (recap, plan 35) ---');
-  const base = await buildDraftReply('recap', prospect, { plans_forces: [35] });
+  console.log('\n--- Brouillon initial (recap, plan 29) ---');
+  const base = await buildDraftReply('recap', prospect, { plans_forces: [29] });
   console.log(base.reply);
   if (!base.ok) throw new Error('brouillon initial échoué');
 
@@ -37,7 +37,7 @@ async function checkResolve(label, nom, entreprise, attendu) {
 
   console.log('\n--- Après retouches : tutoie + plus court + "On se rebip jeudi" ---');
   const retouche = await buildDraftReply('recap', prospect, {
-    plans_forces: [35],
+    plans_forces: [29],
     retouches: ['tutoie le prospect, on se connaît bien', 'fais plus court et plus simple', 'termine par « On se rebip jeudi »'],
   });
   console.log(retouche.reply);
