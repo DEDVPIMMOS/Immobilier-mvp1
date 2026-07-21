@@ -315,6 +315,7 @@ async function generateAndSend(from, type, prospect, options = {}) {
     plans_forces: Array.isArray(options.plans_forces) ? options.plans_forces : [],
     instruction_additionnelle: options.instruction_additionnelle || null,
     retouches: Array.isArray(options.retouches) ? options.retouches.slice() : [],
+    draft: result.draft || null, // base de la PASSE DE RÉÉCRITURE (retouche.js) — le dernier texte
     created_at: Date.now(),
   };
   await saveSession(from, session);
@@ -482,9 +483,23 @@ async function handleRedactionReply(from, text) {
  * Une nouvelle commande recap/promo est gérée AILLEURS (handleRedactionCommand passe avant).
  * @returns {Promise<boolean>} true si géré
  */
+// Verrou anti-réentrance : deux retouches en rafale liraient le MÊME draft et produiraient deux
+// réécritures concurrentes (le draft persisté pourrait diverger du dernier texte affiché).
+const _retoucheInFlight = new Set();
+
 async function handleRedactionRetouche(from, text) {
   const session = await getSession(from);
   if (session.state !== 'attente_retouche_redaction' || !session.pending_retouche) return false;
+  if (_retoucheInFlight.has(from)) {
+    await sendTextMessage(from, '⏳ Je traite encore ta retouche précédente — renvoie celle-ci juste après le brouillon.').catch(() => {});
+    return true;
+  }
+  _retoucheInFlight.add(from);
+  try { return await handleRedactionRetoucheInner(from, session, text); }
+  finally { _retoucheInFlight.delete(from); }
+}
+
+async function handleRedactionRetoucheInner(from, session, text) {
 
   const pending = session.pending_retouche;
   const t = (text || '').trim();
@@ -517,6 +532,36 @@ async function handleRedactionRetouche(from, text) {
   await sendTextMessage(from, 'Je réécris avec ta remarque…').catch(() => {});
   // Re-résolution du closer depuis `from` (clé jamais stockée en session) → signe sous SA clé.
   const { closer } = await resolveCloser(from);
+
+  // PASSE DE RÉÉCRITURE (retouche.js) : l'instruction s'applique sur le DERNIER texte, jamais
+  // de retour à la template. Repli sur l'ancienne régénération si aucun texte en session
+  // (session d'avant déploiement, ou génération initiale KO).
+  if (pending.draft) {
+    const { reecrireBrouillon, messageEchec } = require('./retouche');
+    let nom = closer && closer.nom;
+    try { nom = await getCloserName(closer && closer.apiKey); } catch { /* repli closers.nom */ }
+    const r = await reecrireBrouillon(pending.draft, t, nom);
+    if (!r.ok) { await sendTextMessage(from, messageEchec(r.raison)).catch(() => {}); return true; }
+    // Envoi d'abord, persistance ensuite : le draft en session ne doit JAMAIS diverger du dernier
+    // texte que le closer a VU (un envoi Meta KO ne doit pas déplacer la base des retouches).
+    const envoye = await sendTextMessage(from, r.texte).then(() => true, () => false);
+    if (!envoye) { console.warn('[redaction-command] envoi retouche KO — draft non persisté'); return true; }
+    const fresh = await getSession(from);
+    if (fresh.state !== 'attente_retouche_redaction' || !fresh.pending_retouche) {
+      await sendTextMessage(from, 'La boucle de retouche est terminée entre-temps, modification non appliquée.').catch(() => {});
+      return true;
+    }
+    fresh.pending_retouche = { ...fresh.pending_retouche, draft: r.texte, created_at: Date.now() };
+    await saveSession(from, fresh);
+    const lien = waLink(pending.prospect && pending.prospect.telephone, r.texte);
+    if (lien) {
+      const prenom = pending.prospect && pending.prospect.nom_contact ? String(pending.prospect.nom_contact).split(/\s+/)[0] : 'le prospect';
+      await sendTextMessage(from, `🔗 Lien direct pour envoyer à ${prenom} :\n${lien}`).catch(() => {});
+    }
+    await sendTextMessage(from, 'Autre retouche ? Sinon « c\'est bon ». Rien ne part automatiquement.').catch(() => {});
+    return true;
+  }
+
   // generateAndSend ré-arme l'état de retouche (avec la liste de retouches à jour).
   await generateAndSend(from, pending.type, pending.prospect, {
     plans_forces: pending.plans_forces,

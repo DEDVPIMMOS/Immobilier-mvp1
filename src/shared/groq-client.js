@@ -48,7 +48,9 @@ async function runHop(url, key, model, timeoutMs, body) {
 /**
  * Call Groq with automatic 70b→8b fallback.
  * @param {Array} messages - Chat messages [{role, content}]
- * @param {Object} opts - { temperature, max_tokens, json, model, module, timeout }
+ * @param {Object} opts - { temperature, max_tokens, json, model, module, timeout, no8b }
+ *   no8b: true → le chemin 70b s'arrête après Together (jamais de repli 8b). Pour les tâches
+ *   où une sortie 8b médiocre est PIRE que pas de sortie (ex. réécriture de brouillon prospect).
  * @returns {Promise<Object>} Parsed Groq response JSON
  */
 async function callGroq(messages, opts = {}) {
@@ -101,6 +103,11 @@ async function callGroq(messages, opts = {}) {
 
   // Hop 3 : fallback 8b Groq EXISTANT (dernier recours, comportement inchange).
   const reason = `groq_${g.tag}${togetherKey ? '+together_fail' : ''}`;
+  if (opts.no8b) {
+    // Refus explicite du 8b (opts.no8b) : mieux vaut échouer proprement que sortir un texte 8b.
+    console.warn(`[groq-client] no8b: pas de repli 8b [${moduleName}] (${reason})`);
+    throw new Error(`LLM_UNAVAILABLE_NO8B: 70b indisponible (${reason}) et repli 8b refusé`);
+  }
   console.warn(`[groq-client] fallback_8b (${reason}) [${moduleName}]`);
   tracker.track('groq_fallback', { model_used: MODEL_8B, reason, module: moduleName });
   try {
