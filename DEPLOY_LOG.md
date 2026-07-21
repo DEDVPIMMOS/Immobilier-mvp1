@@ -1,3 +1,39 @@
+# DEPLOY_LOG — Session 2026-07-21 : fallback ancienneté APPELER, catalogue 29 €, migration registre
+
+> Suite des retours d'Arthur sur la session du 15-16/07. origin/mvp2 uniquement · code de Joachim intouché.
+> Verrouillage demandé avant l'agent suivant (réordonnancement STATUT_RANK + CR hors tunnel) : tout est commité et poussé, arbre de travail PROPRE (seul le stash `recap-claude-wip` de l'autre session reste, intouché).
+
+## 1. Fallback par ANCIENNETÉ des APPELER (validé : 14 j, rang 1.5, famille B, lissage)
+
+- `ATTENTE_RE` (echeance-notes) : famille B = attente en cours (« il attend que… », « doit me rappeler », « veut réfléchir », recap/mail à envoyer) — regex validée sur le dump réel (31 B / 23 C). **Famille C exclue à jamais du fallback** (« pas chaud », « en vacances », « pas attribué »… → gestion manuelle).
+- Note famille B **≥ 14 j** (médiane réelle 16 j) → **mûr par ancienneté**, rang **1.5** : sous les mûrs explicites (0.5) et les NOUVEAU (1), devant NO_SHOW/NRP. **Lissage : 10 boostés max** à la fois, plus vieilles notes d'abord — le stock s'écoule sur plusieurs jours.
+- Signal 100 % en mémoire (`note_attente_le` projeté sur le cache trieur à chaque passe, AUCUNE écriture DB), invalidé par un appel postérieur à la note (attente consommée), invalidé si une échéance explicite apparaît.
+- **Apostrophe courbe corrigée** dans le fold (`’`→`'`) : « À recontacter d'ici 1 mois » (O' MY FOOD, clavier iPhone) extrait désormais → mûr explicite au 18/07, vérifié en réel.
+- File réelle avant/après (relevé 2026-07-21 10h08 Paris, 82 APPELER : 36 échéances explicites, 24 attentes B dont 11 ≥ 14 j) : APRÈS = 1. RDV dû · 2-7. mûrs explicites (dont O' MY FOOD via l'apostrophe, Mac Burger 19/07, Lady Fashion 13/07) · 8-11. NOUVEAU · 12-18. **7 mûrs ancienneté** (O'summum 33 j, La famille des super-héros 28 j, Le fournil du boulanger 27 j, Jaja Pizz 26 j, MABAGNOL 22 j, Douc'heure 21 j, Les ateliers de maman 20 j) · puis NO_SHOW/NRP. Les 4 autres candidats (FBH, Barbershop7160, APAtraitement, Cut.by.alm) sont des coiffeurs hors fenêtre à 10h08 → ils remonteront à leur créneau.
+- Tests : `node scripts/test-echeance-notes.js` (familles B/C, seuil, rang, lissage 10/12, apostrophe — tout vert).
+
+## 2. Catalogue : 29 € remplace 35 € + prix annuels 49/89/499
+
+- `snapss-catalog.js` : palier d'entrée **29 €** (65 cartes, 500 notifs, 1 scanner — volumes inchangés), `planParDefaut: 29`, nouveau bloc `prixAnnuels { plus: 49, enterprise: 89, ultimate: 499 }`.
+- **Plus aucune trace de 35 € comme prix de vente** : PALIERS/PRIX_RE (redaction.js), PLANS_VALIDES/PLAN_RE (redaction-command.js), exemple du prompt d'analyse (analyze.js), scripts de test. 35 reste LU (vieilles notes, réflexe closer) et **rabattu sur 29** (`snapPalier`, `plansMentioned`) — jamais réécrit.
+- **Allowlist finale du vérificateur de prix (bloquant)** : 0 / 0,55 / 0,75 / **29** / **49** / 50 / 59 / **89** / 107 / 300 / 390 / **499** / 599 €. Re-testé : 29/49/89/499 passent, **35 € bloqué**, 79 € bloqué.
+
+## 3. Migration 026 — registre par lead (SQL à passer TOI-MÊME, non appliqué)
+
+`db/migrations/026_prospects_registre.sql` (100 % additif, nullable) :
+```sql
+ALTER TABLE prospects
+  ADD COLUMN IF NOT EXISTS registre text
+  CHECK (registre IS NULL OR registre IN ('tu', 'vous'));
+```
+Le câblage code (pose du registre sur retouche « vouvoie »/« tutoie », lecture à chaque génération/réécriture) viendra APRÈS que tu l'aies passée dans Supabase — dis-le-moi quand c'est fait.
+
+## Note de coordination
+
+Les tâches 4 (passe de réécriture) et 5 (sprints filtrés) de la session précédente ont été commitées/poussées par la session parallèle (`18035a5`, `63eb60b`) avec ses propres ajouts (`360f72a` fix rdvDu epoch, `bdfde0b` jour du RDV sur la carte, `1338bd6` commande stop). Toute la batterie de tests repasse au vert sur l'état combiné (26 sprint-filtre, 26 multi-closer, échéances, retouche, phone, rdvAt).
+
+---
+
 # DEPLOY_LOG — Session AUTONOME nuit du 2026-07-15 : prérequis API, E.164, échéances APPELER, rdvAt, diagnostics recap + sprints filtrés
 
 > origin/mvp2 uniquement · WRITE_MODE intouché · dialer intouché · **assistant.js et briefing.js de Joachim : ZÉRO ligne touchée** (y compris tâche 3 — le briefing RDV vit dans rdv-cron.js/rdv-greeting.js, pas dans son code).
