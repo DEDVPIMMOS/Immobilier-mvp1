@@ -195,8 +195,15 @@ function trierFile(leads, now = new Date(), opts = {}) {
     try {
       // Interruption à l'heure : RDV_PRIS, ET A_CLOSER portant un rdv_datetime VALIDE (même comportement).
       // dû → tête absolue ; futur → absent. A_CLOSER à rdv invalide → PAS ici → retombe en base (jamais perdu).
+      // RDV_PRIS "JOUR SEUL" (règle 0a 2026-07-21 : un jour convenu SANS heure = RDV_PRIS, le jour
+      // vit dans date_relance, rdv_datetime reste null — jamais de T00:00 inventé) : dû dès que son
+      // jour est arrivé (aujourd'hui ou passé jamais traité → épinglé), absent avant.
       if (lead.statut === 'RDV_PRIS' || (lead.statut === 'A_CLOSER' && rdvValide(lead.rdv_datetime))) {
         if (rdvDu(lead, now)) interruptions.push(lead);
+        else if (lead.statut === 'RDV_PRIS' && !rdvValide(lead.rdv_datetime)
+          && dateRelanceValide(lead.date_relance) && String(lead.date_relance).slice(0, 10) <= parisDay(now)) {
+          interruptions.push(lead);
+        }
         continue;
       }
       // F2a — client GAGNE : rotation de suivi (dû + fenêtre métier + pas déjà traité aujourd'hui).
@@ -224,7 +231,14 @@ function trierFile(leads, now = new Date(), opts = {}) {
 
   // Interruptions RDV en TÊTE ABSOLUE, le plus tôt/en retard d'abord (epoch absolu : les deux
   // formats de rdv_datetime se comparent — un localeCompare de chaînes mélangées se trompait).
-  interruptions.sort((a, b) => rdvEpoch(a.rdv_datetime) - rdvEpoch(b.rdv_datetime));
+  // RDV "jour seul" (pas d'heure) : clé de tri = minuit UTC de son jour — POUR LE TRI SEULEMENT
+  // (aucun T00:00 stocké ni affiché) → il passe avant les RDV horodatés du même jour.
+  const cleInterruption = (l) => {
+    const e = rdvEpoch(l.rdv_datetime);
+    if (!isNaN(e)) return e;
+    return new Date(String(l.date_relance).slice(0, 10) + 'T00:00:00Z').getTime() || 0;
+  };
+  interruptions.sort((a, b) => cleInterruption(a) - cleInterruption(b));
 
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
   // Tri par priorité statut (APPELER mûr boosté), puis ancienneté (created_at asc, rotation équitable).

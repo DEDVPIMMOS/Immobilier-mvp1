@@ -57,7 +57,7 @@ async function requireCloser(from) {
 
 async function loadProspect(id) {
   if (!supabase || !id) return null;
-  const base = 'id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime';
+  const base = 'id, snapss_id, nom_entreprise, nom_contact, secteur, telephone, statut, metier, segment, frustrations, rdv_datetime, date_relance';
   let res = await supabase.from('prospects').select(`${base}, date_dernier_suivi_gagne`).eq('id', id).maybeSingle();
   if (res.error && /date_dernier_suivi_gagne/i.test(res.error.message || '')) {
     // Migration 025 pas encore appliquée → repli sans la colonne (rotation GAGNE inerte d'ici là).
@@ -204,6 +204,13 @@ async function showCurrentLead(from, session, closer) {
   if (p.statut === 'RDV_PRIS') {
     const h = fmtRdvJourHeure(p.rdv_datetime);
     if (h) lignes.push(`🕐 RDV ${h}`);
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.date_relance || ''))) {
+      // RDV "jour seul" (règle 0a) : jour convenu sans heure — jamais de fausse heure affichée.
+      const jour = String(p.date_relance);
+      const auj = parisDayStr(new Date());
+      const lbl = jour === auj ? "aujourd'hui" : `le ${jour.slice(8, 10)}/${jour.slice(5, 7)}`;
+      lignes.push(`🕐 RDV ${lbl} (heure à caler)`);
+    }
   }
   // Segment (source : sync Snapss → prospects.segment). "Gratuit + carte" = CB déjà ajoutée =
   // haute intention (même convention que briefing/assistant). Omis si absent (~5 % des leads).
