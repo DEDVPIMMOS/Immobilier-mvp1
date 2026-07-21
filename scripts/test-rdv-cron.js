@@ -86,11 +86,11 @@ async function main() {
   r = await cron.runRdvReminders(D('2026-07-13T06:06:00Z'));
   check('rappel envoyé après fin du sprint', r.sent === 1 && sent.length === 1);
 
-  // 4 — hors fenêtre / passé / pas aujourd'hui → rien
-  console.log('\n[4] Hors fenêtre (>5min / passé / autre jour) → aucun rappel');
+  // 4 — hors fenêtre / passé / pas aujourd'hui → rien (fenêtre par défaut = H-15 depuis 2a4d827)
+  console.log('\n[4] Hors fenêtre (>15min / passé / autre jour) → aucun rappel');
   reset();
   ROWS = [
-    rdvRow('p2', 'snapA', 'A', 'a', '2026-07-13T06:20:00.000Z'), // dans 15 min
+    rdvRow('p2', 'snapA', 'A', 'a', '2026-07-13T06:45:00.000Z'), // dans 40 min (> fenêtre H-15)
     rdvRow('p3', 'snapB', 'B', 'b', '2026-07-13T06:00:00.000Z'), // passé (-5)
     rdvRow('p4', 'snapC', 'C', 'c', '2026-07-14T06:10:00.000Z'), // demain
   ];

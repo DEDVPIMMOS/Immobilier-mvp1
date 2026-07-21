@@ -85,4 +85,22 @@ function fmtRdvHeure(rdvDatetime) {
   return m === '00' ? `${h}h` : `${h}h${m}`;
 }
 
-module.exports = { rdvEpoch, minutesUntil, parisDayStr, isSameParisDay, fmtRdvHeure, parisMinutesOfDay, parisHour };
+/**
+ * Heure de RDV avec le JOUR quand ce n'est pas aujourd'hui (heure de Paris) — pour la carte de
+ * sprint : "10h23" (aujourd'hui) · "demain 10h23" · "22/07 10h23" (plus loin) ·
+ * "du 17/07 13h (en retard)" (jour passé, RDV épinglé jamais traité). null si invalide.
+ */
+function fmtRdvJourHeure(rdvDatetime, now = new Date()) {
+  const e = rdvEpoch(rdvDatetime);
+  if (isNaN(e)) return null;
+  const h = fmtRdvHeure(rdvDatetime);
+  const day = parisDayStr(e);
+  const today = parisDayStr(now);
+  if (day === today) return h;
+  const jm = `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+  if (day < today) return `du ${jm} ${h} (en retard)`;
+  if (day === parisDayStr(new Date(now.getTime() + 86400000))) return `demain ${h}`;
+  return `${jm} ${h}`;
+}
+
+module.exports = { rdvEpoch, minutesUntil, parisDayStr, isSameParisDay, fmtRdvHeure, fmtRdvJourHeure, parisMinutesOfDay, parisHour };

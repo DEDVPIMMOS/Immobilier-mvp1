@@ -19,9 +19,10 @@ const { syncLeads, getLiveSnapshot } = require('./sync');
 const { fetchProspectRows, scopeToLive, parisMinutes } = require('./briefing');
 const { creneauxPourLead } = require('../../data/snapss-catalog');
 const { runExtractionPass } = require('./echeance-notes');
+const { rdvEpoch } = require('./rdv-time');
 
 // Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
-const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
+const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, segment, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
 
 // File de base — ordre de priorité par statut (index = rang, 0 = plus haut).
 // A_CLOSER = priorité la plus haute dans la file (prêt à signer) — SAUF s'il a un rdv_datetime,
@@ -72,9 +73,9 @@ function parisDay(date) {
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;          // date_relance
 const ISO_DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/; // rdv_datetime (heure requise)
 
-/** rdv_datetime exploitable : datetime ISO valide (heure comprise). */
+/** rdv_datetime exploitable : datetime ISO valide (heure comprise), UTC-ISO OU naïf Paris. */
 function rdvValide(v) {
-  return typeof v === 'string' && ISO_DT_RE.test(v) && !isNaN(new Date(v).getTime());
+  return typeof v === 'string' && ISO_DT_RE.test(v) && !isNaN(rdvEpoch(v));
 }
 /** date_relance exploitable : "YYYY-MM-DD" valide. */
 function dateRelanceValide(v) {
@@ -90,10 +91,16 @@ function dansFenetre(lead, nowMin) {
   return f.some(([s, e]) => nowMin >= s && nowMin < e);
 }
 
-/** rdv_datetime "dû" : format valide ET heure atteinte/dépassée (jamais avant l'heure). Invalide → false. */
+/**
+ * rdv_datetime "dû" : format valide ET timestamp COMPLET (jour + heure) atteint/dépassé.
+ * Comparaison en epoch absolu via rdv-time (la colonne mélange UTC-ISO venu de `rdvAt` et naïf
+ * Paris dicté au vocal — un slice de chaîne lisait l'heure UTC comme de l'heure de Paris : RDV
+ * dû 2 h trop tôt, voire la veille pour un RDV de 0h-2h). Un RDV demain, même si son heure du
+ * jour "matche" l'heure courante, n'est JAMAIS dû ; un RDV d'hier jamais traité reste dû (épinglé).
+ */
 function rdvDu(lead, now) {
   if (!rdvValide(lead.rdv_datetime)) return false;
-  return lead.rdv_datetime.slice(0, 16) <= parisNaive(now).slice(0, 16);
+  return rdvEpoch(lead.rdv_datetime) <= now.getTime();
 }
 
 /** Nombre de jours entiers écoulés entre deux "YYYY-MM-DD" (UTC). Dates pourries → Infinity (traité comme dû). */
@@ -169,8 +176,11 @@ function appeleAujourdhui(lead, now) {
 /**
  * Trie une liste de leads (déjà scopée live) selon les règles du tunnel à l'instant `now`.
  * PUR : aucune I/O, aucun état. @returns {Array} file ordonnée (interruptions RDV en tête).
+ * @param {{ignorerFenetre?:boolean}} [opts] - ignorerFenetre : ne pas exclure les leads hors de
+ *   leur créneau métier (sprint filtré FORCÉ par le closer — option B validée, jamais silencieux).
  */
-function trierFile(leads, now = new Date()) {
+function trierFile(leads, now = new Date(), opts = {}) {
+  const sansFenetre = !!opts.ignorerFenetre;
   const nowMin = parisMinutes(now);
   const interruptions = [];
   const base = [];
@@ -187,7 +197,7 @@ function trierFile(leads, now = new Date()) {
       if (lead.statut === 'GAGNE') {
         if (!gagneRotationDue(lead, now)) continue;      // pas encore l'heure de la rotation 3 jours
         if (appeleAujourdhui(lead, now)) continue;       // déjà suivi aujourd'hui → pas re-proposé
-        if (!dansFenetre(lead, nowMin)) continue;        // respecte la fenêtre métier du client
+        if (!sansFenetre && !dansFenetre(lead, nowMin)) continue; // respecte la fenêtre métier du client
         base.push(lead);
         continue;
       }
@@ -197,7 +207,8 @@ function trierFile(leads, now = new Date()) {
       if (lead.statut !== 'A_CLOSER' && relanceFuture(lead, now)) continue;
       // Hors de sa fenêtre d'appel → EXCLU de la file (on ne rétrograde plus, on retire). dansFenetre
       // renvoie true pour A_CLOSER et les métiers "journée" → eux restent. NO_SHOW suit sa fenêtre.
-      if (!dansFenetre(lead, nowMin)) continue;
+      // sansFenetre (sprint filtré FORCÉ) → la fenêtre saute, sur décision explicite du closer.
+      if (!sansFenetre && !dansFenetre(lead, nowMin)) continue;
       base.push(lead);
     } catch (e) {
       // Backstop ultime : une ligne malformée ne doit JAMAIS faire tomber toute la file.
@@ -205,8 +216,9 @@ function trierFile(leads, now = new Date()) {
     }
   }
 
-  // Interruptions RDV en TÊTE ABSOLUE, le plus tôt/en retard d'abord.
-  interruptions.sort((a, b) => String(a.rdv_datetime).localeCompare(String(b.rdv_datetime)));
+  // Interruptions RDV en TÊTE ABSOLUE, le plus tôt/en retard d'abord (epoch absolu : les deux
+  // formats de rdv_datetime se comparent — un localeCompare de chaînes mélangées se trompait).
+  interruptions.sort((a, b) => rdvEpoch(a.rdv_datetime) - rdvEpoch(b.rdv_datetime));
 
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
   // Tri par priorité statut (APPELER mûr boosté), puis ancienneté (created_at asc, rotation équitable).
@@ -297,9 +309,10 @@ function stopSync(closer) {
 
 // ---------------------------------------------------------------- API publique
 
-/** TRI LOCAL (continu) : file ordonnée du closer à l'instant `now`, lue depuis SON cache. Aucun I/O. */
-function getFileAppels(closer, now = new Date()) {
-  return trierFile(cacheFor(bucketOf(closer)).leads, now);
+/** TRI LOCAL (continu) : file ordonnée du closer à l'instant `now`, lue depuis SON cache. Aucun I/O.
+ * @param {{ignorerFenetre?:boolean}} [opts] - relayé à trierFile (sprint filtré FORCÉ hors fenêtre). */
+function getFileAppels(closer, now = new Date(), opts = {}) {
+  return trierFile(cacheFor(bucketOf(closer)).leads, now, opts);
 }
 
 /** Métadonnées du cache DU closer (pour le tunnel / debug). */
