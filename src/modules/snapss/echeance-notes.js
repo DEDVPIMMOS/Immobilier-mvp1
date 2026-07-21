@@ -241,13 +241,14 @@ const MAX_PAR_PASSE = 40; // borne la durée d'une passe (~45 s à 1,1 s/appel) 
 const _checkedAt = new Map(); // snapss_id → timestamp du dernier examen
 let _passRunning = false;     // une seule passe à la fois (tous closers confondus — même rate limit)
 
-// FALLBACK PAR ANCIENNETÉ (validé Arthur 2026-07-16) — un APPELER sans échéance dans le TEXTE
-// n'est pas sans information : la DATE de sa note l'est. Famille "ATTENTE en cours" (B) uniquement
-// ("il attend que…", "doit réfléchir", "doit me rappeler", recap/mail à envoyer…) : la note date
-// l'attente, et une attente de ≥ 14 j est mûre. La famille C ("pas chaud", "en vacances, marre
-// d'être dérangé", "pas attribué"…) est EXCLUE : jamais remontée par ancienneté (gérée à la main).
-// Regex validée sur le dump réel des 54 sans-échéance du 2026-07-16 (31 B / 23 C).
-const ATTENTE_RE = /(attend|reflechi|refl|doit (me |nous )?rappeler|doit rappeler|rappl|doit en parler|associe|reviens vers|revient vers|recontact|devis|recap|occupe|budget|pas le (bon )?moment|plus tard|verra|envoyer|envoie|mail|se decider|hesit)/;
+// FALLBACK PAR ANCIENNETÉ — RESSERRÉ (Arthur 2026-07-21) : ne remontent QUE les vraies ATTENTES
+// ACTIVES, c'est-à-dire quand quelque chose d'EXTÉRIEUR va se débloquer : "il attend que son
+// graphiste finisse son logo", "il attend un devis", "il attend de lancer sa boîte", "en attente
+// de …", "doit recevoir …". NE remontent PAS (rang APPELER ordinaire) : "doit me rappeler" /
+// "il me recontacte" (c'est à LUI de revenir), recap/mail à envoyer, "veut réfléchir", "doit en
+// parler à son associé" (sa propre démarche). Les négatifs ("pas chaud", "en vacances"…) restent
+// gérés à la main. Une attente active de ≥ 14 j est mûre (la note la date).
+const ATTENTE_RE = /(\battend\w*\b|\ben attente\b|\bdoit recevoir\b)/;
 // snapss_id → createdAt ISO de la dernière vraie note (famille B, sans échéance explicite).
 // EN MÉMOIRE uniquement (aucune écriture DB) : re-projeté sur le cache trieur à chaque passe
 // via onPatch (champ synthétique note_attente_le, jour Paris).
