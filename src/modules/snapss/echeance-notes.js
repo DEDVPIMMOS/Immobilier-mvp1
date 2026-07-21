@@ -43,9 +43,11 @@ function isoDow(iso) {
   const d = new Date(iso + 'T00:00:00Z').getUTCDay(); // 0 = dimanche
   return d === 0 ? 7 : d;
 }
-/** Minuscules sans accents (les notes sont pleines de fautes : "aout", "Mecredi"…). */
+/** Minuscules sans accents (les notes sont pleines de fautes : "aout", "Mecredi"…).
+ * Apostrophes COURBES normalisées en ASCII : "d’ici 1 mois" (clavier iPhone) doit matcher
+ * les patterns "d'ici" (faux négatif réel relevé le 2026-07-16, lead O' MY FOOD). */
 function fold(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return String(s || '').toLowerCase().replace(/[’‘]/g, "'").normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
 const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
@@ -239,6 +241,18 @@ const MAX_PAR_PASSE = 40; // borne la durée d'une passe (~45 s à 1,1 s/appel) 
 const _checkedAt = new Map(); // snapss_id → timestamp du dernier examen
 let _passRunning = false;     // une seule passe à la fois (tous closers confondus — même rate limit)
 
+// FALLBACK PAR ANCIENNETÉ (validé Arthur 2026-07-16) — un APPELER sans échéance dans le TEXTE
+// n'est pas sans information : la DATE de sa note l'est. Famille "ATTENTE en cours" (B) uniquement
+// ("il attend que…", "doit réfléchir", "doit me rappeler", recap/mail à envoyer…) : la note date
+// l'attente, et une attente de ≥ 14 j est mûre. La famille C ("pas chaud", "en vacances, marre
+// d'être dérangé", "pas attribué"…) est EXCLUE : jamais remontée par ancienneté (gérée à la main).
+// Regex validée sur le dump réel des 54 sans-échéance du 2026-07-16 (31 B / 23 C).
+const ATTENTE_RE = /(attend|reflechi|refl|doit (me |nous )?rappeler|doit rappeler|rappl|doit en parler|associe|reviens vers|revient vers|recontact|devis|recap|occupe|budget|pas le (bon )?moment|plus tard|verra|envoyer|envoie|mail|se decider|hesit)/;
+// snapss_id → createdAt ISO de la dernière vraie note (famille B, sans échéance explicite).
+// EN MÉMOIRE uniquement (aucune écriture DB) : re-projeté sur le cache trieur à chaque passe
+// via onPatch (champ synthétique note_attente_le, jour Paris).
+const _attenteBySnapssId = new Map();
+
 /** Dernière VRAIE note (exclut les lignes "Statut …"), la plus récente d'abord. */
 function derniereNote(detail) {
   const notes = detail && Array.isArray(detail.notes) ? detail.notes : [];
@@ -278,13 +292,23 @@ async function runExtractionPass(closer, leads, onPatch) {
       _checkedAt.set(l.snapss_id, Date.now());
       examined++;
       const note = derniereNote(detail);
-      if (!note) continue;
+      if (!note) { _attenteBySnapssId.delete(l.snapss_id); continue; }
       // Une note ANTÉRIEURE au dernier appel est déjà traitée : son échéance a été consommée
       // par cet appel (applyLocalScheduling remet date_relance à null). Sans ce garde, la passe
       // ré-extrairait la même vieille date à chaque TTL et re-boosterait le lead à vie.
-      if (l.dernier_appel_at && String(note.createdAt || '') <= String(l.dernier_appel_at)) continue;
+      // Même logique pour l'attente : "doit me rappeler" noté AVANT mon dernier appel est périmé.
+      if (l.dernier_appel_at && String(note.createdAt || '') <= String(l.dernier_appel_at)) {
+        _attenteBySnapssId.delete(l.snapss_id);
+        continue;
+      }
       const echeance = extraireEcheance(note.action, note.createdAt);
-      if (!echeance) continue;
+      if (!echeance) {
+        // Pas d'échéance dans le texte → fallback ancienneté si la note est une ATTENTE (famille B).
+        if (ATTENTE_RE.test(fold(note.action))) _attenteBySnapssId.set(l.snapss_id, String(note.createdAt || ''));
+        else _attenteBySnapssId.delete(l.snapss_id); // famille C : jamais par ancienneté
+        continue;
+      }
+      _attenteBySnapssId.delete(l.snapss_id); // échéance explicite → l'ancienneté ne s'applique plus
       if (supabase) {
         // .is('date_relance', null) : n'écrit QUE si la colonne est toujours vide (anti-course
         // avec une date dictée au vocal pendant la passe).
@@ -298,7 +322,22 @@ async function runExtractionPass(closer, leads, onPatch) {
       if (onPatch) { try { onPatch(l.id, { date_relance: echeance }); } catch { /* cache seulement */ } }
       console.log(`[echeance] ${l.nom_entreprise || l.snapss_id} → rappel le ${echeance} (note du ${String(note.createdAt).slice(0, 10)})`);
     }
-    if (examined) console.log(`[echeance] passe finie : ${examined} examinés, ${extracted} échéances extraites`);
+    // RE-PROJECTION de l'ancienneté sur le cache trieur : le cache vient d'être reconstruit
+    // depuis la base (le champ synthétique note_attente_le a disparu) — on le repose pour TOUS
+    // les leads connus de la map, pas seulement ceux re-fetchés cette passe. Jamais si une
+    // date_relance existe, jamais si le lead a été appelé depuis la note (attente consommée).
+    let attentes = 0;
+    for (const l of leads || []) {
+      if (!l || l.statut !== 'APPELER' || !l.snapss_id || l.date_relance) continue;
+      const noteAt = _attenteBySnapssId.get(l.snapss_id);
+      if (!noteAt) continue;
+      if (l.dernier_appel_at && noteAt <= String(l.dernier_appel_at)) { _attenteBySnapssId.delete(l.snapss_id); continue; }
+      const jour = parisDayStr(new Date(noteAt));
+      if (!jour) continue;
+      attentes++;
+      if (onPatch) { try { onPatch(l.id, { note_attente_le: jour }); } catch { /* cache seulement */ } }
+    }
+    if (examined || attentes) console.log(`[echeance] passe finie : ${examined} examinés, ${extracted} échéances extraites, ${attentes} attentes datées (ancienneté)`);
     return { examined, extracted };
   } catch (e) {
     console.error('[echeance] passe KO:', e.message);
@@ -308,4 +347,7 @@ async function runExtractionPass(closer, leads, onPatch) {
   }
 }
 
-module.exports = { extraireEcheance, runExtractionPass, derniereNote, _resetForTest: () => _checkedAt.clear() };
+module.exports = {
+  extraireEcheance, runExtractionPass, derniereNote, ATTENTE_RE,
+  _resetForTest: () => { _checkedAt.clear(); _attenteBySnapssId.clear(); },
+};

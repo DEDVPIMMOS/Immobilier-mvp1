@@ -35,6 +35,12 @@ const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 3, NRP_2: 4, A
 // attend l'appel : prioritaire, juste derrière A_CLOSER, DEVANT les NOUVEAU. Un APPELER sans
 // échéance datable garde le rang APPELER normal (5) et le défaut +7 j.
 const APPELER_MUR_RANK = 0.5;
+// APPELER "MÛR PAR ANCIENNETÉ" : pas d'échéance dans le texte mais une ATTENTE en cours
+// ("il attend que…", "doit me rappeler") dont la note a ≥ 14 jours (seuil validé sur la
+// distribution réelle : médiane 16 j). Sous les NOUVEAU, devant NO_SHOW/NRP. Voir echeance-notes.
+const ANCIENNETE_RANK = 1.5;
+const ANCIENNETE_SEUIL_JOURS = 14;
+const ANCIENNETE_LISSAGE_MAX = 10; // au plus 10 boostés à la fois (plus vieilles notes d'abord)
 const BASE_STATUTS = Object.keys(STATUT_RANK);
 // Exclus de la file : PERDU, DEMO_FAITE. RDV_PRIS + A_CLOSER-avec-rdv → interruption.
 // GAGNE (F2a) : ré-injecté par rotation de suivi tous les GAGNE_ROTATION_JOURS jours, tout en bas de la file.
@@ -223,15 +229,31 @@ function trierFile(leads, now = new Date(), opts = {}) {
   // Base : uniquement les leads DANS leur fenêtre (les hors-fenêtre ont été exclus au-dessus).
   // Tri par priorité statut (APPELER mûr boosté), puis ancienneté (created_at asc, rotation équitable).
   const today = parisDay(now);
+
+  // MÛRS PAR ANCIENNETÉ (validé Arthur 2026-07-16) : APPELER famille "attente" (note_attente_le,
+  // posé en mémoire par echeance-notes) sans échéance explicite, dont la note a ≥ 14 j → rang 1.5
+  // (sous les mûrs explicites 0.5 et les NOUVEAU 1, devant NO_SHOW/NRP). LISSAGE : au plus
+  // ANCIENNETE_LISSAGE_MAX boostés à la fois, les notes les plus VIEILLES d'abord — le stock
+  // initial (~33) s'écoule sur plusieurs jours au lieu de saturer les sprints.
+  const anciensCandidats = base.filter((l) =>
+    l.statut === 'APPELER' && !dateRelanceValide(l.date_relance)
+    && typeof l.note_attente_le === 'string'
+    && joursEcoules(l.note_attente_le, today) >= ANCIENNETE_SEUIL_JOURS);
+  anciensCandidats.sort((a, b) => String(a.note_attente_le).localeCompare(String(b.note_attente_le)));
+  const boostesAnciennete = new Set(anciensCandidats.slice(0, ANCIENNETE_LISSAGE_MAX).map((l) => l.id));
+
   const rankOfLead = (lead) => {
     if (lead.statut === 'APPELER' && dateRelanceValide(lead.date_relance)
       && String(lead.date_relance).slice(0, 10) <= today) return APPELER_MUR_RANK;
+    if (boostesAnciennete.has(lead.id)) return ANCIENNETE_RANK;
     return rankOf(lead.statut);
   };
   base.sort((a, b) => {
     const ra = rankOfLead(a);
     const rb = rankOfLead(b);
     if (ra !== rb) return ra - rb;
+    // Dans le groupe ancienneté : la note la plus vieille d'abord (pas created_at).
+    if (ra === ANCIENNETE_RANK) return String(a.note_attente_le || '').localeCompare(String(b.note_attente_le || ''));
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
 
@@ -344,7 +366,8 @@ module.exports = {
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)
-  creneauxPourLead, STATUT_RANK, APPELER_MUR_RANK, BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
+  creneauxPourLead, STATUT_RANK, APPELER_MUR_RANK, ANCIENNETE_RANK, ANCIENNETE_SEUIL_JOURS, ANCIENNETE_LISSAGE_MAX,
+  BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
   dansFenetre, rdvDu, relanceEffective, relanceFuture, gagneRotationDue, joursEcoules, addDaysIso, parisNaive, parisDay,
   _setCacheForTest,
 };

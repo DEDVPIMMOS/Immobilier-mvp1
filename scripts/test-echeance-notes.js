@@ -83,6 +83,9 @@ const CAS = [
   ['flyer à son enseigne à refaire, rappel en septembre', '2026-07-10T10:00:00Z', '2026-09-01'],
 ];
 
+// Apostrophe COURBE (clavier iPhone) : "d’ici 1 mois" doit matcher "d'ici" (faux négatif réel).
+CAS.push(['À recontacter d’ici 1 mois je dirais', '2026-06-18T10:00:00Z', '2026-07-18']);
+
 const NOW = new Date('2026-07-15T20:00:00Z');
 let ko = 0;
 console.log('--- extraireEcheance (corpus réel) ---');
@@ -125,3 +128,46 @@ console.log('');
 for (const [nom, ok] of asserts) { if (!ok) ko2++; console.log(`${ok ? 'OK ' : 'KO '} ${nom}`); }
 if (ko2) { console.error(`${ko2} assertions KO`); process.exit(1); }
 console.log('\nTri : toutes les assertions passent.');
+
+// --- Fallback par ANCIENNETÉ (famille B, seuil 14 j, rang 1.5 sous les NOUVEAU, lissage 10) ---
+const { ATTENTE_RE } = require('../src/modules/snapss/echeance-notes');
+const { ANCIENNETE_RANK, ANCIENNETE_LISSAGE_MAX } = require('../src/modules/snapss/trieur');
+console.log('\n--- famille B (attente) vs C (exclue du fallback) ---');
+let ko3 = 0;
+const chk = (nom, ok) => { if (!ok) ko3++; console.log(`${ok ? 'OK ' : 'KO '} ${nom}`); };
+const foldT = (s) => s.toLowerCase().replace(/[’‘]/g, "'").normalize('NFD').replace(/[̀-ͯ]/g, '');
+for (const b of ['Doit me rappeler', 'attend que sa graphiste finisse son logo', 'Veut réfléchir', 'recap whatssap', 'me recontacte potentiellement', 'doit me rappl']) {
+  chk(`B: "${b}"`, ATTENTE_RE.test(foldT(b)));
+}
+for (const c of ['vraiment pas chaud', 'En vacance, en a marre d\'être déranger', 'Pas attribué', 'Parle pas français, je vais essayer de gérer ça sur whatsapp', 'Debute son activité, pas op pr le moment']) {
+  chk(`C: "${c}" (exclu)`, !ATTENTE_RE.test(foldT(c)));
+}
+
+console.log('\n--- tri avec ancienneté (2026-07-15) ---');
+const mkA = (id, extra = {}) => mk(id, 'APPELER', extra);
+const leads2 = [
+  mk('NOUVEAU-frais', 'NOUVEAU'),
+  mk('NRP_1-x', 'NRP_1'),
+  mkA('B-vieille-20j', { note_attente_le: '2026-06-25' }),
+  mkA('B-fraiche-5j', { note_attente_le: '2026-07-10' }),   // < 14 j → pas boosté
+  mkA('B-tres-vieille-30j', { note_attente_le: '2026-06-15' }),
+  mkA('MUR-explicite', { date_relance: '2026-07-10' }),      // rang 0.5, devant tout
+];
+const file2 = trierFile(leads2, now);
+const n2 = file2.map((l) => l.id);
+chk('mûr explicite (0.5) en tête', n2[0] === 'MUR-explicite');
+chk('NOUVEAU (1) devant les mûrs par ancienneté (1.5)', n2.indexOf('NOUVEAU-frais') < n2.indexOf('B-tres-vieille-30j'));
+chk('ancienneté devant NRP_1', n2.indexOf('B-tres-vieille-30j') < n2.indexOf('NRP_1-x'));
+chk('plus vieille note d\'abord dans le groupe', n2.indexOf('B-tres-vieille-30j') < n2.indexOf('B-vieille-20j'));
+chk('note < 14 j PAS boostée (reste rang APPELER, derrière NRP_1)', n2.indexOf('B-fraiche-5j') > n2.indexOf('NRP_1-x'));
+
+// Lissage : 12 candidats vieux → seulement 10 boostés, les 10 plus vieux.
+const beaucoup = Array.from({ length: 12 }, (_, i) => mkA(`B-${i}`, { note_attente_le: `2026-06-${String(10 + i).padStart(2, '0')}` }));
+const file3 = trierFile([mk('NRP_1-y', 'NRP_1'), ...beaucoup], now);
+const boostes = file3.filter((l) => l.id.startsWith('B-') && file3.indexOf(l) < file3.findIndex((x) => x.id === 'NRP_1-y'));
+chk(`lissage : ${ANCIENNETE_LISSAGE_MAX} boostés max (trouvé ${boostes.length})`, boostes.length === ANCIENNETE_LISSAGE_MAX);
+chk('les 2 plus récents attendent leur tour', !boostes.some((l) => l.id === 'B-10' || l.id === 'B-11'));
+chk('rang ancienneté = 1.5', ANCIENNETE_RANK === 1.5);
+
+if (ko3) { console.error(`${ko3} assertions ancienneté KO`); process.exit(1); }
+console.log('\nAncienneté : toutes les assertions passent.');
