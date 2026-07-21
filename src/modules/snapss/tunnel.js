@@ -35,6 +35,8 @@ const { fmtRdvJourHeure, parisDayStr } = require('./rdv-time');
 const { fmtTelephone } = require('./phone');
 
 // Le parsing de « go [N] [filtre] » vit dans sprint-filtre.parseGo (source unique).
+// STOP : « stop », « stop sprint », « arrête (le) sprint »… — arrêt propre du sprint en cours.
+const STOP_RE = /^(stop|stoppe|arr[êe]te[rz]?)(\s+(le\s+|ce\s+)?sprint)?\s*[!.?]*$/i;
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|pas besoin|laisse)\s*[!.]*\s*$/i;
 const MAX_SPRINT = 100;
@@ -367,6 +369,51 @@ async function handleTunnelTextInner(from, text) {
     await saveSession(from, session);
     await sendTextMessage(from, '🔄 Tunnel réinitialisé (mémoire des leads traités/passés effacée). Tape « go [N] ».').catch(() => {});
     return true;
+  }
+
+  // 0bis. Stop : arrêt PROPRE du sprint en cours (symétrique de « go »). Liste BLANCHE d'états :
+  // uniquement les états possédés par le tunnel où « stop » n'a pas déjà un sens local. Ailleurs
+  // (attente de vocal → branche 3bis, sprint forcé → branche 1bis, confirmation de CR, flux
+  // rédaction), le comportement existant de « stop » garde la main.
+  const STOP_STATES = [undefined, null, '', 'idle', 'attente_reprise_tunnel', 'attente_nombre_leads', 'tunnel_attente_recap', 'tunnel_retouche_recap'];
+  if (STOP_RE.test(t) && STOP_STATES.includes(session.state)) {
+    if (session.tunnel && Array.isArray(session.tunnel.ids)) {
+      const tun = session.tunnel;
+      const traites = doneCount(tun);
+      const passes = (tun.counts && tun.counts.passer) || 0;
+      const restants = tun.ids.length + (Array.isArray(tun.reportes) ? tun.reportes.length : 0);
+      const labelFiltre = tun.filtreLabel ? ` ${tun.filtreLabel}` : '';
+      delete session.tunnel;
+      delete session.tunnel_lead_id;
+      delete session.tunnel_recap;
+      delete session.tunnel_reprise_n;
+      delete session.tunnel_filtre_pending;
+      delete session.tunnel_force_pending;
+      // États temporaires de la session vidés (comme « reset »). La garde « appelé aujourd'hui »
+      // (dernier_appel_at en base) N'EST PAS touchée : un lead traité aujourd'hui ne redevient
+      // pas appelable au prochain « go » du jour. Seuls les « passés » redeviennent proposables.
+      delete session.tunnel_traites;
+      delete session.tunnel_passes;
+      session.state = 'idle';
+      await saveSession(from, session);
+      await sendTextMessage(from, `🛑 Sprint${labelFiltre} arrêté. ${traites} traité${traites > 1 ? 's' : ''}, ${passes} passé${passes > 1 ? 's' : ''}, ${restants} restant${restants > 1 ? 's' : ''} non traité${restants > 1 ? 's' : ''}.\nRelance quand tu veux : « go [N] [filtre] ».`).catch(() => {});
+      return true;
+    }
+    // Pas de sprint actif mais une question de lancement en attente (« combien de leads ? ») →
+    // « stop » l'annule proprement.
+    if (session.state === 'attente_nombre_leads') {
+      session.state = 'idle';
+      delete session.tunnel_filtre_pending;
+      await saveSession(from, session);
+      await sendTextMessage(from, 'OK, sprint annulé. « go [N] » quand tu veux.').catch(() => {});
+      return true;
+    }
+    // Sinon on ne répond que si le message vise EXPLICITEMENT le sprint — un « stop » nu hors
+    // sprint reste disponible pour les autres flux (routage normal).
+    if (/sprint/i.test(t)) {
+      await sendTextMessage(from, 'Pas de sprint en cours. « go [N] » pour en lancer un.').catch(() => {});
+      return true;
+    }
   }
 
   // Closer courant (clé + signature) pour les branches reprise/recap/retouche ci-dessous.
