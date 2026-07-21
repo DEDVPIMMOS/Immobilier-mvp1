@@ -75,6 +75,14 @@ async function handleCallAudio(msg) {
     return await handleRecapOuiNonVocal(msg);
   }
 
+  // ⭐ CR HORS TUNNEL (« cr [lead] », tâche 4) : vocal rattaché au lead PRÉ-CIBLÉ par la commande,
+  // sans matching par nom, sans toucher au sprint. Même impératif : EN AMONT du CR générique.
+  // (handleCrVocal renvoie false si l'état est périmé → le vocal repart en CR générique normal.)
+  if (session.state === 'attente_vocal_cr' && session.cr_lead) {
+    const { handleCrVocal } = require('../snapss/cr-libre');
+    if (await handleCrVocal(msg, session)) return true;
+  }
+
   // MULTI-CLOSER : ce chemin analyse + matche + écrit au CRM → exige un closer reconnu.
   // Numéro inconnu → message clair, aucun traitement (Décision 3 strict).
   const { closer } = await resolveCloser(from);

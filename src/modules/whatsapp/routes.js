@@ -514,6 +514,11 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (!TUNNEL_STATES.includes(session.state)) {
           if (await handleRedactionCommand(from, cleaned)) return;
         }
+        // CR HORS TUNNEL (« cr [lead] », tâche 4) : cible un lead puis rattache le vocal suivant
+        // SANS matching. AVANT le tunnel et le catch-all (sinon l'état attente_vocal_cr partirait
+        // en legacy). Ne préempte jamais une boucle en cours (le module guide au lieu de casser).
+        const { handleCrText } = require('../snapss/cr-libre');
+        if (await handleCrText(from, cleaned)) return;
         // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap, boucle retouche.
         // AVANT le catch-all « état actif » ci-dessous (sinon les états tunnel partent en legacy).
         if (await handleTunnelText(from, cleaned)) return;
