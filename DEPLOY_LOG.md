@@ -1,3 +1,18 @@
+# DEPLOY_LOG — Session 2026-07-21 (3e vague) : re-séparation des rangs mûrs, RDV à caler au briefing
+
+> Réponses d'Arthur appliquées. origin/mvp2 · 1 point = 1 commit · prod 200 après push.
+
+## Point 2 — Re-séparation des deux voies mûres · commit - RAPPEL EXPLICITE (échéance précise fixée par le prospect, échue/aujourd'hui) → rang 0.5, DEVANT les NOUVEAU. MÛR PAR ANCIENNETÉ (déduit, attente active ≥ 14 j) → rang 3 (inchangé).
+- File réelle après re-séparation : 1-3. MÛRS explicites (Maison CAZOULAT 29/06, Les délices de la Chapelle 13/07, O MY FOOD 18/07) · 4-11. NOUVEAU · 12-16. NO_SHOW · 17+. NRP_1. La seule attente active (The House of Hair) est hors fenêtre coiffeur à l'heure du relevé → remontera au rang 3 à son créneau.
+
+## Point 4 — RDV jour-seul au briefing · commit - Briefing du matin (cron + salutation) et de la veille au soir : « à caler aujourd'hui avec X » / « à caler avec X ». Jamais de rappel H-15 (pas d'heure, exclusion explicite). Tests rdvsFromRows jour-seul + 26 assertions greeting OK.
+
+## Point 1 — Doc  partagée : commentaire en tête du trieur + CONTEXT (le statut du lead départage APPELER vs RDV_PRIS jour-seul).
+
+## Point 3 — El Jawariya + Meca auto : RIEN ÉCRIT. J'attends la date/heure confirmée par Arthur avant le PATCH NO_SHOW → RDV_PRIS (les valeurs rdvAt actuelles au CRM sont celles du bug, je ne les devine pas).
+
+---
+
 # DEPLOY_LOG — Session AUTONOME 2026-07-21 (2e vague) : règle RDV jour-seul, ordre final des rangs, CR hors tunnel
 
 > Autonomie complète (Arthur absent). origin/mvp2 uniquement · 1 tâche = 1 commit+push · prod re-vérifiée 200 après chaque push.
