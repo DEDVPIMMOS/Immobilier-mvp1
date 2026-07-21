@@ -31,7 +31,7 @@ const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { parseGo, filtrerFile, filtreParKey, fenetresLabel } = require('./sprint-filtre');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
-const { fmtRdvHeure, parisDayStr } = require('./rdv-time');
+const { fmtRdvJourHeure, parisDayStr } = require('./rdv-time');
 const { fmtTelephone } = require('./phone');
 
 // Le parsing de « go [N] [filtre] » vit dans sprint-filtre.parseGo (source unique).
@@ -197,9 +197,10 @@ async function showCurrentLead(from, session, closer) {
     `${p.statut || '?'}${p.metier ? ` · ${p.metier}` : ''}${contact ? ` · ${contact}` : ''}`,
   ];
   // Heure du RDV (F1a) : si le lead est en RDV_PRIS avec un rdv_datetime exploitable, on l'affiche.
-  // Le lead remonte déjà en TÊTE du sprint à l'heure dite (interruption du trieur) ; ici on donne l'heure.
+  // AVEC le jour quand ce n'est pas aujourd'hui (« RDV demain 10h23 », « RDV du 17/07 13h (en
+  // retard) ») : une heure seule se lisait comme « aujourd'hui » même pour un RDV d'un autre jour.
   if (p.statut === 'RDV_PRIS') {
-    const h = fmtRdvHeure(p.rdv_datetime);
+    const h = fmtRdvJourHeure(p.rdv_datetime);
     if (h) lignes.push(`🕐 RDV ${h}`);
   }
   // Segment (source : sync Snapss → prospects.segment). "Gratuit + carte" = CB déjà ajoutée =
