@@ -45,6 +45,19 @@ check('aujourd\'hui = 1 RDV', auj.length === 1 && auj[0].id === 'b');
 check('demain = 2 RDV triés', dem.length === 2 && dem[0].id === 'c' && dem[1].id === 'a', dem.map((r) => `${r.nom_entreprise}@${r.heure}`).join(', '));
 check('fail-closed snapshot vide', rdvsFromRows(rows, { ids: null }, now, '2026-07-16').length === 0);
 
+// RDV "JOUR SEUL" (règle 0a) : jour dans date_relance, pas d'heure → au briefing en "à caler",
+// jamais dans les rappels H-N (aCaler=true), trié avant les horodatés du jour.
+const rowsJour = [
+  { id: 'j1', snapss_id: 'j1', nom_entreprise: 'Jour Seul', statut: 'RDV_PRIS', rdv_datetime: null, date_relance: '2026-07-15' },
+  { id: 'j2', snapss_id: 'j2', nom_entreprise: 'Horodaté', statut: 'RDV_PRIS', rdv_datetime: '2026-07-15T15:00', date_relance: null },
+  { id: 'j3', snapss_id: 'j3', nom_entreprise: 'Jour Seul Demain', statut: 'RDV_PRIS', rdv_datetime: null, date_relance: '2026-07-16' },
+];
+const snapJ = { ids: new Set(['j1', 'j2', 'j3']) };
+const brief = rdvsFromRows(rowsJour, snapJ, now);
+check('jour seul au briefing du jour, marqué à caler', brief.length === 2 && brief[0].id === 'j1' && brief[0].aCaler === true && brief[0].heure === null);
+check('jour seul de demain absent du briefing du jour', !brief.some((r) => r.id === 'j3'));
+check('horodaté du jour toujours présent avec son heure', brief[1].id === 'j2' && brief[1].heure === '15h');
+
 if (ko) { console.error(`\n${ko} cas KO`); process.exit(1); }
 console.log('\nCas unitaires OK.');
 

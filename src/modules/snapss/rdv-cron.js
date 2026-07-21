@@ -30,7 +30,7 @@ const REMINDER_MIN = Number(process.env.RDV_REMINDER_MIN) || 15;  // rappel H-15
 const BRIEFING_HOUR = Number(process.env.RDV_BRIEFING_HOUR) || 8; // heure (Paris) du briefing matinal
 const SOIR_HOUR = Number(process.env.RDV_BRIEFING_SOIR_HOUR) || 19; // heure (Paris) du briefing de la veille au soir
 const SYNC_THROTTLE_MS = 8 * 60 * 1000;                           // ne re-synchronise pas un closer plus souvent que ça
-const SELECT = 'id, snapss_id, nom_entreprise, nom_contact, statut, rdv_datetime';
+const SELECT = 'id, snapss_id, nom_entreprise, nom_contact, statut, rdv_datetime, date_relance';
 
 // État en mémoire (process unique) — réinitialisé au changement de jour Paris.
 let _curDay = null;
@@ -66,11 +66,17 @@ function rdvsFromRows(rows, snap, now, targetDay) {
   const leads = scopeToLive(rows, snap); // fail-closed : snapshot vide → []
   const out = [];
   for (const l of leads) {
-    if (l.statut !== 'RDV_PRIS' || !l.rdv_datetime) continue;
+    if (l.statut !== 'RDV_PRIS') continue;
     const e = rdvEpoch(l.rdv_datetime);
-    if (isNaN(e)) continue;
-    if (parisDayStr(e) !== day) continue;
-    out.push({ ...l, epoch: e, heure: fmtRdvHeure(l.rdv_datetime) });
+    if (!isNaN(e)) {
+      if (parisDayStr(e) !== day) continue;
+      out.push({ ...l, epoch: e, heure: fmtRdvHeure(l.rdv_datetime) });
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(String(l.date_relance || '')) && String(l.date_relance) === day) {
+      // RDV "JOUR SEUL" (règle 0a : jour convenu SANS heure, jour stocké dans date_relance) :
+      // apparaît au briefing comme "à caler". aCaler=true → JAMAIS de rappel H-15 (pas d'heure) ;
+      // epoch = minuit de son jour, pour le TRI uniquement (rien d'inventé, rien d'affiché).
+      out.push({ ...l, epoch: new Date(l.date_relance + 'T00:00:00Z').getTime(), heure: null, aCaler: true });
+    }
   }
   return out.sort((a, b) => a.epoch - b.epoch);
 }
@@ -105,6 +111,7 @@ async function runRdvReminders(now = new Date()) {
   for (const closer of closers) {
     const snap = await ensureSnapshot(closer, now);
     const due = rdvsFromRows(rows, snap, now).filter((r) => {
+      if (r.aCaler) return false; // RDV jour seul : pas d'heure → JAMAIS de rappel H-N
       const m = (r.epoch - now.getTime()) / 60000;
       return m > 0 && m <= REMINDER_MIN;
     });
@@ -145,7 +152,7 @@ async function runRdvBriefing(now = new Date()) {
     const rdvs = rdvsFromRows(rows, snap, now);
     _briefedDay.set(closer.numero, day); // briefé aujourd'hui (même si 0 RDV)
     if (!rdvs.length) continue;
-    const lines = [`☀️ Tes RDV du jour (${rdvs.length}) :`, ...rdvs.map((r) => `• ${r.heure || '?'} ${rdvLabel(r)}`)];
+    const lines = [`☀️ Tes RDV du jour (${rdvs.length}) :`, ...rdvs.map((r) => `• ${r.aCaler ? 'à caler aujourd\'hui avec' : (r.heure || '?')} ${rdvLabel(r)}`)];
     const ok = await sendTextMessage(closer.numero, lines.join('\n')).then(() => true, () => false);
     if (ok) sent++;
   }
@@ -178,7 +185,7 @@ async function runRdvBriefingSoir(now = new Date()) {
     const rdvs = rdvsFromRows(rows, snap, now, demain);
     _briefedSoirDay.set(closer.numero, day); // briefé ce soir (même si 0 RDV demain)
     if (!rdvs.length) continue;
-    const lines = [`🌙 Demain, ${rdvs.length} RDV :`, ...rdvs.map((r) => `• ${r.heure || '?'} ${rdvLabel(r)}`)];
+    const lines = [`🌙 Demain, ${rdvs.length} RDV :`, ...rdvs.map((r) => `• ${r.aCaler ? 'à caler avec' : (r.heure || '?')} ${rdvLabel(r)}`)];
     const ok = await sendTextMessage(closer.numero, lines.join('\n')).then(() => true, () => false);
     if (ok) sent++;
   }

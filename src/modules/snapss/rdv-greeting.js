@@ -21,7 +21,7 @@ const { getLiveSnapshot } = require('./sync');
 const { rdvsFromRows, rdvLabel } = require('./rdv-cron');
 const { sendTextMessage } = require('../whatsapp/client');
 
-const SELECT = 'id, snapss_id, nom_entreprise, nom_contact, statut, rdv_datetime';
+const SELECT = 'id, snapss_id, nom_entreprise, nom_contact, statut, rdv_datetime, date_relance';
 
 // Throttle de resync par closer : 5 « salut » d'affilée ne doivent pas déclencher 5 GET /leads
 // complets (rate limit 60/min partagé). Snapshot récent → réutilisé, sinon resync sous SA clé.
@@ -48,7 +48,7 @@ function formatGreetingBrief(rdvs, nom) {
     return `☀️ ${hi}\nAucun RDV programmé aujourd'hui.\nTape « go » pour lancer ton sprint d'appels.`;
   }
   const lines = [`☀️ ${hi} Tes RDV du jour (${rdvs.length}) :`];
-  for (const r of rdvs) lines.push(`• ${r.heure || '?'} · ${rdvLabel(r)}`);
+  for (const r of rdvs) lines.push(`• ${r.aCaler ? 'à caler aujourd\'hui' : (r.heure || '?')} · ${rdvLabel(r)}`);
   lines.push('Bonne journée. Tape « go » quand tu veux appeler.');
   return lines.join('\n');
 }
