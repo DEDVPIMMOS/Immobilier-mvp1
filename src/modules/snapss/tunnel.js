@@ -29,11 +29,12 @@ const { resolveStatut, resolveNrpClick, applyLocalScheduling, syncConfirmedCall,
 const { linkCallToProspect, prospectLabel } = require('./matching');
 const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
+const { parseGo, filtrerFile, filtreParKey, fenetresLabel } = require('./sprint-filtre');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
 const { fmtRdvHeure, parisDayStr } = require('./rdv-time');
 const { fmtTelephone } = require('./phone');
 
-const GO_RE = /^go\b\s*(\d+)?\s*[!.?]*$/i;
+// Le parsing de « go [N] [filtre] » vit dans sprint-filtre.parseGo (source unique).
 const YES_RE = /^\s*(oui|ok|yes|ouais|carr[ée]ment|vas.?y|go)\s*[!.]*\s*$/i;
 const NO_RE = /^\s*(non|nan|no|pas besoin|laisse)\s*[!.]*\s*$/i;
 const MAX_SPRINT = 100;
@@ -256,24 +257,28 @@ async function avancer(from, session, outcome, closer) {
 
 async function endSprint(from, session) {
   const c = (session.tunnel && session.tunnel.counts) || { repondu: 0, nrp: 0, perdu: 0, suivi: 0, passer: 0 };
+  const labelFiltre = session.tunnel && session.tunnel.filtreLabel ? ` ${session.tunnel.filtreLabel}` : '';
   delete session.tunnel;
   delete session.tunnel_lead_id;
   delete session.tunnel_recap;
   session.state = 'idle';
   await saveSession(from, session);
   const suiviTxt = c.suivi ? `, ${c.suivi} suivis` : '';
-  await sendTextMessage(from, `🏁 Sprint fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.perdu || 0} perdus${suiviTxt}, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] ».`).catch(() => {});
+  await sendTextMessage(from, `🏁 Sprint${labelFiltre} fini. ${c.repondu || 0} répondus, ${c.nrp || 0} NRP, ${c.perdu || 0} perdus${suiviTxt}, ${c.passer || 0} passés.\nRelance quand tu veux : « go [N] » ou « go [N] resto / nrp1 / cb… ».`).catch(() => {});
 }
 
 // ----------------------------------------------------------- lancement sprint
 
-async function startSprint(from, session, n) {
+async function startSprint(from, session, n, filtreKey = null, force = false) {
   const closer = await requireCloser(from); // numéro inconnu → message + stop (aucun lead)
   if (!closer) return;
+  const filtre = filtreKey ? filtreParKey(filtreKey) : null;
   trieur.startSync(closer); // idempotent : lance le timer 20 min DU closer s'il ne tourne pas
   if (trieur.cacheInfo(closer).at === 0) await trieur.refreshCache(closer); // premier "go" : amorcer SON cache
   const info = trieur.cacheInfo(closer);
-  const file = trieur.getFileAppels(closer, new Date());
+  const now = new Date();
+  // Sprint filtré FORCÉ (option B validée) : les fenêtres métier sautent, sur décision explicite.
+  const file = filtrerFile(trieur.getFileAppels(closer, now, force ? { ignorerFenetre: true } : {}), filtre);
   // Mémoire de session (persiste entre les "go", reset via "reset") : on ne re-propose jamais
   // un lead déjà traité (Répondu/NRP) ou passé cette session.
   if (!Array.isArray(session.tunnel_traites)) session.tunnel_traites = [];
@@ -281,16 +286,33 @@ async function startSprint(from, session, n) {
   const vus = new Set([...session.tunnel_traites, ...session.tunnel_passes]);
   const dispo = file.filter((l) => !vus.has(l.id));
   const size = Math.min(n, MAX_SPRINT, dispo.length);
+  const labelFiltre = filtre ? ` ${filtre.label}` : '';
   if (size === 0) {
+    // Sprint filtré vide UNIQUEMENT à cause des fenêtres métier → option B : avertir + forcer.
+    if (filtre && !force) {
+      const horsFenetre = filtrerFile(trieur.getFileAppels(closer, now, { ignorerFenetre: true }), filtre)
+        .filter((l) => !vus.has(l.id));
+      if (horsFenetre.length) {
+        session.state = 'attente_forcer_sprint';
+        session.tunnel_force_pending = { n, filtreKey: filtre.key, at: Date.now() };
+        await saveSession(from, session);
+        const fen = fenetresLabel(filtre);
+        await sendTextMessage(from, `⏰ ${horsFenetre.length} lead${horsFenetre.length > 1 ? 's' : ''}${labelFiltre} dispo, mais hors créneau${fen ? ` (fenêtre : ${fen})` : ''}. La fenêtre convertit mieux, mais c'est toi qui décides : réponds « forcer » pour lancer quand même, ou « non ».`).catch(() => {});
+        return;
+      }
+    }
     const msg = file.length === 0
-      ? "Aucun lead appelable dans la file pour l'instant."
-      : "Tous les leads dispo ont déjà été traités ou passés cette session. Tape « reset » pour repartir de zéro.";
+      ? `Aucun lead${labelFiltre} appelable dans la file pour l'instant.`
+      : `Tous les leads${labelFiltre} dispo ont déjà été traités ou passés cette session. Tape « reset » pour repartir de zéro.`;
     await sendTextMessage(from, msg).catch(() => {});
     return;
   }
   session.tunnel = {
     ids: dispo.slice(0, size).map((l) => l.id),
     n: size,
+    filtre: filtre ? filtre.key : null,        // relancé tel quel à la reprise, affiché en fin
+    filtreLabel: filtre ? filtre.label : null,
+    force: !!force,
     counts: { repondu: 0, nrp: 0, passer: 0 },
     passStreak: 0,
     reportes: [],       // leads passés, rejoués après toute la file active (les "reprise")
@@ -300,10 +322,12 @@ async function startSprint(from, session, n) {
   session.state = 'idle';
   delete session.tunnel_lead_id;
   delete session.tunnel_recap;
+  delete session.tunnel_force_pending;
   await saveSession(from, session);
   // Fail-closed : non scopé = synchro KO → file vide (jamais de leads hors périmètre).
   const warn = info.scoped ? '' : '⚠️ Synchro CRM incomplète pour toi — relance dans 1 min si la file est vide.\n';
-  await sendTextMessage(from, `${warn}🚀 Sprint de ${size} lead${size > 1 ? 's' : ''}. C'est parti.`).catch(() => {});
+  const forceTxt = force ? ' (hors créneau, forcé)' : '';
+  await sendTextMessage(from, `${warn}🚀 Sprint${labelFiltre} de ${size} lead${size > 1 ? 's' : ''}${forceTxt}. C'est parti.`).catch(() => {});
   return showCurrentLead(from, session, closer);
 }
 
@@ -348,13 +372,54 @@ async function handleTunnelTextInner(from, text) {
   // Résolution DOUCE (null toléré : startSprint refait la garde stricte au « go »).
   const { closer } = await resolveCloser(from);
 
-  // 1. Attente du nombre de leads (après "go" sans nombre)
+  // 1. Attente du nombre de leads (après "go" sans nombre — un filtre éventuel est en attente).
+  // La réponse peut contenir elle-même un filtre (« go 25 coiffeur ») : il PRIME sur le pending,
+  // et une typo de filtre est signalée au lieu d'être avalée en silence.
   if (session.state === 'attente_nombre_leads') {
+    const pg = parseGo(t);
+    if (pg && pg.motInconnu) {
+      await sendTextMessage(from, `Je ne connais pas le filtre « ${pg.motInconnu} ». Dispo : resto, coiffeur, institut, retail, garage, nrp1/nrp2/nrp3, nrp, nouveau, appeler, acloser, noshow, gagne, cb.`).catch(() => {});
+      return true;
+    }
     const m = t.match(/(\d{1,3})/); // accepte « 25 » ET « go 25 » (les deux formats suggérés par le prompt)
     if (!m) { await sendTextMessage(from, 'Combien de leads ? (ex : « go 25 » ou juste « 25 »)').catch(() => {}); return true; }
     session.state = 'idle';
-    await startSprint(from, session, parseInt(m[1], 10));
+    const filtrePending = (pg && pg.filtre && pg.filtre.key) || session.tunnel_filtre_pending || null;
+    delete session.tunnel_filtre_pending;
+    await startSprint(from, session, parseInt(m[1], 10), filtrePending);
     return true;
+  }
+
+  // 1bis. Attente de confirmation « forcer » (sprint filtré hors fenêtre métier — option B).
+  if (session.state === 'attente_forcer_sprint' && session.tunnel_force_pending) {
+    const pend = session.tunnel_force_pending;
+    // TTL 10 min : un « oui » des heures plus tard ne doit pas lancer un sprint forcé surprise.
+    if (!pend.at || Date.now() - pend.at > 10 * 60 * 1000) {
+      session.state = 'idle';
+      delete session.tunnel_force_pending;
+      await saveSession(from, session);
+      // état périmé → le texte suit le routing normal (un « go … » relance le flux propre)
+    } else if (parseGo(t)) {
+      // « go … » ici = NOUVELLE intention de sprint, pas une réponse au « forcer ? » : on
+      // abandonne la proposition et on laisse la branche 4 traiter la commande normalement.
+      session.state = 'idle';
+      delete session.tunnel_force_pending;
+      await saveSession(from, session);
+    } else if (/^(forcer?|oui|ok|vas.?y)\s*[!.]*$/i.test(t)) {
+      session.state = 'idle';
+      delete session.tunnel_force_pending;
+      await startSprint(from, session, pend.n, pend.filtreKey, true); // fenêtres levées, décision explicite
+      return true;
+    } else if (/^(non|nan|no|annule[rz]?|laisse|stop)\s*[!.]*$/i.test(t)) {
+      session.state = 'idle';
+      delete session.tunnel_force_pending;
+      await saveSession(from, session);
+      await sendTextMessage(from, 'OK, on attend le créneau. Relance « go » quand tu veux.').catch(() => {});
+      return true;
+    } else {
+      await sendTextMessage(from, 'Réponds « forcer » pour lancer hors créneau, ou « non » pour attendre.').catch(() => {});
+      return true;
+    }
   }
 
   // 2. Reprise / redémarrage (après "go" avec un sprint déjà en cours)
@@ -366,11 +431,15 @@ async function handleTunnelTextInner(from, text) {
       await showCurrentLead(from, session, closer);
       return true;
     }
-    const gm = t.match(GO_RE);
-    if (/^(recommencer|recommence|nouveau|reset)\b/i.test(t) || (gm && gm[1])) {
+    const pg = parseGo(t);
+    if (pg && pg.motInconnu) { // typo de filtre → signalée, JAMAIS un redémarrage non filtré silencieux
+      await sendTextMessage(from, `Je ne connais pas le filtre « ${pg.motInconnu} ». Dispo : resto, coiffeur, institut, retail, garage, nrp1/nrp2/nrp3, nrp, nouveau, appeler, acloser, noshow, gagne, cb.`).catch(() => {});
+      return true;
+    }
+    if (/^(recommencer|recommence|nouveau|reset)\b/i.test(t) || (pg && (pg.n || pg.filtre))) {
       session.state = 'idle';
       delete session.tunnel;
-      await startSprint(from, session, gm && gm[1] ? parseInt(gm[1], 10) : (session.tunnel_reprise_n || 10));
+      await startSprint(from, session, (pg && pg.n) || session.tunnel_reprise_n || 10, pg && pg.filtre ? pg.filtre.key : null);
       return true;
     }
     await sendTextMessage(from, 'Réponds « reprendre » pour continuer, ou « go N » pour repartir de zéro.').catch(() => {});
@@ -425,21 +494,29 @@ async function handleTunnelTextInner(from, text) {
     return true;
   }
 
-  // 4. Déclencheur "go [N]" — SEULEMENT en session idle : ne hijacke pas une confirmation/rédaction en cours.
-  const g = t.match(GO_RE);
+  // 4. Déclencheur "go [N] [filtre]" — SEULEMENT en session idle : ne hijacke pas une
+  // confirmation/rédaction en cours. Filtres : resto, coiffeur, institut, retail, garage,
+  // nrp1/2/3, nrp, nouveau, appeler, acloser, noshow, gagne, cb (UN seul à la fois).
+  const g = parseGo(t);
   if (g && (!session.state || session.state === 'idle')) {
-    if (session.tunnel && session.tunnel.ids && session.tunnel.ids.length) {
-      session.state = 'attente_reprise_tunnel';
-      session.tunnel_reprise_n = g[1] ? parseInt(g[1], 10) : null;
-      await saveSession(from, session);
-      const reste = session.tunnel.n - doneCount(session.tunnel);
-      await sendTextMessage(from, `Un sprint est déjà en cours (${reste} lead${reste > 1 ? 's' : ''} restants). « reprendre » pour continuer, ou « go N » pour repartir de zéro.`).catch(() => {});
+    if (g.motInconnu) {
+      await sendTextMessage(from, `Je ne connais pas le filtre « ${g.motInconnu} ». Dispo : resto, coiffeur, institut, retail, garage, nrp1/nrp2/nrp3, nrp, nouveau, appeler, acloser, noshow, gagne, cb. Ex : « go 15 resto ».`).catch(() => {});
       return true;
     }
-    if (g[1]) { await startSprint(from, session, parseInt(g[1], 10)); return true; }
+    if (session.tunnel && session.tunnel.ids && session.tunnel.ids.length) {
+      session.state = 'attente_reprise_tunnel';
+      session.tunnel_reprise_n = g.n || null;
+      await saveSession(from, session);
+      const reste = session.tunnel.n - doneCount(session.tunnel);
+      const enCours = session.tunnel.filtreLabel ? ` (sprint ${session.tunnel.filtreLabel})` : '';
+      await sendTextMessage(from, `Un sprint est déjà en cours${enCours} (${reste} lead${reste > 1 ? 's' : ''} restants). « reprendre » pour continuer, ou « go N [filtre] » pour repartir de zéro.`).catch(() => {});
+      return true;
+    }
+    if (g.n) { await startSprint(from, session, g.n, g.filtre ? g.filtre.key : null); return true; }
     session.state = 'attente_nombre_leads';
+    session.tunnel_filtre_pending = g.filtre ? g.filtre.key : null;
     await saveSession(from, session);
-    await sendTextMessage(from, 'Combien de leads ? (ex : « go 25 »)').catch(() => {});
+    await sendTextMessage(from, `Combien de leads${g.filtre ? ` ${g.filtre.label}` : ''} ? (ex : « go 25${g.filtre ? ` ${t.trim().split(/\s+/).pop()}` : ''} »)`).catch(() => {});
     return true;
   }
 
@@ -465,8 +542,18 @@ async function envoyerRecap(from, leadId, retouches = [], closer) {
       await sendTextMessage(from, '⚠️ La rédaction du recap a échoué. Redis ta demande pour réessayer, ou « c\'est bon » pour passer au lead suivant.').catch(() => {});
       return false;
     }
-    if (draft.reply) await sendTextMessage(from, draft.reply).catch(() => {});
+    const replyOk = draft.reply ? await sendTextMessage(from, draft.reply).then(() => true, () => false) : false;
     if (draft.linkMessage) await sendTextMessage(from, draft.linkMessage).catch(() => {});
+    // Passe de réécriture (retouche.js) : le DERNIER texte généré est la base des retouches
+    // suivantes. Persisté APRÈS un envoi réussi (le draft en session = ce que le closer a VU),
+    // sur session rechargée (la génération a duré, l'état a pu bouger).
+    if (draft.draft && replyOk) {
+      const fresh = await getSession(from);
+      if (fresh.tunnel_recap && fresh.tunnel_recap.leadId === leadId) {
+        fresh.tunnel_recap = { ...fresh.tunnel_recap, draft: draft.draft };
+        await saveSession(from, fresh);
+      }
+    }
     // Sortie CLAIRE sous le brouillon : un clic avance au lead suivant. La retouche (texte
     // ou vocal) reste possible en parallèle — la boucle ne doit jamais empêcher d'avancer.
     await sendQuickReplyButtons(from, '👉 Valide pour passer au lead suivant, ou dicte/écris une modif.', [
@@ -503,8 +590,9 @@ async function appliquerRetoucheRecap(from, session, texte, closer) {
   const t = (texte || '').trim();
   if (!t) { await sendTextMessage(from, 'Dis-moi la modif (« plus court », « tutoie », « ajoute … ») ou « c\'est bon ».').catch(() => {}); return; }
 
-  // « go » ici = envie d'enchaîner, pas une retouche : on guide au lieu d'empiler une consigne absurde.
-  if (GO_RE.test(t)) {
+  // « go [N] [filtre] » ici = envie d'enchaîner, pas une retouche : on guide au lieu d'empiler
+  // une consigne absurde (parseGo couvre aussi les formes filtrées, GO_RE ne les voyait pas).
+  if (parseGo(t)) {
     await sendTextMessage(from, 'Finis d\'abord le recap : « c\'est bon » pour valider, puis relance « go ».').catch(() => {});
     return;
   }
@@ -533,9 +621,60 @@ async function appliquerRetoucheRecap(from, session, texte, closer) {
 
   const retouches = [...(rec.retouches || []), t];
   session.tunnel_recap = { ...rec, retouches };
-  await saveSession(from, session); // persiste AVANT la régénération (si Groq est lent/KO, l'instruction n'est pas perdue)
+  await saveSession(from, session); // persiste AVANT la réécriture (si Groq est lent/KO, l'instruction n'est pas perdue)
   await sendTextMessage(from, '✍️ Je retouche…').catch(() => {});
+
+  // PASSE DE RÉÉCRITURE (retouche.js) : l'instruction s'applique sur le DERNIER texte généré,
+  // jamais de retour à la template (dont les exemples écrasaient les retouches de style).
+  // Pas de dernier texte (génération initiale KO) → repli sur l'ancienne régénération template.
+  if (rec.draft) {
+    await appliquerReecriture(from, rec, t, closer);
+    return;
+  }
   await genRecapLocked(from, rec.leadId, retouches, closer); // KO → message géré par envoyerRecap (on reste dans la boucle)
+}
+
+/**
+ * Réécriture du dernier brouillon du tunnel + envoi (texte, lien wa.me reconstruit, bouton valider).
+ * Échec (70b indispo, prix hors catalogue) → le brouillon précédent reste valable, on reste en boucle.
+ */
+async function appliquerReecriture(from, rec, instruction, closer) {
+  if (_recapGenInFlight.has(from)) return; // même verrou que la génération
+  _recapGenInFlight.add(from);
+  try {
+    const { reecrireBrouillon, messageEchec } = require('./retouche');
+    const { getCloserName } = require('./client');
+    let nom = closer && closer.nom;
+    try { nom = await getCloserName(closer && closer.apiKey); } catch { /* repli closers.nom */ }
+    const r = await reecrireBrouillon(rec.draft, instruction, nom);
+    if (!r.ok) { await sendTextMessage(from, messageEchec(r.raison)).catch(() => {}); return; }
+    // Envoi d'abord, persistance ensuite : le draft en session ne doit JAMAIS diverger du dernier
+    // texte que le closer a VU (un envoi Meta KO ne doit pas déplacer la base des retouches).
+    const envoye = await sendTextMessage(from, r.texte).then(() => true, () => false);
+    if (!envoye) { console.warn('[tunnel] envoi retouche KO — draft non persisté'); return; }
+    const fresh = await getSession(from);
+    if (!fresh.tunnel_recap || fresh.tunnel_recap.leadId !== rec.leadId) {
+      await sendTextMessage(from, 'La boucle recap est terminée entre-temps, retouche non appliquée.').catch(() => {});
+      return;
+    }
+    fresh.tunnel_recap = { ...fresh.tunnel_recap, draft: r.texte };
+    await saveSession(from, fresh);
+    // Lien wa.me reconstruit avec le texte RETOUCHÉ (l'ancien lien portait l'ancien texte).
+    try {
+      const { waLink } = require('./redaction-command');
+      const p = await loadProspect(rec.leadId);
+      const lien = p && waLink(p.telephone, r.texte);
+      if (lien) {
+        const prenom = p.nom_contact ? String(p.nom_contact).split(/\s+/)[0] : 'le prospect';
+        await sendTextMessage(from, `🔗 Lien direct pour envoyer à ${prenom} :\n${lien}`).catch(() => {});
+      }
+    } catch (e) { console.warn('[tunnel] lien wa.me retouche KO:', e.message); }
+    await sendQuickReplyButtons(from, '👉 Valide pour passer au lead suivant, ou dicte/écris une autre modif.', [
+      { id: `tunnel_recapok_${rec.leadId}`, title: '✅ Valider et suivant' },
+    ]).catch(() => {});
+  } finally {
+    _recapGenInFlight.delete(from);
+  }
 }
 
 /**

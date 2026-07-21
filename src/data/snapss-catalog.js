@@ -118,6 +118,8 @@ module.exports = {
   creneauxPourLead,
   libelleCreneaux,
   fmtCreneauMin,
+  // Détection garage par nom (leads metier autre/null) — réutilisée par les sprints filtrés.
+  garageRe: GARAGE_RE,
 
   // Le SOCLE de chaque palier est LITE (carte Wallet + push + flyer/QR + scanner + volume).
   // Le volume dépend du palier. Toujours vendable seul, SANS setup.
