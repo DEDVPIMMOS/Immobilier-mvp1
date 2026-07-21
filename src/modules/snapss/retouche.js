@@ -25,18 +25,19 @@ const { callGroq, extractContent } = require('../../shared/groq-client');
 const { sanitizeForPrompt } = require('../../shared/helpers');
 const catalog = require('../../data/snapss-catalog');
 
-// Montants € autorisés : TOUS les montants € présents dans le catalogue (paliers, setup app,
-// cartes supplémentaires 0,55-0,75 €, notifs supplémentaires 50-390 €…) + 0 (essai gratuit).
+// Montants € autorisés : TOUS les montants € présents dans le catalogue — les DEUX prix de
+// chaque palier (mensuel 35/59/107/599 ET annuel 29/49/89/499, ils coexistent), setup app,
+// cartes supplémentaires 0,55-0,75 €, notifs supplémentaires 50-390 €… + 0 (essai gratuit).
 // Source = le catalogue entier (jamais en dur) → suit toute évolution de pricing, et un fait
 // produit VRAI ("précise le prix des cartes supplémentaires") n'est jamais bloqué à tort.
 let _prixAutorisesCache = null;
 function prixAutorises() {
   if (_prixAutorisesCache) return _prixAutorisesCache;
   const montants = montantsEuros(JSON.stringify(catalog)); // montants écrits "X €" dans les textes
-  const paliers = Object.keys(catalog.paliers || {}).map(Number).filter(Number.isFinite);
+  const mensuels = Object.values(catalog.paliers || {}).map((p) => Number(p.prix)).filter(Number.isFinite);
+  const annuels = Object.values(catalog.paliers || {}).map((p) => Number(p.prixAnnuel)).filter(Number.isFinite);
   const setup = Number(catalog.appOption && catalog.appOption.setup); // nombre nu dans le catalogue
-  const annuels = Object.values(catalog.prixAnnuels || {}).map(Number).filter(Number.isFinite); // 49/89/499
-  _prixAutorisesCache = new Set([0, ...paliers, ...annuels, ...(Number.isFinite(setup) ? [setup] : []), ...montants]);
+  _prixAutorisesCache = new Set([0, ...mensuels, ...annuels, ...(Number.isFinite(setup) ? [setup] : []), ...montants]);
   return _prixAutorisesCache;
 }
 
@@ -97,6 +98,18 @@ async function reecrireBrouillon(texteActuel, instruction, closerName) {
   const finitParSignature = base.split(/\n/).filter((l) => l.trim()).pop() === nom;
   const instructionSurSignature = /\b(signe|signature|nom)\b/i.test(instr);
 
+  // Retouche "passe en annuel" : le réécrivain ne connaît pas les tarifs — on lui injecte le
+  // FAIT PRODUIT exact (source catalogue), sinon il inventerait la remise. Ne s'active que si
+  // l'instruction parle d'annuel/engagement (jamais spontanément).
+  let instrFinale = instr;
+  if (/\bannuell?e?s?\b|à l'ann[ée]e|\bengagement\b/i.test(instr)) {
+    const mapping = Object.values(catalog.paliers || {})
+      .filter((p) => Number.isFinite(Number(p.prixAnnuel)))
+      .map((p) => `${p.prix} € sans engagement → ${p.prixAnnuel} € par mois avec engagement annuel`)
+      .join(' ; ');
+    if (mapping) instrFinale += `\n(Fait produit à utiliser tel quel : ${mapping}.)`;
+  }
+
   let avertissement = '';
   for (let tentative = 1; tentative <= 2; tentative++) {
     let texte;
@@ -104,7 +117,7 @@ async function reecrireBrouillon(texteActuel, instruction, closerName) {
       const response = await callGroq(
         [
           { role: 'system', content: buildSystemReecriture(nom) },
-          { role: 'user', content: sanitizeForPrompt(`INSTRUCTION DE ${nom} : ${instr}${avertissement}\n\nTEXTE ACTUEL :\n${base}`, 8000) },
+          { role: 'user', content: sanitizeForPrompt(`INSTRUCTION DE ${nom} : ${instrFinale}${avertissement}\n\nTEXTE ACTUEL :\n${base}`, 8000) },
         ],
         // max_tokens 1500 : même dérogation assumée que la génération de brouillons (un message
         // fait ~300 tokens ; 8000 saturerait le TPM Groq). no8b : jamais de réécriture au 8b.

@@ -35,7 +35,7 @@ console.log(`Numéro absent → ${normalizePhone(null)} (attendu null)`);
   if (r.status === 'none') throw new Error('lead Faouzi introuvable');
   const prospect = r.matches[0];
   console.log(`\n===== MESSAGE 1 (brouillon seul, tel base: ${prospect.telephone}) =====`);
-  const { reply, linkMessage, draft } = await buildDraftReply('recap', prospect, { plans_forces: [29] });
+  const { reply, linkMessage, draft } = await buildDraftReply('recap', prospect, { plans_forces: [35] });
   console.log(reply);
   console.log(`\n===== MESSAGE 2 (lien, séparé) =====`);
   console.log(linkMessage);
@@ -57,7 +57,7 @@ console.log(`Numéro absent → ${normalizePhone(null)} (attendu null)`);
 
   // 4. Lead sans numéro → message d'indisponibilité, pas de lien cassé
   const sansTel = { id: prospect.id, nom_entreprise: prospect.nom_entreprise, nom_contact: prospect.nom_contact, secteur: prospect.secteur, telephone: null };
-  const r2 = await buildDraftReply('recap', sansTel, { plans_forces: [29] });
+  const r2 = await buildDraftReply('recap', sansTel, { plans_forces: [35] });
   console.log('\n--- Lead sans numéro ---');
   console.log(`Mention "indisponible" dans le brouillon : ${/lien wa\.me indisponible/i.test(r2.reply) ? 'oui ✓' : 'NON ✗'}`);
   console.log(`Pas de second message lien : ${r2.linkMessage === null ? 'oui ✓' : 'NON ✗'}`);

@@ -12,11 +12,15 @@
 - File réelle avant/après (relevé 2026-07-21 10h08 Paris, 82 APPELER : 36 échéances explicites, 24 attentes B dont 11 ≥ 14 j) : APRÈS = 1. RDV dû · 2-7. mûrs explicites (dont O' MY FOOD via l'apostrophe, Mac Burger 19/07, Lady Fashion 13/07) · 8-11. NOUVEAU · 12-18. **7 mûrs ancienneté** (O'summum 33 j, La famille des super-héros 28 j, Le fournil du boulanger 27 j, Jaja Pizz 26 j, MABAGNOL 22 j, Douc'heure 21 j, Les ateliers de maman 20 j) · puis NO_SHOW/NRP. Les 4 autres candidats (FBH, Barbershop7160, APAtraitement, Cut.by.alm) sont des coiffeurs hors fenêtre à 10h08 → ils remonteront à leur créneau.
 - Tests : `node scripts/test-echeance-notes.js` (familles B/C, seuil, rang, lissage 10/12, apostrophe — tout vert).
 
-## 2. Catalogue : 29 € remplace 35 € + prix annuels 49/89/499
+## 2. Catalogue prix — ⚠️ CORRIGÉ (2e passe) : 35 et 29 COEXISTENT
 
-- `snapss-catalog.js` : palier d'entrée **29 €** (65 cartes, 500 notifs, 1 scanner — volumes inchangés), `planParDefaut: 29`, nouveau bloc `prixAnnuels { plus: 49, enterprise: 89, ultimate: 499 }`.
-- **Plus aucune trace de 35 € comme prix de vente** : PALIERS/PRIX_RE (redaction.js), PLANS_VALIDES/PLAN_RE (redaction-command.js), exemple du prompt d'analyse (analyze.js), scripts de test. 35 reste LU (vieilles notes, réflexe closer) et **rabattu sur 29** (`snapPalier`, `plansMentioned`) — jamais réécrit.
-- **Allowlist finale du vérificateur de prix (bloquant)** : 0 / 0,55 / 0,75 / **29** / **49** / 50 / 59 / **89** / 107 / 300 / 390 / **499** / 599 €. Re-testé : 29/49/89/499 passent, **35 € bloqué**, 79 € bloqué.
+> Ma 1re lecture (« 29 remplace 35 », commit `42e3c14`) était FAUSSE — corrigée par Arthur puis
+> re-livrée dans le commit suivant. Modèle FINAL :
+
+- Chaque palier a DEUX prix (`catalog.paliers`) : `prix` = mensuel SANS engagement (**35** / 59 / 107 / 599) = le DÉFAUT, le seul présenté spontanément ; `prixAnnuel` = mensualité AVEC engagement annuel (**29** / 49 / 89 / 499), mentionnée UNIQUEMENT sur demande explicite (« intéressé par l'annuel », prix annuel cité, retouche) — même règle de comportement que l'option app.
+- Chemins branchés : `options.annuel` → `buildOffreData` (le prix annuel n'entre JAMAIS dans les données par défaut → impossible à sortir spontanément) · `annuelDemande()` sur la commande (« recap à 29 » = demande d'annuel, palier forcé 35) · passe de réécriture : une retouche « passe en annuel » reçoit le fait produit exact (35→29, 59→49, 107→89, 599→499) injecté depuis le catalogue.
+- **Allowlist du vérificateur (bloquant)** : 0 / 0,55 / 0,75 / **29** / **35** / 49 / 50 / 59 / 89 / 107 / 300 / 390 / 499 / 599 €. Testé : 35 ET 29 passent, 79 bloqué.
+- Testé en réel (`node scripts/test-recap-annuel.js --live`) : recap défaut → 35 €, zéro mention de 29/annuel ; recap annuel explicite → 29 € avec l'engagement dit clairement.
 
 ## 3. Migration 026 — registre par lead (SQL à passer TOI-MÊME, non appliqué)
 

@@ -31,22 +31,30 @@ const NO_RE = /^\s*(non|nan|no|annule|annuler|pas lui|pas elle|mauvais|pas le bo
 // Message ENTIER d'approbation → on sort de la boucle de retouche (pas d'auto-envoi).
 // "ok mais tutoie" ne matche pas (ancré début→fin) → traité comme une retouche.
 const APPROVE_RE = /^\s*(c'?est bon|c'?est parfait|parfait|nickel|impec+able?|impec|ok|okay|ça me va|ca me va|ça marche|ca marche|valid[ée]|merci|c'?est tout bon|top|envoie|envoie[ -]?le)\s*[!.…]*\s*$/i;
-const PLANS_VALIDES = [29, 59, 107, 599]; // 29 = entrée de gamme depuis le 2026-07-16 (remplace 35)
+const PLANS_VALIDES = [35, 59, 107, 599]; // paliers MENSUELS sans engagement (le défaut présenté)
+// Prix ANNUELS (mensualité avec engagement annuel) → palier mensuel équivalent. Un prix annuel
+// cité dans la commande ("recap à 29") vaut demande EXPLICITE de l'annuel (comme le mot "annuel").
+const ANNUEL_VERS_MENSUEL = { 29: 35, 49: 59, 89: 107, 499: 599 };
+const ANNUEL_RE = /\bannuell?e?s?\b|\bà l'ann[ée]e\b|\bengagement\b/i;
 // Plans lus en CODE (pas par le 8b, peu fiable là-dessus) : tous les prix cités dans
 // la commande, dans l'ordre, dédupliqués. \b évite de capter un prix dans un autre nombre.
 // Un seul plan → offre forcée ; plusieurs → présentation multi-paliers.
-// "35" reste LU (réflexe de closer / ancienne note) mais est rabattu sur 29 (nouveau prix
-// d'entrée) — jamais écrit tel quel dans un brouillon.
-const PLAN_RE = /\b(29|35|59|107|599)\b/g;
+const PLAN_RE = /\b(29|35|49|59|89|107|499|599)\b/g;
 function plansMentioned(text) {
   const found = String(text).match(PLAN_RE);
   if (!found) return [];
   const out = [];
   for (const s of found) {
-    const n = Number(s) === 35 ? 29 : Number(s); // ex-prix d'entrée → nouveau palier
+    const n = ANNUEL_VERS_MENSUEL[Number(s)] || Number(s); // prix annuel cité → son palier
     if (PLANS_VALIDES.includes(n) && !out.includes(n)) out.push(n);
   }
   return out;
+}
+/** Le closer demande-t-il EXPLICITEMENT le tarif annuel ? (mot "annuel"/engagement, ou prix annuel cité) */
+function annuelDemande(text) {
+  const t = String(text || '');
+  if (ANNUEL_RE.test(t)) return true;
+  return (t.match(PLAN_RE) || []).some((s) => ANNUEL_VERS_MENSUEL[Number(s)] !== undefined);
 }
 
 // Extraction sur le modèle 8b : tâche simple, et quota tokens/minute Groq SÉPARÉ
@@ -261,6 +269,7 @@ async function buildDraftReply(type, prospect, options = {}) {
     plansForces,
     instructionAdditionnelle: options.instruction_additionnelle || null,
     retouches: Array.isArray(options.retouches) ? options.retouches : [],
+    annuel: !!options.annuel, // tarif annuel UNIQUEMENT sur demande explicite du closer
   });
   if (!draft) return { reply: '⚠️ La génération du brouillon a échoué (voir logs). Réessaie.', linkMessage: null, ok: false, draft: null };
 
@@ -268,6 +277,7 @@ async function buildDraftReply(type, prospect, options = {}) {
   if (!analysis) notes.push('⚠️ Aucun appel analysé pour ce lead : brouillon sans contexte d\'appel.');
   if (plansForces.length === 1) notes.push(`Plan forcé par ta commande : ${plansForces[0]} € (rien n'est écrit en base).`);
   else if (plansForces.length > 1) notes.push(`Offres présentées : ${plansForces.join(' / ')} € (rien n'est écrit en base).`);
+  if (options.annuel) notes.push('Tarif ANNUEL présenté (engagement à l\'année), comme demandé.');
 
   // Lien wa.me COMPLET et direct (n'envoie rien : Arthur clique et valide l'envoi lui-même).
   // On n'utilise PLUS le shortener maison (/w/<code>) : il ajoutait une page web intermédiaire
@@ -317,6 +327,7 @@ async function generateAndSend(from, type, prospect, options = {}) {
     plans_forces: Array.isArray(options.plans_forces) ? options.plans_forces : [],
     instruction_additionnelle: options.instruction_additionnelle || null,
     retouches: Array.isArray(options.retouches) ? options.retouches.slice() : [],
+    annuel: !!options.annuel,
     draft: result.draft || null, // base de la PASSE DE RÉÉCRITURE (retouche.js) — le dernier texte
     created_at: Date.now(),
   };
@@ -367,7 +378,13 @@ async function handleRedactionCommand(from, text) {
     return true;
   }
 
-  const options = { plans_forces: intent.plans_forces, instruction_additionnelle: intent.instruction_additionnelle, apiKey: closer.apiKey };
+  const options = {
+    plans_forces: intent.plans_forces,
+    instruction_additionnelle: intent.instruction_additionnelle,
+    // Annuel = demande EXPLICITE uniquement ("intéressé par l'annuel", ou prix annuel 29/49/89/499 cité).
+    annuel: annuelDemande(cleaned),
+    apiKey: closer.apiKey,
+  };
 
   if (resolution.status === 'none') {
     await sendTextMessage(from, `Aucun lead trouvé pour « ${intent.nom} ${intent.entreprise} » (nom + entreprise). Vérifie l'orthographe ou le nom exact de l'entreprise. Rien n'a été généré.`).catch(() => {});
@@ -569,9 +586,10 @@ async function handleRedactionRetoucheInner(from, session, text) {
     plans_forces: pending.plans_forces,
     instruction_additionnelle: pending.instruction_additionnelle,
     retouches: pending.retouches,
+    annuel: !!pending.annuel,
     apiKey: closer && closer.apiKey,
   });
   return true;
 }
 
-module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis, normalizePhone, waLink };
+module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis, normalizePhone, waLink, annuelDemande, plansMentioned };
