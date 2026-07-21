@@ -24,18 +24,20 @@ const { rdvEpoch } = require('./rdv-time');
 // Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, segment, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
 
-// File de base — ORDRE FINAL (Arthur 2026-07-21, appliqué dans tout le trieur) :
-//   A_CLOSER 0 (bypass fenêtre) · RDV_PRIS géré à part par leur heure (interruptions) ·
-//   NOUVEAU 1 · NO_SHOW 2 · APPELER MÛRS 3 (échéance échue OU vraie attente active ancienne) ·
-//   NRP_1 4 · NRP_2 ET APPELER ordinaires 5 · NRP_3 6.
+// File de base — ORDRE FINAL (Arthur 2026-07-21, re-séparé le soir même) :
+//   A_CLOSER 0 (bypass fenêtre) · RAPPEL EXPLICITEMENT DEMANDÉ 0.5 (quasi-RDV, DEVANT les
+//   NOUVEAU) · NOUVEAU 1 · NO_SHOW 2 · MÛR PAR ANCIENNETÉ 3 (déduit) · NRP_1 4 ·
+//   NRP_2 ET APPELER ordinaires 5 · NRP_3 6. RDV_PRIS gérés à part par leur heure.
 // Tout reste soumis à la fenêtre horaire métier (sauf A_CLOSER et métiers "journée").
 const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 4, NRP_2: 5, APPELER: 5, NRP_3: 6 };
-// APPELER "MÛR" (rang 3, sous NO_SHOW, devant NRP_1) — deux voies, MÊME rang :
-//  - échéance EXPLICITE échue/aujourd'hui (date_relance dictée ou extraite de la note) ;
-//  - vraie ATTENTE ACTIVE ancienne (0b : "attend que son graphiste…", note ≥ 14 j).
-// Tie-break dans le rang 3 : explicites d'abord (le prospect a demandé CETTE date), puis
-// ancienneté (plus vieille note d'abord). Un APPELER sans rien garde le rang ordinaire (5).
-const APPELER_MUR_RANK = 3;
+// DEUX VOIES "MÛR", à des rangs DIFFÉRENTS (re-séparation demandée par Arthur) :
+//  - RAPPEL EXPLICITE (0.5) : le prospect a FIXÉ une échéance précise ("rappelez-moi le 10/07",
+//    "jeudi") — date_relance dictée ou extraite — et elle est échue/aujourd'hui. Quasi-RDV :
+//    il attend l'appel, il passe DEVANT les NOUVEAU.
+//  - MÛR PAR ANCIENNETÉ (3) : DÉDUIT d'une attente active ancienne ("attend son logo" depuis
+//    ≥ 14 j, cf. 0b) — signal plus mou, sous NO_SHOW, devant NRP_1.
+// Un APPELER sans rien garde le rang ordinaire (5).
+const APPELER_MUR_RANK = 0.5;
 const ANCIENNETE_RANK = 3;
 const ANCIENNETE_SEUIL_JOURS = 14;
 const ANCIENNETE_LISSAGE_MAX = 10; // au plus 10 boostés à la fois (plus vieilles notes d'abord)
@@ -74,6 +76,9 @@ function parisDay(date) {
 
 // Formats attendus. analyze.js les valide déjà en amont ; on re-garde ici contre toute donnée
 // tierce/legacy dans la table partagée (une ligne pourrie ne doit ni crasher, ni piéger un lead).
+// ⚠️ `date_relance` est PARTAGÉE entre deux usages (décision Arthur 2026-07-21, pas de colonne
+// dédiée pour l'instant) : échéance de rappel d'un APPELER, ET jour d'un RDV_PRIS "jour seul"
+// (règle 0a : jour convenu sans heure — rdv_datetime reste null). Le statut du lead départage.
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;          // date_relance
 const ISO_DT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/; // rdv_datetime (heure requise)
 
@@ -265,15 +270,10 @@ function trierFile(leads, now = new Date(), opts = {}) {
     const ra = rankOfLead(a);
     const rb = rankOfLead(b);
     if (ra !== rb) return ra - rb;
-    // Rang MÛR (3) — seul rang non porté par un statut : explicites d'abord (échéance la plus
-    // en retard en premier), puis les attentes actives par ancienneté (plus vieille note d'abord).
-    if (ra === APPELER_MUR_RANK) {
-      const ea = estMurExplicite(a);
-      const eb = estMurExplicite(b);
-      if (ea !== eb) return ea ? -1 : 1;
-      if (ea) return String(a.date_relance).localeCompare(String(b.date_relance));
-      return String(a.note_attente_le || '').localeCompare(String(b.note_attente_le || ''));
-    }
+    // Rappels explicites (0.5) : l'échéance la plus en retard d'abord.
+    if (ra === APPELER_MUR_RANK) return String(a.date_relance).localeCompare(String(b.date_relance));
+    // Ancienneté (3) : la note la plus vieille d'abord.
+    if (ra === ANCIENNETE_RANK) return String(a.note_attente_le || '').localeCompare(String(b.note_attente_le || ''));
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
 

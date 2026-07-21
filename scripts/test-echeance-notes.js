@@ -118,11 +118,11 @@ apres.forEach((l, i) => console.log(`${i + 1}. ${l.id} [${l.statut}]`));
 
 const noms = apres.map((l) => l.id);
 const asserts = [
-  // ORDRE FINAL 2026-07-21 : le mûr explicite est au rang 3, SOUS les NOUVEAU, devant NRP_1.
-  ['le mûr (10/07 échu) derrière NOUVEAU, devant NRP_1', noms.indexOf('NOUVEAU-jamais-contacte') < noms.indexOf('APPELER-echu (note: rappel le 10/07)') && noms.indexOf('APPELER-echu (note: rappel le 10/07)') < noms.indexOf('NRP_1-hier')],
+  // RE-SÉPARATION 2026-07-21 soir : rappel explicite échu = 0.5, DEVANT les NOUVEAU (quasi-RDV).
+  ['le rappel explicite (10/07 échu) DEVANT les NOUVEAU', noms.indexOf('APPELER-echu (note: rappel le 10/07)') < noms.indexOf('NOUVEAU-jamais-contacte')],
   ['NOUVEAU devant l\'APPELER sans échéance', noms.indexOf('NOUVEAU-jamais-contacte') < noms.indexOf('APPELER-sans-echeance (note: doit me rappeler)')],
   ['l\'APPELER de septembre est SORTI de la file du jour', !noms.some((n) => n.startsWith('APPELER-sept'))],
-  ['rang mûr = 3, entre NO_SHOW (2) et NRP_1 (4)', APPELER_MUR_RANK > STATUT_RANK.NO_SHOW && APPELER_MUR_RANK < STATUT_RANK.NRP_1],
+  ['rang explicite = 0.5, entre A_CLOSER (0) et NOUVEAU (1)', APPELER_MUR_RANK > STATUT_RANK.A_CLOSER && APPELER_MUR_RANK < STATUT_RANK.NOUVEAU],
 ];
 let ko2 = 0;
 console.log('');
@@ -169,11 +169,13 @@ const leads2 = [
 const file2 = trierFile(leads2, now);
 const n2 = file2.map((l) => l.id);
 const avantOrdre = (x, y) => n2.indexOf(x) < n2.indexOf(y);
+// RE-SÉPARATION (Arthur 2026-07-21 soir) : rappel explicite = 0.5 (quasi-RDV, DEVANT les
+// NOUVEAU) ; mûr par ancienneté (déduit) = 3 (sous NO_SHOW, devant NRP_1).
 chk('A_CLOSER (0) en tête', n2[0] === 'A_CLOSER-x');
+chk('rappel EXPLICITE (0.5) DEVANT les NOUVEAU', avantOrdre('MUR-explicite', 'NOUVEAU-frais'));
 chk('NOUVEAU (1) < NO_SHOW (2)', avantOrdre('NOUVEAU-frais', 'NO_SHOW-x'));
-chk('NO_SHOW (2) < mûr explicite (3)', avantOrdre('NO_SHOW-x', 'MUR-explicite'));
-chk('mûr explicite < ancienneté (tie-break dans le rang 3)', avantOrdre('MUR-explicite', 'B-tres-vieille-30j'));
-chk('mûrs (3) < NRP_1 (4)', avantOrdre('B-vieille-20j', 'NRP_1-x'));
+chk('NO_SHOW (2) < ancienneté (3)', avantOrdre('NO_SHOW-x', 'B-tres-vieille-30j'));
+chk('ancienneté (3) < NRP_1 (4)', avantOrdre('B-vieille-20j', 'NRP_1-x'));
 chk('NRP_1 (4) < NRP_2 (5)', avantOrdre('NRP_1-x', 'NRP_2-x'));
 chk('NRP_1 (4) < APPELER ordinaire (5)', avantOrdre('NRP_1-x', 'APPELER-ordinaire'));
 chk('APPELER ordinaire (5) < NRP_3 (6)', avantOrdre('APPELER-ordinaire', 'NRP_3-x'));
@@ -196,7 +198,7 @@ const file3 = trierFile([mk('NRP_1-y', 'NRP_1'), ...beaucoup], now);
 const boostes = file3.filter((l) => l.id.startsWith('B-') && file3.indexOf(l) < file3.findIndex((x) => x.id === 'NRP_1-y'));
 chk(`lissage : ${ANCIENNETE_LISSAGE_MAX} boostés max (trouvé ${boostes.length})`, boostes.length === ANCIENNETE_LISSAGE_MAX);
 chk('les 2 plus récents attendent leur tour', !boostes.some((l) => l.id === 'B-10' || l.id === 'B-11'));
-chk('rang mûr = 3 (explicite ET ancienneté)', ANCIENNETE_RANK === 3);
+chk('rangs re-séparés : explicite 0.5, ancienneté 3', require('../src/modules/snapss/trieur').APPELER_MUR_RANK === 0.5 && ANCIENNETE_RANK === 3);
 
 if (ko3) { console.error(`${ko3} assertions ancienneté KO`); process.exit(1); }
 console.log('\nAncienneté : toutes les assertions passent.');
