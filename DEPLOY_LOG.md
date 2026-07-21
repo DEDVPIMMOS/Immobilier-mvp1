@@ -1,3 +1,85 @@
+# DEPLOY_LOG — Session AUTONOME 2026-07-21 (4e vague, nuit) : « ça n'appelle pas les bons leads »
+
+> Autonomie complète (Arthur absent). origin/mvp2 uniquement · 1 tâche = 1 commit+push.
+> Code de Joachim : ZÉRO ligne touchée. Session concurrente détectée en cours de route
+> (commits `1354502`/`af78bf3` sur echeance-notes — complémentaires, aucun conflit).
+
+## Étape 1 — Le rang NRP_1 est-il respecté ? · VÉRIFIÉ, AUCUN BUG DE TRI
+
+- Simulation LECTURE SEULE du trieur réel (`trierFile` sur les 670 leads live scopés) à 8 heures
+  dans les fenêtres resto (10h30, 11h, 14h30, 16h, 17h30) et barber (13h30, 19h, 19h45), pour
+  AUJOURD'HUI et DEMAIN (garde jour neutralisée).
+- **Aujourd'hui : 0 violation de rang.** Aucun NRP_1 in-window ne sort après un NRP_2/NRP_3/APPELER
+  ordinaire du même métier, à aucune heure.
+- **Demain (rang pur) : 0 violation réelle non plus.** Les 50 « anomalies » brutes étaient toutes des
+  NRP_1 resto derrière 2 APPELER resto **rang 0.5** (rappel explicitement demandé, échu/du jour) :
+  Just'ine Petitepatisserie (`date_relance` 2026-07-22) et Mac Burger (2026-07-19 échue) —
+  c'est l'ORDRE FINAL validé par Arthur (0.5 devant tout sauf A_CLOSER), pas un bug.
+  (Le cas Mac Burger — échéance échue qui collait — a été traité en parallèle par la session
+  concurrente : re-lecture de la dernière note CRM, commit `1354502`.)
+- **La vraie cause du symptôme = la garde « appelé aujourd'hui »** (étape 2) : au moment du relevé,
+  **10/10 NRP_1 resto** et **3/9 NRP_1 barber** in-window étaient exclus UNIQUEMENT parce que déjà
+  appelés dans la journée (dernier_appel_at du jour, posés entre 10h59 et 18h34 Paris). Un lead
+  passé NRP_1 CE matin est invisible le reste de la journée : Arthur « voit » un NRP_1 resto du bon
+  métier, mais c'est lui qui l'a appelé le matin même → le sprint enchaîne sur NRP_2/APPELER.
+  Comportement DOCUMENTÉ comme voulu dans le code (anti-harcèlement, re-appelable demain) → pas modifié.
+
+## Étape 2 — Garde « déjà traité aujourd'hui » · AUDITÉ, PAS MODIFIÉ (voulu, à confirmer)
+
+- **Qui pose `dernier_appel_at` (= exclu jusqu'à demain)** : « Répondu » + vocal CR confirmé
+  (`applyLocalScheduling`, TOUJOURS, même WRITE_MODE off) · clic « NRP » (`writeStatut`, en écriture
+  réelle) · « Perdu » · « Suivi fait » (GAGNE) · le dialer. **119 leads** portaient un
+  `dernier_appel_at` du 21/07 au relevé.
+- **« Passer » NE compte PAS comme un vrai appel** : aucune écriture en base. Exclusion uniquement en
+  mémoire de session (`tunnel_passes`, ré-affiché en fin de sprint « reprise », re-proposable après
+  « stop »/« reset »/2 h d'inactivité — TTL session). Au relevé réel : 22 passés en mémoire pour
+  Arthur, 1 et 7 pour les deux autres closers. **Le soupçon « un Passé est exclu toute la journée
+  comme un vrai appel » est FAUX dans le code** — la distinction Passer ≠ appel est déjà propre,
+  rien à corriger.
+
+## Étape 3 — Priorité métier-en-fenêtre à rang égal · FAIT · commit `8ac6d75`
+
+- `trierFile` : à RANG STATUT ÉGAL, un lead dont le métier a une fenêtre stricte OUVERTE à
+  l'instant du tri (resto, coiffeur, institut, retail, garage par nom) passe devant les leads
+  « journée » (tatoueur/coach/autre/null). Jamais entre rangs différents (un NRP_1 autre bat
+  toujours un NRP_2 resto). Hors de toute fenêtre active, ou lead hors de SA fenêtre en sprint
+  forcé → comportement historique (rang puis created_at). Pas de hiérarchie entre deux métiers
+  simultanément en fenêtre (created_at départage).
+- Tests : `scripts/test-fenetre-priorite.js` 9/9 + non-régression (echeance-notes, sprint-filtre,
+  rdv-du, rdv-jour-seul, tunnel-gagne) toutes vertes.
+
+## Étape 4 — Boulangerie par nom · FAIT · commit `dab3662`
+
+- `BOULANGERIE_RE` = `\bboulang\w*|\bfournils?\b|\bpains?\b` (mots-clés d'Arthur), périmètre
+  IDENTIQUE au garage : `metier` autre/null seulement, metier strict toujours prioritaire,
+  garage prioritaire sur nom ambigu. **GARAGE_RE non touché** (consigne).
+- **Validation données réelles : 38 matchs / 670 leads live + 44 / 1000 lignes prospects —
+  0 faux positif applicable.** Le seul match hors-cible (« Chez L'andalou …Pain-Salades ») est
+  `metier=restaurant` → jamais reclassé par construction.
+- Usage : carte tunnel affiche « autre (boulangerie) » / « autre (garage) » (`metierAffiche`) +
+  nouveau filtre `go boulangerie` (alias boulanger/boulangeries). **AUCUNE fenêtre appliquée** :
+  boulangerie reste « journée » (choix conscient antérieur respecté, `CRENEAUX_APPEL.boulangerie`
+  reste inerte).
+- Tests : `scripts/test-boulangerie.js` 34/34.
+
+## À VALIDER AU RETOUR D'ARTHUR (décisions autonomes)
+
+1. **Garde « appelé aujourd'hui » NON modifiée** (étape 2) : c'est ELLE qui explique « ça n'appelle
+   pas les bons leads » — un NRP_1 appelé le matin ne ressort plus de la journée, même revenu dans
+   sa fenêtre l'après-midi. Si tu veux qu'un NRP redevienne appelable le jour même (ex. après N
+   heures, ou seulement pour les NRP_1), dis-le : aujourd'hui c'est volontairement « demain ».
+2. **« Passer » reste hors garde jour** (redevient proposable après stop/reset/2 h) — confirmé
+   comme le comportement du code, laissé tel quel.
+3. **Priorité métier-en-fenêtre appliquée à TOUS les rangs** (y compris 0.5/3/GAGNE), pas seulement
+   aux rangs ordinaires — lecture la plus simple de ta demande « à égalité de statut ».
+4. **Boulangerie sans fenêtre** (mode journée conservé) : si tu veux la vraie fenêtre boulangerie
+   (10h-11h30 · 14h30-16h déjà écrite mais inerte), il suffit de brancher la détection nom dans
+   `creneauxPourLead` — 3 lignes, mais ça restreint ~30 leads aujourd'hui toujours appelables.
+5. **Pas d'inférence resto/coiffeur/institut/retail par nom** (consigne suivie) : noté comme piste,
+   risquée (transforme des leads « toujours appelables » en leads à fenêtre stricte).
+
+---
+
 # DEPLOY_LOG — Session 2026-07-21 (3e vague) : re-séparation des rangs mûrs, RDV à caler au briefing
 
 > Réponses d'Arthur appliquées. origin/mvp2 · 1 point = 1 commit · prod 200 après push.
