@@ -167,12 +167,25 @@ async function syncLeads(closer) {
 
   const mapped = raws.map(mapLead).filter(Boolean);
 
-  // IDs déjà en base → calculer nouveaux vs mis à jour
+  // IDs déjà en base → calculer nouveaux vs mis à jour. COMPTAGE UNIQUEMENT (l'upsert dédoublonne
+  // par snapss_id quoi qu'il arrive). L'ancien .in() unique sur ~1000 UUID dépassait la limite de
+  // requête PostgREST et échouait EN SILENCE (error jamais lu) → existingSet vide → "670 nouveaux"
+  // à tort dans le log. Chunks de 200 + erreurs vérifiées ; un chunk KO → comptage inconnu (null),
+  // jamais un faux chiffre.
   const snapssIds = mapped.map((r) => r.snapss_id);
-  const { data: existing } = await supabase
-    .from('prospects').select('snapss_id').in('snapss_id', snapssIds.slice(0, 1000));
-  const existingSet = new Set((existing || []).map((r) => r.snapss_id));
-  const nouveaux = mapped.filter((r) => !existingSet.has(r.snapss_id)).length;
+  const existingSet = new Set();
+  let comptageOk = true;
+  for (const ids of chunk(snapssIds, 200)) {
+    const { data: existing, error } = await supabase
+      .from('prospects').select('snapss_id').in('snapss_id', ids);
+    if (error) {
+      console.warn(`[SNAPSS-SYNC] comptage nouveaux KO (chunk de ${ids.length}): ${error.message}`);
+      comptageOk = false;
+      break;
+    }
+    for (const r of existing || []) existingSet.add(r.snapss_id);
+  }
+  const nouveaux = comptageOk ? mapped.filter((r) => !existingSet.has(r.snapss_id)).length : null;
 
   // GARDE "local récent gagne" : un lead dont l'action locale (dernier_appel_at) date de moins de
   // PROTECT_RECENT_MIN vient d'être écrit par le tunnel (statut + dernier_appel_at) → le local fait
@@ -200,11 +213,11 @@ async function syncLeads(closer) {
   const result = {
     ok: true,
     total: mapped.length,
-    nouveaux,
-    mis_a_jour: mapped.length - nouveaux,
+    nouveaux, // null = comptage indisponible (jamais un faux chiffre)
+    mis_a_jour: nouveaux === null ? null : mapped.length - nouveaux,
     duree_ms: Date.now() - t0,
   };
-  console.log(`[SNAPSS-SYNC] ✓ ${result.total} leads · ${result.nouveaux} nouveaux · ${result.duree_ms}ms`);
+  console.log(`[SNAPSS-SYNC] ✓ ${result.total} leads · ${nouveaux === null ? '?' : nouveaux} nouveaux · ${result.duree_ms}ms`);
   return result;
 }
 
