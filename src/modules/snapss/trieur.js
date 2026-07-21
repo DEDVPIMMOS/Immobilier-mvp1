@@ -24,21 +24,19 @@ const { rdvEpoch } = require('./rdv-time');
 // Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, segment, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
 
-// File de base — ordre de priorité par statut (index = rang, 0 = plus haut).
-// A_CLOSER = priorité la plus haute dans la file (prêt à signer) — SAUF s'il a un rdv_datetime,
-// auquel cas il se comporte comme RDV_PRIS (interruption à l'heure, voir trierFile).
-// NO_SHOW = client qui avait un rdv et l'a raté → plus chaud qu'un froid : classé juste après
-// NOUVEAU, DEVANT APPELER et les NRP. Il ne bypasse PAS la fenêtre (suit son créneau métier).
-const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 3, NRP_2: 4, APPELER: 5, NRP_3: 6 };
-// APPELER "MÛR" : le prospect a demandé un rappel à une date PRÉCISE (date_relance dictée ou
-// extraite de sa note CRM, cf. echeance-notes.js) et cette date est échue ou aujourd'hui → il
-// attend l'appel : prioritaire, juste derrière A_CLOSER, DEVANT les NOUVEAU. Un APPELER sans
-// échéance datable garde le rang APPELER normal (5) et le défaut +7 j.
-const APPELER_MUR_RANK = 0.5;
-// APPELER "MÛR PAR ANCIENNETÉ" : pas d'échéance dans le texte mais une ATTENTE en cours
-// ("il attend que…", "doit me rappeler") dont la note a ≥ 14 jours (seuil validé sur la
-// distribution réelle : médiane 16 j). Sous les NOUVEAU, devant NO_SHOW/NRP. Voir echeance-notes.
-const ANCIENNETE_RANK = 1.5;
+// File de base — ORDRE FINAL (Arthur 2026-07-21, appliqué dans tout le trieur) :
+//   A_CLOSER 0 (bypass fenêtre) · RDV_PRIS géré à part par leur heure (interruptions) ·
+//   NOUVEAU 1 · NO_SHOW 2 · APPELER MÛRS 3 (échéance échue OU vraie attente active ancienne) ·
+//   NRP_1 4 · NRP_2 ET APPELER ordinaires 5 · NRP_3 6.
+// Tout reste soumis à la fenêtre horaire métier (sauf A_CLOSER et métiers "journée").
+const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 4, NRP_2: 5, APPELER: 5, NRP_3: 6 };
+// APPELER "MÛR" (rang 3, sous NO_SHOW, devant NRP_1) — deux voies, MÊME rang :
+//  - échéance EXPLICITE échue/aujourd'hui (date_relance dictée ou extraite de la note) ;
+//  - vraie ATTENTE ACTIVE ancienne (0b : "attend que son graphiste…", note ≥ 14 j).
+// Tie-break dans le rang 3 : explicites d'abord (le prospect a demandé CETTE date), puis
+// ancienneté (plus vieille note d'abord). Un APPELER sans rien garde le rang ordinaire (5).
+const APPELER_MUR_RANK = 3;
+const ANCIENNETE_RANK = 3;
 const ANCIENNETE_SEUIL_JOURS = 14;
 const ANCIENNETE_LISSAGE_MAX = 10; // au plus 10 boostés à la fois (plus vieilles notes d'abord)
 const BASE_STATUTS = Object.keys(STATUT_RANK);
@@ -256,9 +254,10 @@ function trierFile(leads, now = new Date(), opts = {}) {
   anciensCandidats.sort((a, b) => String(a.note_attente_le).localeCompare(String(b.note_attente_le)));
   const boostesAnciennete = new Set(anciensCandidats.slice(0, ANCIENNETE_LISSAGE_MAX).map((l) => l.id));
 
+  const estMurExplicite = (lead) => lead.statut === 'APPELER' && dateRelanceValide(lead.date_relance)
+    && String(lead.date_relance).slice(0, 10) <= today;
   const rankOfLead = (lead) => {
-    if (lead.statut === 'APPELER' && dateRelanceValide(lead.date_relance)
-      && String(lead.date_relance).slice(0, 10) <= today) return APPELER_MUR_RANK;
+    if (estMurExplicite(lead)) return APPELER_MUR_RANK;
     if (boostesAnciennete.has(lead.id)) return ANCIENNETE_RANK;
     return rankOf(lead.statut);
   };
@@ -266,8 +265,15 @@ function trierFile(leads, now = new Date(), opts = {}) {
     const ra = rankOfLead(a);
     const rb = rankOfLead(b);
     if (ra !== rb) return ra - rb;
-    // Dans le groupe ancienneté : la note la plus vieille d'abord (pas created_at).
-    if (ra === ANCIENNETE_RANK) return String(a.note_attente_le || '').localeCompare(String(b.note_attente_le || ''));
+    // Rang MÛR (3) — seul rang non porté par un statut : explicites d'abord (échéance la plus
+    // en retard en premier), puis les attentes actives par ancienneté (plus vieille note d'abord).
+    if (ra === APPELER_MUR_RANK) {
+      const ea = estMurExplicite(a);
+      const eb = estMurExplicite(b);
+      if (ea !== eb) return ea ? -1 : 1;
+      if (ea) return String(a.date_relance).localeCompare(String(b.date_relance));
+      return String(a.note_attente_le || '').localeCompare(String(b.note_attente_le || ''));
+    }
     return String(a.created_at || '').localeCompare(String(b.created_at || ''));
   });
 
@@ -315,6 +321,10 @@ async function refreshCache(closer) {
     const entry = { leads, at: Date.now(), scoped, count: leads.length };
     _cacheByCloser.set(bucket, entry);
     console.log(`[trieur] cache[${bucket}] — ${leads.length} leads live${scoped ? '' : ' (⚠️ snapshot vide → file vide, fail-closed)'}`);
+    // Mesure du gating date_relance (tâche 3) : les APPELER SANS date_relance restent INCLUS au
+    // rang ordinaire (jamais exclus faute de donnée) — ce warning compte combien il en manque.
+    const appelerSansDate = leads.filter((l) => l && l.statut === 'APPELER' && !l.date_relance).length;
+    if (appelerSansDate) console.warn(`[trieur] ${appelerSansDate} APPELER sans date_relance [${bucket}] — inclus au rang ordinaire (mesure, pas d'exclusion)`);
     // Échéances de rappel des APPELER (notes CRM) : passe async NON bloquante — le premier "go"
     // n'attend pas 40 GET /leads/:id. Les échéances extraites patchent le cache au fil de l'eau.
     runExtractionPass(closer, leads, (leadId, patch) => patchCacheLead(closer, leadId, patch))

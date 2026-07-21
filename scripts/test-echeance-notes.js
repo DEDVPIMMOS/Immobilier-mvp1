@@ -118,10 +118,11 @@ apres.forEach((l, i) => console.log(`${i + 1}. ${l.id} [${l.statut}]`));
 
 const noms = apres.map((l) => l.id);
 const asserts = [
-  ['le mûr (10/07 échu) passe en tête, devant NOUVEAU', noms[0] === 'APPELER-echu (note: rappel le 10/07)'],
+  // ORDRE FINAL 2026-07-21 : le mûr explicite est au rang 3, SOUS les NOUVEAU, devant NRP_1.
+  ['le mûr (10/07 échu) derrière NOUVEAU, devant NRP_1', noms.indexOf('NOUVEAU-jamais-contacte') < noms.indexOf('APPELER-echu (note: rappel le 10/07)') && noms.indexOf('APPELER-echu (note: rappel le 10/07)') < noms.indexOf('NRP_1-hier')],
   ['NOUVEAU devant l\'APPELER sans échéance', noms.indexOf('NOUVEAU-jamais-contacte') < noms.indexOf('APPELER-sans-echeance (note: doit me rappeler)')],
   ['l\'APPELER de septembre est SORTI de la file du jour', !noms.some((n) => n.startsWith('APPELER-sept'))],
-  ['rang mûr entre A_CLOSER et NOUVEAU', APPELER_MUR_RANK > STATUT_RANK.A_CLOSER && APPELER_MUR_RANK < STATUT_RANK.NOUVEAU],
+  ['rang mûr = 3, entre NO_SHOW (2) et NRP_1 (4)', APPELER_MUR_RANK > STATUT_RANK.NO_SHOW && APPELER_MUR_RANK < STATUT_RANK.NRP_1],
 ];
 let ko2 = 0;
 console.log('');
@@ -149,23 +150,45 @@ for (const c of ['vraiment pas chaud', 'En vacance, en a marre d\'être dérange
   chk(`PAS boosté (négatif): "${c}"`, !ATTENTE_RE.test(foldT(c)));
 }
 
-console.log('\n--- tri avec ancienneté (2026-07-15) ---');
+console.log('\n--- tri : ORDRE FINAL (Arthur 2026-07-21) ---');
 const mkA = (id, extra = {}) => mk(id, 'APPELER', extra);
+// NOUVEAU < NO_SHOW < APPELER mûr < NRP_1 < (NRP_2 / APPELER ordinaire) < NRP_3 — même métier, in-window.
 const leads2 = [
-  mk('NOUVEAU-frais', 'NOUVEAU'),
+  mk('NRP_3-x', 'NRP_3'),
+  mkA('APPELER-ordinaire', {}),
+  mk('NRP_2-x', 'NRP_2'),
   mk('NRP_1-x', 'NRP_1'),
   mkA('B-vieille-20j', { note_attente_le: '2026-06-25' }),
-  mkA('B-fraiche-5j', { note_attente_le: '2026-07-10' }),   // < 14 j → pas boosté
+  mkA('B-fraiche-5j', { note_attente_le: '2026-07-10' }),   // < 14 j → pas boostée
   mkA('B-tres-vieille-30j', { note_attente_le: '2026-06-15' }),
-  mkA('MUR-explicite', { date_relance: '2026-07-10' }),      // rang 0.5, devant tout
+  mkA('MUR-explicite', { date_relance: '2026-07-10' }),      // échéance échue → rang 3
+  mk('NO_SHOW-x', 'NO_SHOW'),
+  mk('NOUVEAU-frais', 'NOUVEAU'),
+  mk('A_CLOSER-x', 'A_CLOSER'),
 ];
 const file2 = trierFile(leads2, now);
 const n2 = file2.map((l) => l.id);
-chk('mûr explicite (0.5) en tête', n2[0] === 'MUR-explicite');
-chk('NOUVEAU (1) devant les mûrs par ancienneté (1.5)', n2.indexOf('NOUVEAU-frais') < n2.indexOf('B-tres-vieille-30j'));
-chk('ancienneté devant NRP_1', n2.indexOf('B-tres-vieille-30j') < n2.indexOf('NRP_1-x'));
-chk('plus vieille note d\'abord dans le groupe', n2.indexOf('B-tres-vieille-30j') < n2.indexOf('B-vieille-20j'));
-chk('note < 14 j PAS boostée (reste rang APPELER, derrière NRP_1)', n2.indexOf('B-fraiche-5j') > n2.indexOf('NRP_1-x'));
+const avantOrdre = (x, y) => n2.indexOf(x) < n2.indexOf(y);
+chk('A_CLOSER (0) en tête', n2[0] === 'A_CLOSER-x');
+chk('NOUVEAU (1) < NO_SHOW (2)', avantOrdre('NOUVEAU-frais', 'NO_SHOW-x'));
+chk('NO_SHOW (2) < mûr explicite (3)', avantOrdre('NO_SHOW-x', 'MUR-explicite'));
+chk('mûr explicite < ancienneté (tie-break dans le rang 3)', avantOrdre('MUR-explicite', 'B-tres-vieille-30j'));
+chk('mûrs (3) < NRP_1 (4)', avantOrdre('B-vieille-20j', 'NRP_1-x'));
+chk('NRP_1 (4) < NRP_2 (5)', avantOrdre('NRP_1-x', 'NRP_2-x'));
+chk('NRP_1 (4) < APPELER ordinaire (5)', avantOrdre('NRP_1-x', 'APPELER-ordinaire'));
+chk('APPELER ordinaire (5) < NRP_3 (6)', avantOrdre('APPELER-ordinaire', 'NRP_3-x'));
+chk('plus vieille note d\'abord dans les anciennetés', avantOrdre('B-tres-vieille-30j', 'B-vieille-20j'));
+chk('note < 14 j PAS boostée (rang 5, derrière NRP_1)', avantOrdre('NRP_1-x', 'B-fraiche-5j'));
+
+console.log('\n--- gating date_relance (tâche 3) ---');
+const gating = trierFile([
+  mkA('GATE-future', { date_relance: '2026-09-01' }),   // future → en réserve, ABSENT
+  mkA('GATE-echue', { date_relance: '2026-07-10' }),    // échue → présent, rang mûr
+  mkA('GATE-sans-date', {}),                            // null → INCLUS par défaut (rang 5)
+], now).map((l) => l.id);
+chk('date_relance FUTURE → absent (en réserve jusqu\'à sa date)', !gating.includes('GATE-future'));
+chk('date_relance échue → présent (rang mûr)', gating.includes('GATE-echue'));
+chk('sans date_relance → INCLUS (jamais exclu faute de donnée)', gating.includes('GATE-sans-date'));
 
 // Lissage : 12 candidats vieux → seulement 10 boostés, les 10 plus vieux.
 const beaucoup = Array.from({ length: 12 }, (_, i) => mkA(`B-${i}`, { note_attente_le: `2026-06-${String(10 + i).padStart(2, '0')}` }));
@@ -173,7 +196,7 @@ const file3 = trierFile([mk('NRP_1-y', 'NRP_1'), ...beaucoup], now);
 const boostes = file3.filter((l) => l.id.startsWith('B-') && file3.indexOf(l) < file3.findIndex((x) => x.id === 'NRP_1-y'));
 chk(`lissage : ${ANCIENNETE_LISSAGE_MAX} boostés max (trouvé ${boostes.length})`, boostes.length === ANCIENNETE_LISSAGE_MAX);
 chk('les 2 plus récents attendent leur tour', !boostes.some((l) => l.id === 'B-10' || l.id === 'B-11'));
-chk('rang ancienneté = 1.5', ANCIENNETE_RANK === 1.5);
+chk('rang mûr = 3 (explicite ET ancienneté)', ANCIENNETE_RANK === 3);
 
 if (ko3) { console.error(`${ko3} assertions ancienneté KO`); process.exit(1); }
 console.log('\nAncienneté : toutes les assertions passent.');
