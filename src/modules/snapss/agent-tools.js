@@ -138,11 +138,25 @@ const TOOLS_SPEC = [
 
 // ------------------------------------------------------------------ résolution de lead
 
-/** Essaie toutes les découpes « nom | entreprise » (mécanique cr-libre) et garde le meilleur rang. */
+/**
+ * Résolution SOUPLE d'une saisie libre (« Ilias », « André de Barbercheap », entreprise seule…).
+ * 1) matchProspect (matcher du CR : entreprise OU contact, sous-chaîne compacte, resync auto) —
+ *    couvre l'entreprise seule, que resolveLead rejette quand un contact existe en base.
+ * 2) repli : toutes les découpes « nom | entreprise » via resolveLead (tolérant typo/Levenshtein).
+ */
 async function resolveLeadSouple(input, closer) {
+  const saisie = String(input || '').trim();
+  if (!saisie) return { status: 'none', matches: [] };
+
+  try {
+    const { matchProspect } = require('./matching');
+    const m = await matchProspect({ societe: saisie, lead_evoque: saisie }, closer);
+    if (m.status === 'unique') return { status: 'exact', matches: m.matches };
+    if (m.status === 'multiple') return { status: 'multiple', matches: m.matches };
+  } catch (e) { console.warn('[agent-tools] matchProspect KO:', e.message); }
+
   const { resolveLead } = require('./redaction-command');
-  const tokens = String(input || '').trim().split(/\s+/).filter(Boolean);
-  if (!tokens.length) return { status: 'none', matches: [] };
+  const tokens = saisie.split(/\s+/).filter(Boolean);
   const RANG = { none: 0, multiple: 1, propose: 2, exact: 3 };
   let best = { status: 'none', matches: [] };
   for (let i = 0; i <= tokens.length; i++) {
@@ -255,7 +269,9 @@ async function executeTool(name, args, ctx) {
     }
 
     case 'chercher_lead': {
-      const data = await chercherLeadData(a.nom_ou_entreprise, closer);
+      // Tolérance d'arguments : le 70b varie parfois le nom du champ — on ne perd pas le tour pour ça.
+      const cible = a.nom_ou_entreprise || a.lead_name || a.lead_nom || a.nom || a.lead || a.entreprise || a.query || '';
+      const data = await chercherLeadData(cible, closer);
       return { toLLM: JSON.stringify(data), terminal: false };
     }
 
@@ -340,10 +356,22 @@ function formatFiche(f) {
 async function proposerEcritureCrm(from, a, closer) {
   if (!a.statut && !a.note) return { toLLM: 'Rien à écrire (ni statut ni note). Suggère en texte à la place.', terminal: false };
   if (a.statut && !STATUTS.includes(a.statut)) return { toLLM: `Statut invalide : ${a.statut}. Statuts valides : ${STATUTS.join(', ')}.`, terminal: false };
+
+  // lead_id = uuid interne attendu ; si l'agent passe un NOM, on le résout (exact/unique seulement —
+  // un match ambigu ne déclenche jamais une proposition d'écriture sur le mauvais lead).
+  let leadId = String(a.lead_id || '').trim();
+  if (leadId && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(leadId)) {
+    const r = await resolveLeadSouple(leadId, closer);
+    if (r.status === 'exact' && r.matches.length === 1) leadId = r.matches[0].id;
+    else if (r.status === 'multiple') return { toLLM: `Plusieurs leads possibles pour « ${a.lead_id} » : ${r.matches.slice(0, 5).map((m) => m.nom_entreprise).join(' ; ')}. Demande au closer lequel.`, terminal: false };
+    else if (r.status === 'propose' && r.matches.length === 1) return { toLLM: `Match approximatif : « ${r.matches[0].nom_entreprise} » (id ${r.matches[0].id}). Vérifie avec le closer que c'est bien lui avant de rappeler cet outil avec cet id.`, terminal: false };
+    else return { toLLM: `Aucun lead trouvé pour « ${a.lead_id} ». Appelle chercher_lead d'abord.`, terminal: false };
+  }
+
   const { data } = await supabase
     .from('prospects')
     .select('id, snapss_id, nom_entreprise, nom_contact, statut')
-    .eq('id', String(a.lead_id || ''))
+    .eq('id', leadId)
     .maybeSingle();
   if (!data) return { toLLM: 'lead_id inconnu. Appelle chercher_lead d\'abord et utilise son champ id.', terminal: false };
 
