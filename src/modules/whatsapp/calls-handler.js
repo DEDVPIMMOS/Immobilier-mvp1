@@ -119,13 +119,31 @@ async function handleCallAudio(msg) {
     // nouveau_cr (ou transcription/interpretation KO) → flux CR normal ci-dessous
   }
 
+  // ⭐ PIVOT AGENT (2026-07-24, IMMOS_AGENT=on — défaut off) : vocal HORS SPRINT et hors
+  // confirmation → transcrit UNE fois puis passé en TEXTE à l'agent qui décide (récit d'appel →
+  // outil traiter_compte_rendu = pipeline CR historique SANS re-transcription ; question/consigne
+  // → réponse directe). Sprint actif (session.tunnel) ou confirmation en cours : rien ne change.
+  // Transcription ou agent KO → chemin CR historique ci-dessous (le vocal n'est jamais perdu).
+  let preTr = null;
+  const { agentEnabled, handleAgentTranscript } = require('../snapss/agent');
+  if (agentEnabled() && !session.tunnel && !pending) {
+    try {
+      preTr = await transcribeAudio(buffer, mimeType);
+      const raw = preTr && preTr.transcript_raw ? preTr.transcript_raw.trim() : '';
+      if (raw && await handleAgentTranscript(from, raw, { buffer, msgId: msg.id, mimeType, pretranscribed: preTr })) return true;
+    } catch (e) {
+      console.warn('[calls-handler] pré-transcription agent KO → CR historique:', e.message);
+      preTr = null;
+    }
+  }
+
   // Nouveau CR : on repart de zero. Abandonne toute confirmation en cours.
   session.state = 'idle';
   delete session.pending_call;
 
   let result;
   try {
-    result = await processCall(buffer, msg.id, mimeType);
+    result = await processCall(buffer, msg.id, mimeType, preTr || undefined);
   } catch (err) {
     console.error('[calls-handler] Pipeline failed:', err.message);
     await saveSession(from, session);

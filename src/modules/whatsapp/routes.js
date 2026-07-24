@@ -534,6 +534,17 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (session.state === 'attente_retouche_redaction') {
           if (await handleRedactionRetouche(from, cleaned)) return;
         }
+        // ⭐ PIVOT AGENT (2026-07-24, flag IMMOS_AGENT=on — défaut off = cascade historique
+        // intacte) : l'agent conversationnel (snapss/agent.js, Groq 70b + outils) prend TOUT le
+        // texte en repos — il remplace l'assistant à intents et le fallback « J'ai pas capté »
+        // plus bas. Les handlers AU-DESSUS gardent la main (commandes exactes recap/cr/go/stop à
+        // zéro latence, flux en cours) ; la salutation pure est re-déléguée à rdv-greeting par
+        // l'agent lui-même ; l'état agent_confirm_crm (confirmation d'écriture CRM proposée par
+        // l'agent) est possédé par l'agent, d'où le placement AVANT le catch-all « état actif ».
+        {
+          const { handleAgentText } = require('../snapss/agent');
+          if (await handleAgentText(from, cleaned)) return;
+        }
         // Si état actif → pas de pré-filtre, on respecte le flow
         if (session.state && session.state !== 'idle') {
           await handleTextMessage(from, textBody);

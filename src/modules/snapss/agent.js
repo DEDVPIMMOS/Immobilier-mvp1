@@ -41,6 +41,13 @@ const _inFlight = new Set();
  */
 async function handleAgentText(from, text) {
   if (!agentEnabled()) return false;
+  // Salutation PURE (« bonjour immos ») → briefing RDV déterministe existant (rdv-greeting),
+  // pas l'agent : format identique, zéro latence. GREETING_RE est ancrée ^…$, tout message
+  // plus riche (« bonjour, il en est où Ilias ? ») revient à l'agent.
+  try {
+    const { GREETING_RE } = require('./rdv-greeting');
+    if (GREETING_RE.test(String(text || '').trim())) return false;
+  } catch { /* rdv-greeting absent → l'agent prend */ }
   const session = await getSession(from);
   if (!AGENT_STATES.includes(session.state)) return false; // flux existant en cours → cascade legacy
 
