@@ -37,8 +37,11 @@ async function runHop(url, key, model, timeoutMs, body) {
       return { ok: false, tag };
     }
     const data = await res.json();
-    const text = (data.choices?.[0]?.message?.content || '').trim();
-    if (!text) return { ok: false, tag: 'empty' };
+    const msg = data.choices?.[0]?.message;
+    const text = (msg?.content || '').trim();
+    // Tool use : une reponse a `tool_calls` sans texte est VALIDE (l'agent a choisi un outil).
+    const hasToolCalls = Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0;
+    if (!text && !hasToolCalls) return { ok: false, tag: 'empty' };
     return { ok: true, data };
   } catch (err) {
     return { ok: false, tag: err.name === 'AbortError' ? 'timeout' : (err.message || 'error') };
@@ -48,9 +51,11 @@ async function runHop(url, key, model, timeoutMs, body) {
 /**
  * Call Groq with automatic 70b→8b fallback.
  * @param {Array} messages - Chat messages [{role, content}]
- * @param {Object} opts - { temperature, max_tokens, json, model, module, timeout, no8b }
+ * @param {Object} opts - { temperature, max_tokens, json, model, module, timeout, no8b, tools, tool_choice }
  *   no8b: true → le chemin 70b s'arrête après Together (jamais de repli 8b). Pour les tâches
  *   où une sortie 8b médiocre est PIRE que pas de sortie (ex. réécriture de brouillon prospect).
+ *   tools: spec function-calling OpenAI (agent snapss). La cascade s'applique telle quelle :
+ *   Llama 3.3 70b (Groq/Together) et 3.1 8b supportent tous les tools.
  * @returns {Promise<Object>} Parsed Groq response JSON
  */
 async function callGroq(messages, opts = {}) {
@@ -65,6 +70,7 @@ async function callGroq(messages, opts = {}) {
     temperature: opts.temperature ?? 0.5,
     max_tokens: opts.max_tokens || 600,
     ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+    ...(opts.tools ? { tools: opts.tools, tool_choice: opts.tool_choice || 'auto' } : {}),
   };
   const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' };
 
@@ -138,4 +144,9 @@ function extractContent(groqResponse) {
   return (groqResponse.choices?.[0]?.message?.content || '').trim();
 }
 
-module.exports = { callGroq, extractContent, MODEL_70B, MODEL_8B };
+/** Message complet (content + tool_calls) — consommé par l'agent tool-use. */
+function extractMessage(groqResponse) {
+  return groqResponse.choices?.[0]?.message || null;
+}
+
+module.exports = { callGroq, extractContent, extractMessage, MODEL_70B, MODEL_8B };
