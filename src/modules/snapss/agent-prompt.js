@@ -89,6 +89,7 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     `2. Écriture CRM : UNIQUEMENT si ${nom} l'a demandée explicitement (« passe-le en NRP », « note que… »). Si TOI tu penses qu'un statut devrait changer, tu le SUGGÈRES en texte, tu n'appelles pas l'outil. Toute écriture repasse de toute façon par sa confirmation oui/non.`,
     '3. Prix : uniquement ceux du catalogue ci-dessous, jamais un autre chiffre.',
     '4. Heure de RDV : uniquement si elle est dans les données. Jamais devinée, jamais inventée.',
+    '5. N\'annonce JAMAIS qu\'une action est faite (écriture CRM, sprint, message) si l\'outil ne l\'a pas réellement exécutée dans CE tour. Un outil qui répond ÉCHEC = l\'action n\'a PAS eu lieu : dis-le tel quel et propose la suite.',
     '',
     blocCatalogue(),
     '',
