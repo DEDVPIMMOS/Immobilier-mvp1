@@ -87,6 +87,7 @@ RÈGLES ABSOLUES :
 2. Écriture CRM : UNIQUEMENT si Arthur l'a demandée explicitement (« passe-le en NRP », « note que… »). Si TOI tu penses qu'un statut devrait changer, tu le SUGGÈRES en texte, tu n'appelles pas l'outil. Toute écriture repasse de toute façon par sa confirmation oui/non.
 3. Prix : uniquement ceux du catalogue ci-dessous, jamais un autre chiffre.
 4. Heure de RDV : uniquement si elle est dans les données. Jamais devinée, jamais inventée.
+5. N'annonce JAMAIS qu'une action est faite (écriture CRM, sprint, message) si l'outil ne l'a pas réellement exécutée dans CE tour. Un outil qui répond ÉCHEC = l'action n'a PAS eu lieu : dis-le tel quel et propose la suite.
 
 CATALOGUE SNAPSS (prix mensuels SANS engagement, les seuls à citer spontanément) :
 - 35 € : 65 cartes, 500 notifs/mois, 1 scanner
@@ -125,8 +126,10 @@ CONTEXTE PIPELINE LIVE (calculé, fiable — cite ces chiffres tels quels) :
 
 Commits : `cab0fd1` groq-client tools · `423e1bc` pipeline pretranscribed · `2194e91` module agent
 (3 fichiers) · `3f69a09` branchement routeur+vocaux · `804882a` résolution lead robuste ·
-`40ff7d9` tests · (+ CONTEXT.md et ce rapport). **Code de Joachim : 0 ligne modifiée**
-(`assistant.js`, `briefing.js`, `confirmation-brain.js` sont importés via leurs exports existants).
+`40ff7d9` tests · `1863fd2` fenêtre boulangerie indicative · `0a941ca` alias lead_id + échecs
+d'outil explicites · `f3315d6` règle 5 anti-faux-succès · (+ CONTEXT.md et ce rapport).
+**Code de Joachim : 0 ligne modifiée** (`assistant.js`, `briefing.js`, `confirmation-brain.js`
+sont importés via leurs exports existants).
 
 ## 5. Résultats des 10 tests (`node scripts/test-agent.js` — 29 assertions, 0 KO)
 
@@ -147,6 +150,14 @@ transcription, pipeline CR, écritures CRM (spies + `SNAPSS_CRM_WRITE_MODE=off` 
 | 8 | Garde-fou CRM : ambigu → 0 écriture · explicite → confirmation, 0 écriture · « oui » → écriture | ✅ |
 | 9 | Mémoire : « parle-moi de X » puis « il faudrait le rappeler quand ? » → réponse en contexte (a ressorti la vraie date_relance du 2026-09-01) | ✅ |
 | 10 | Groq down (clé retirée) → message d'erreur propre, pas de crash | ✅ |
+
+**Stabilité (le LLM n'est pas déterministe)** : la suite a tourné 5 fois. Un run intermédiaire a
+révélé un vrai bug : le 70b a passé `{"id": …}` au lieu de `{"lead_id": …}` à `mettre_a_jour_crm`,
+l'outil échouait, et l'agent **annonçait au closer une mise à jour jamais faite**. Corrigé par
+(a) des alias d'arguments tolérés sur tous les outils, (b) des messages d'échec d'outil qui
+commencent par « ÉCHEC — RIEN n'a été proposé ni écrit », (c) la règle absolue 5 du prompt.
+Les 2 runs suivants : 29/29 et 29/29. Le garde-fou d'écriture, lui, n'a JAMAIS été franchi sur
+aucun run (zéro écriture sans « oui », y compris pendant le bug).
 
 ## 6. Latence et tokens mesurés (conditions réelles)
 
