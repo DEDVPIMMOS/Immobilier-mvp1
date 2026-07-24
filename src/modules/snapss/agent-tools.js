@@ -357,15 +357,18 @@ async function proposerEcritureCrm(from, a, closer) {
   if (!a.statut && !a.note) return { toLLM: 'Rien à écrire (ni statut ni note). Suggère en texte à la place.', terminal: false };
   if (a.statut && !STATUTS.includes(a.statut)) return { toLLM: `Statut invalide : ${a.statut}. Statuts valides : ${STATUTS.join(', ')}.`, terminal: false };
 
-  // lead_id = uuid interne attendu ; si l'agent passe un NOM, on le résout (exact/unique seulement —
-  // un match ambigu ne déclenche jamais une proposition d'écriture sur le mauvais lead).
-  let leadId = String(a.lead_id || '').trim();
+  // lead_id = uuid interne attendu (alias tolérés : le 70b varie le nom du champ) ; si l'agent
+  // passe un NOM, on le résout (exact/unique seulement — un match ambigu ne déclenche jamais une
+  // proposition d'écriture sur le mauvais lead). Tout échec ici = RIEN n'est proposé ni écrit,
+  // et le message le dit explicitement pour que l'agent n'annonce jamais un faux succès.
+  const ECHEC = 'ÉCHEC — RIEN n\'a été proposé ni écrit au CRM. N\'annonce PAS de mise à jour. ';
+  let leadId = String(a.lead_id || a.id || a.prospect_id || a.lead || '').trim();
   if (leadId && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(leadId)) {
     const r = await resolveLeadSouple(leadId, closer);
     if (r.status === 'exact' && r.matches.length === 1) leadId = r.matches[0].id;
-    else if (r.status === 'multiple') return { toLLM: `Plusieurs leads possibles pour « ${a.lead_id} » : ${r.matches.slice(0, 5).map((m) => m.nom_entreprise).join(' ; ')}. Demande au closer lequel.`, terminal: false };
-    else if (r.status === 'propose' && r.matches.length === 1) return { toLLM: `Match approximatif : « ${r.matches[0].nom_entreprise} » (id ${r.matches[0].id}). Vérifie avec le closer que c'est bien lui avant de rappeler cet outil avec cet id.`, terminal: false };
-    else return { toLLM: `Aucun lead trouvé pour « ${a.lead_id} ». Appelle chercher_lead d'abord.`, terminal: false };
+    else if (r.status === 'multiple') return { toLLM: `${ECHEC}Plusieurs leads possibles pour « ${leadId} » : ${r.matches.slice(0, 5).map((m) => m.nom_entreprise).join(' ; ')}. Demande au closer lequel.`, terminal: false };
+    else if (r.status === 'propose' && r.matches.length === 1) return { toLLM: `${ECHEC}Match approximatif : « ${r.matches[0].nom_entreprise} » (id ${r.matches[0].id}). Vérifie avec le closer que c'est bien lui avant de rappeler cet outil avec cet id.`, terminal: false };
+    else return { toLLM: `${ECHEC}Aucun lead trouvé pour « ${leadId} ». Appelle chercher_lead d'abord et rappelle cet outil avec son champ id.`, terminal: false };
   }
 
   const { data } = await supabase
@@ -373,7 +376,7 @@ async function proposerEcritureCrm(from, a, closer) {
     .select('id, snapss_id, nom_entreprise, nom_contact, statut')
     .eq('id', leadId)
     .maybeSingle();
-  if (!data) return { toLLM: 'lead_id inconnu. Appelle chercher_lead d\'abord et utilise son champ id.', terminal: false };
+  if (!data) return { toLLM: `${ECHEC}lead_id inconnu. Appelle chercher_lead d'abord et utilise son champ id.`, terminal: false };
 
   const session = await getSession(from);
   session.state = 'agent_confirm_crm';
