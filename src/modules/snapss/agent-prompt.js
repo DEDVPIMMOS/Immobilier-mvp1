@@ -56,7 +56,7 @@ function blocCatalogue() {
 }
 
 function blocFenetres() {
-  return `FENÊTRES D'APPEL (heure de Paris) : ${catalog.libelleCreneaux()}. Garage (détecté au nom) : 18h-20h. A_CLOSER : appelable à toute heure.`;
+  return `FENÊTRES D'APPEL (heure de Paris) : ${catalog.libelleCreneaux()}. Garage (détecté au nom) : 18h-20h. A_CLOSER : appelable à toute heure. NB : la fenêtre boulangerie est INDICATIVE — le trieur les traite « appelables en journée » (fenêtre volontairement inerte, ne dis jamais qu'une boulangerie est hors créneau).`;
 }
 
 const BLOC_STATUTS = 'STATUTS PIPELINE (codes machine) : NOUVEAU → APPELER → NRP_1/2/3 (tentatives sans réponse) → RDV_PRIS → NO_SHOW → DEMO_FAITE → A_CLOSER → GAGNE / PERDU. Segment « Gratuit + carte » = CB déjà ajoutée = haute intention.';
