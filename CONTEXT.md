@@ -212,6 +212,36 @@ Mise à jour : Snapss a commencé à remplir `rdvAt`. Relevé du 2026-07-13 : **
 
 -----
 
+## 5ter. PIVOT AGENT CONVERSATIONNEL (2026-07-24, flag `IMMOS_AGENT`) — IMPLÉMENTÉ, OFF PAR DÉFAUT
+
+**L'agent EST ImmOS** : tout texte libre (et vocal hors sprint) passe par un LLM 70b avec **tools**
+qui décide — répondre, ou appeler un outil. Modules : `snapss/agent.js` (boucle tool-use, mémoire
+5 échanges en session, anti-réentrance), `agent-tools.js` (9 outils encapsulant l'existant),
+`agent-prompt.js` (prompt système + digest pipeline caché 3 min/closer via les briques exportées
+de Joachim). `groq-client` supporte `opts.tools` (cascade 70b→Together→8b inchangée, vérifiée en
+réel : les 429 Groq basculent sur Together sans dégât).
+
+- **Flag `IMMOS_AGENT`** : `off` (défaut) = cascade historique STRICTEMENT identique · `on` =
+  l'agent remplace l'assistant à intents + le fallback « J'ai pas capté ». À activer sur Railway.
+- **Courts-circuits SANS LLM (inchangés)** : boutons, états de flux en cours (tunnel, rédaction,
+  `attente_confirmation_lead`), vocaux de sprint, salutation pure (rdv-greeting), commandes exactes
+  `recap/promo`, `cr`, `go/stop/reset` (fast-path regex conservé : zéro latence, même résultat).
+- **Vocal hors sprint** : transcrit UNE fois → texte à l'agent → récit d'appel = outil
+  `traiter_compte_rendu` (pipeline CR historique via `processCall(..., pretranscribed)`, pas de
+  re-transcription) ; question = réponse directe. LLM down → repli CR historique, vocal jamais perdu.
+- **Garde-fou CRM CÔTÉ CODE** : `mettre_a_jour_crm` n'écrit RIEN — il arme `agent_confirm_crm`
+  (TTL 10 min) ; seul le « oui » du closer, traité en déterministe AVANT tout LLM (`agent.js`),
+  écrit (writeStatut/postLeadNote, toujours sous `SNAPSS_CRM_WRITE_MODE`). Match ambigu → jamais
+  de proposition d'écriture.
+- **Mesures (test réel 2026-07-24)** : latence 0,6 s texte libre · ~2 s sprint NL · ~3 s question
+  lead avec fetch · prompt ~2 500 tokens/appel (max ~3 350, outils + digest + historique inclus).
+  Test : `node scripts/test-agent.js` (29 assertions).
+- **Redondants en mode agent (code CONSERVÉ, décision Arthur en attente)** : `assistant.js`
+  (routeur 8b + intents brief/nouveaux/stats/fiche/libre) et le fallback neutre de `routes.js` ne
+  sont plus atteints quand le flag est `on`. Ne rien supprimer tant que le flag n'est pas définitif.
+
+-----
+
 ## 6. Schéma Supabase
 
 **Tables ACTIVES Snapss** (`db/migrations/020_calls.sql`) :
