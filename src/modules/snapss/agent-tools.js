@@ -1,0 +1,437 @@
+/**
+ * snapss/agent-tools.js — Outils de l'agent ImmOS (pivot 2026-07-24).
+ *
+ * Chaque outil ENCAPSULE une fonctionnalité existante (tunnel, rédaction, crm-sync, briefing…),
+ * jamais de réécriture. Deux familles :
+ *  - outils TERMINAUX : ils envoient eux-mêmes le(s) message(s) WhatsApp (cartes de sprint,
+ *    brouillon recap, fiche…) → la boucle agent s'arrête, pas de 2e passage LLM (pas de doublon).
+ *  - outils DONNÉES : ils renvoient du JSON à l'agent qui compose la réponse.
+ *
+ * GARDE-FOU CRM (côté CODE, pas prompt) : mettre_a_jour_crm n'écrit JAMAIS rien. Il arme une
+ * proposition en session (état agent_confirm_crm) ; seule la réponse « oui » du closer, traitée
+ * en DÉTERMINISTE par agent.js AVANT tout LLM, déclenche l'écriture (elle-même sous
+ * SNAPSS_CRM_WRITE_MODE). L'agent ne peut structurellement pas écrire de sa propre initiative.
+ */
+
+const { supabase } = require('../../shared/supabase');
+const { sendTextMessage } = require('../whatsapp/client');
+const { getSession } = require('../whatsapp/flows');
+const { saveSession } = require('../whatsapp/session-store');
+const { sanitizeForPrompt } = require('../../shared/helpers');
+const { STATUTS } = require('../calls/analyze');
+const { frustrationLabels } = require('./frustrations');
+const { fmtTelephone } = require('./phone');
+const { fmtRdvJourHeure, parisDayStr } = require('./rdv-time');
+const { metierAffiche } = require('../../data/snapss-catalog');
+
+const CRM_CONFIRM_TTL_MS = 10 * 60 * 1000;
+
+// ------------------------------------------------------------------ spec tools (format OpenAI)
+
+const TOOLS_SPEC = [
+  {
+    type: 'function',
+    function: {
+      name: 'lancer_sprint',
+      description: "Lance un sprint d'appels (tunnel de cartes lead avec boutons). À appeler quand le closer veut commencer/enchaîner les appels (« go 15 resto », « lance-moi un sprint de 20 sur les restaurants »).",
+      parameters: {
+        type: 'object',
+        properties: {
+          nombre: { type: 'integer', description: 'Nombre de leads à appeler (1-100)' },
+          filtre: { type: 'string', description: "Filtre optionnel, un seul : resto, coiffeur, institut, retail, tatoueur, coach, garage, boulangerie, nrp1, nrp2, nrp3, nrp, nouveau, appeler, acloser, noshow, gagne, cb. Omettre si pas de filtre." },
+        },
+        required: ['nombre'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'stop_sprint',
+      description: 'Arrête proprement le sprint en cours (bilan envoyé au closer).',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'chercher_lead',
+      description: "Charge la fiche COMPLÈTE d'un lead (statut, métier, segment, frustrations, RDV, date de relance, dernier appel, notes CRM, analyses des derniers appels) pour raisonner dessus. OBLIGATOIRE avant toute réponse qui parle d'un lead précis.",
+      parameters: {
+        type: 'object',
+        properties: { nom_ou_entreprise: { type: 'string', description: "Nom du contact et/ou de l'entreprise tel que dit par le closer (ex. « Ilias », « André de Barbercheap »)" } },
+        required: ['nom_ou_entreprise'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'pipeline_overview',
+      description: "État détaillé du pipeline du closer : compteurs par statut, leads chauds, RDV du jour avec heures, leads à rappeler aujourd'hui, leads déjà traités aujourd'hui.",
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'briefing_jour',
+      description: "Envoie au closer le plan d'appels du jour (priorisé par statut et fenêtres métier). À appeler pour « brief », « organise ma journée/aprem », « je fais quoi ». Le message part directement, chiffres exacts garantis.",
+      parameters: {
+        type: 'object',
+        properties: { detail: { type: 'boolean', description: 'true = version détaillée groupée par créneau' } },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'rediger_message',
+      description: "Génère un brouillon de message WhatsApp pour un prospect (recap d'offre ou code promo) + lien d'envoi. Rien ne part automatiquement au prospect.",
+      parameters: {
+        type: 'object',
+        properties: {
+          lead_nom: { type: 'string', description: "Nom/entreprise du lead tel que dit par le closer" },
+          type: { type: 'string', enum: ['recap', 'promo'], description: 'recap = récapitulatif offre, promo = code promo' },
+        },
+        required: ['lead_nom', 'type'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fiche_lead',
+      description: "Affiche au closer la fiche formatée d'un lead (téléphone cliquable, statut, frustrations, dernières notes CRM, dernier CR). À utiliser quand il demande LA FICHE ; pour raisonner/conseiller, utiliser chercher_lead.",
+      parameters: {
+        type: 'object',
+        properties: { nom_ou_entreprise: { type: 'string' } },
+        required: ['nom_ou_entreprise'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mettre_a_jour_crm',
+      description: "Propose une écriture CRM (statut et/ou note) sur un lead. UNIQUEMENT si le closer l'a demandé EXPLICITEMENT (« passe-le en NRP », « note que… »). Jamais de ta propre initiative : si tu PENSES qu'un statut devrait changer, suggère-le en texte. Le closer devra confirmer par oui/non avant toute écriture réelle.",
+      parameters: {
+        type: 'object',
+        properties: {
+          lead_id: { type: 'string', description: 'id interne du lead, obtenu via chercher_lead (champ id)' },
+          statut: { type: 'string', enum: STATUTS, description: 'Nouveau statut demandé (omettre si note seule)' },
+          note: { type: 'string', description: 'Note CRM pour les fondateurs (omettre si statut seul)' },
+        },
+        required: ['lead_id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'traiter_compte_rendu',
+      description: "UNIQUEMENT pour un VOCAL : si le vocal transcrit RACONTE un appel avec un prospect (compte-rendu : « j'ai eu machin, il veut réfléchir… »), lance le pipeline CR complet (analyse, matching, confirmation, CRM). Ne résume jamais un CR toi-même.",
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+];
+
+// ------------------------------------------------------------------ résolution de lead
+
+/** Essaie toutes les découpes « nom | entreprise » (mécanique cr-libre) et garde le meilleur rang. */
+async function resolveLeadSouple(input, closer) {
+  const { resolveLead } = require('./redaction-command');
+  const tokens = String(input || '').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return { status: 'none', matches: [] };
+  const RANG = { none: 0, multiple: 1, propose: 2, exact: 3 };
+  let best = { status: 'none', matches: [] };
+  for (let i = 0; i <= tokens.length; i++) {
+    const nom = tokens.slice(0, i).join(' ');
+    const entreprise = tokens.slice(i).join(' ');
+    let r;
+    try { r = await resolveLead(nom, entreprise, closer); } catch { continue; }
+    if (RANG[r.status] > RANG[best.status]) best = r;
+    if (best.status === 'exact') break;
+  }
+  return best;
+}
+
+/** Fiche complète : row prospects + notes CRM (GET /leads/:id) + dernières analyses d'appels. */
+async function loadFicheComplete(prospectId, closer) {
+  const { fetchLeadDetail, derniereNoteFrom } = require('./tunnel');
+  const { data, error } = await supabase
+    .from('prospects')
+    .select('id, snapss_id, nom_entreprise, nom_contact, telephone, email, statut, metier, secteur, segment, frustrations, rdv_datetime, date_relance, dernier_appel_at, created_at')
+    .eq('id', prospectId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const p = data;
+
+  const detail = await fetchLeadDetail(p.snapss_id, closer);
+  const notes = (detail && Array.isArray(detail.notes) ? detail.notes : [])
+    .filter((n) => n && typeof n.action === 'string' && n.action.trim() && !n.action.trim().startsWith('Statut'))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 6)
+    .map((n) => ({ date: (n.createdAt || '').slice(0, 10), texte: sanitizeForPrompt(n.action, 300) }));
+  const frusApi = detail && detail.lead && Array.isArray(detail.lead.frustrations) ? detail.lead.frustrations : null;
+
+  let appels = [];
+  try {
+    const { data: calls } = await supabase
+      .from('calls')
+      .select('analysis, created_at')
+      .eq('prospect_id', p.id)
+      .not('analysis', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(3);
+    appels = (calls || []).map((c) => ({
+      date: (c.created_at || '').slice(0, 10),
+      temperature: c.analysis.temperature || null,
+      statut_detecte: c.analysis.statut_detecte || null,
+      offre: c.analysis.offre_suggeree || null,
+      freins: c.analysis.freins_detectes || [],
+      resume: sanitizeForPrompt(c.analysis.resume_factuel || '', 400),
+    }));
+  } catch (e) { console.warn('[agent-tools] lecture calls KO:', e.message); }
+
+  return {
+    id: p.id,
+    entreprise: p.nom_entreprise,
+    contact: p.nom_contact,
+    telephone: fmtTelephone(p.telephone) || p.telephone || null,
+    statut: p.statut,
+    metier: metierAffiche(p) || p.metier,
+    secteur: p.secteur,
+    segment: p.segment,
+    cb_ajoutee: p.segment === 'Gratuit + carte',
+    frustrations: frustrationLabels(frusApi || p.frustrations || []),
+    rdv: p.rdv_datetime ? (fmtRdvJourHeure(p.rdv_datetime) || p.rdv_datetime) : null,
+    date_relance: p.date_relance || null,
+    dernier_appel: p.dernier_appel_at ? String(p.dernier_appel_at).slice(0, 10) : null,
+    arrive_le: p.created_at ? String(p.created_at).slice(0, 10) : null,
+    notes_crm: notes,
+    derniers_appels_analyses: appels,
+  };
+}
+
+/** Résout + charge, ou renvoie une réponse "pas trouvé / lequel ?" prête pour l'agent. */
+async function chercherLeadData(input, closer) {
+  const r = await resolveLeadSouple(input, closer);
+  if (r.status === 'none') return { erreur: `Aucun lead trouvé pour « ${input} ». Demande au closer de préciser le nom exact.` };
+  if (r.status === 'multiple') {
+    return { ambigu: true, candidats: r.matches.slice(0, 5).map((m) => ({ id: m.id, entreprise: m.nom_entreprise, contact: m.nom_contact })), consigne: 'Plusieurs leads possibles : demande au closer lequel.' };
+  }
+  const fiche = await loadFicheComplete(r.matches[0].id, closer);
+  if (!fiche) return { erreur: 'Lead trouvé mais fiche illisible (base). Réessayer.' };
+  if (r.status === 'propose') fiche.matching = 'approximatif (vérifier avec le closer que c\'est le bon)';
+  return fiche;
+}
+
+// ------------------------------------------------------------------ exécution des outils
+
+/**
+ * Exécute un outil. ctx = { from, closer, crAudio? } (crAudio = vocal hors sprint déjà téléchargé
+ * et transcrit : { buffer, msgId, mimeType, pretranscribed }).
+ * @returns {Promise<{toLLM:?string, terminal:boolean}>}
+ */
+async function executeTool(name, args, ctx) {
+  const { from, closer } = ctx;
+  const a = args || {};
+
+  switch (name) {
+    case 'lancer_sprint': {
+      const { handleTunnelText } = require('./tunnel');
+      const n = Math.max(1, Math.min(100, parseInt(a.nombre, 10) || 0));
+      if (!n) return { toLLM: 'nombre invalide — demande au closer combien de leads.', terminal: false };
+      const cmd = `go ${n}${a.filtre ? ` ${String(a.filtre).trim().split(/\s+/)[0]}` : ''}`;
+      await handleTunnelText(from, cmd); // gère lui-même filtre inconnu, sprint déjà actif, fenêtres…
+      return { toLLM: null, terminal: true };
+    }
+
+    case 'stop_sprint': {
+      const { handleTunnelText } = require('./tunnel');
+      await handleTunnelText(from, 'stop sprint'); // bilan ou « pas de sprint en cours » envoyé direct
+      return { toLLM: null, terminal: true };
+    }
+
+    case 'chercher_lead': {
+      const data = await chercherLeadData(a.nom_ou_entreprise, closer);
+      return { toLLM: JSON.stringify(data), terminal: false };
+    }
+
+    case 'pipeline_overview': {
+      const { getPipelineContext } = require('./agent-prompt');
+      const pc = await getPipelineContext(closer);
+      const extras = overviewExtras(pc.rows);
+      return { toLLM: `${pc.digest}\n${extras}`, terminal: false };
+    }
+
+    case 'briefing_jour': {
+      const { buildPlan, formatPlanCondensed, formatPlanDetail, syncBanner } = require('./briefing');
+      const { getPipelineContext } = require('./agent-prompt');
+      const pc = await getPipelineContext(closer, { fresh: true });
+      const plan = await buildPlan(new Date(), null, pc.rows);
+      const txt = a.detail ? formatPlanDetail(plan) : formatPlanCondensed(plan);
+      const banner = syncBanner(pc.sync);
+      await sendTextMessage(from, `${banner ? banner + '\n' : ''}${txt}`).catch(() => {});
+      return { toLLM: null, terminal: true };
+    }
+
+    case 'rediger_message': {
+      const { handleRedactionCommand } = require('./redaction-command');
+      const type = a.type === 'promo' ? 'promo' : 'recap';
+      const ok = await handleRedactionCommand(from, `${type} ${String(a.lead_nom || '').trim()}`);
+      if (ok) return { toLLM: null, terminal: true }; // brouillon/questions envoyés par le flux existant
+      return { toLLM: 'La commande rédaction n\'a pas abouti — demande au closer de préciser le lead.', terminal: false };
+    }
+
+    case 'fiche_lead': {
+      const data = await chercherLeadData(a.nom_ou_entreprise, closer);
+      if (data.erreur || data.ambigu) return { toLLM: JSON.stringify(data), terminal: false };
+      await sendTextMessage(from, formatFiche(data)).catch(() => {});
+      return { toLLM: null, terminal: true };
+    }
+
+    case 'mettre_a_jour_crm':
+      return await proposerEcritureCrm(from, a, closer);
+
+    case 'traiter_compte_rendu': {
+      if (!ctx.crAudio) return { toLLM: 'Outil réservé aux vocaux — ici c\'est un texte, réponds normalement.', terminal: false };
+      return await executerCrGenerique(ctx);
+    }
+
+    default:
+      return { toLLM: `outil inconnu: ${name}`, terminal: false };
+  }
+}
+
+/** Lignes complémentaires du pipeline_overview (calculées en JS, jamais par le LLM). */
+function overviewExtras(rows) {
+  const auj = parisDayStr(new Date());
+  const rdvJour = rows.filter((r) => r.statut === 'RDV_PRIS' && ((r.rdv_datetime && fmtRdvJourHeure(r.rdv_datetime) && String(parisDayStr(new Date(r.rdv_datetime))) === auj) || String(r.date_relance || '') === auj))
+    .map((r) => `${r.nom_entreprise}${r.rdv_datetime ? ` (${fmtRdvJourHeure(r.rdv_datetime)})` : ' (heure à caler)'}`);
+  const aRappeler = rows.filter((r) => r.statut === 'APPELER' && r.date_relance && String(r.date_relance) <= auj).map((r) => r.nom_entreprise);
+  const traites = rows.filter((r) => r.dernier_appel_at && parisDayStr(new Date(r.dernier_appel_at)) === auj);
+  return [
+    `RDV AUJOURD'HUI : ${rdvJour.join(' ; ') || 'aucun'}`,
+    `À RAPPELER AUJOURD'HUI (échéance atteinte) : ${aRappeler.slice(0, 10).join(' ; ') || 'aucun'}${aRappeler.length > 10 ? ` (+${aRappeler.length - 10})` : ''}`,
+    `DÉJÀ APPELÉS AUJOURD'HUI : ${traites.length}`,
+  ].join('\n');
+}
+
+/** Fiche formatée pour affichage direct (déterministe, même esprit que la carte tunnel). */
+function formatFiche(f) {
+  const l = [
+    `📇 ${f.entreprise || f.contact || '?'}${f.contact && f.contact !== f.entreprise ? ` — ${f.contact}` : ''}`,
+    f.telephone ? `📱 ${f.telephone}` : '📱 (pas de numéro)',
+    `${f.statut || '?'}${f.metier ? ` · ${f.metier}` : ''}${f.cb_ajoutee ? ' · 💳 CB ajoutée' : (f.segment ? ` · ${f.segment}` : '')}`,
+  ];
+  if (f.rdv) l.push(`🕐 RDV ${f.rdv}`);
+  if (f.date_relance) l.push(`⏰ Relance prévue : ${f.date_relance}`);
+  if (f.dernier_appel) l.push(`📞 Dernier appel : ${f.dernier_appel}`);
+  if (f.frustrations.length) l.push(`😤 ${f.frustrations.join(' · ')}`);
+  for (const n of f.notes_crm.slice(0, 3)) l.push(`🗒️ ${n.date} — ${n.texte}`);
+  const cr = f.derniers_appels_analyses[0];
+  if (cr) l.push(`🎙️ Dernier CR (${cr.date}) : ${cr.temperature || '?'} — ${cr.resume || ''}`.trim());
+  return l.join('\n');
+}
+
+/** Arme la proposition CRM en session — AUCUNE écriture ici (garde-fou côté code). */
+async function proposerEcritureCrm(from, a, closer) {
+  if (!a.statut && !a.note) return { toLLM: 'Rien à écrire (ni statut ni note). Suggère en texte à la place.', terminal: false };
+  if (a.statut && !STATUTS.includes(a.statut)) return { toLLM: `Statut invalide : ${a.statut}. Statuts valides : ${STATUTS.join(', ')}.`, terminal: false };
+  const { data } = await supabase
+    .from('prospects')
+    .select('id, snapss_id, nom_entreprise, nom_contact, statut')
+    .eq('id', String(a.lead_id || ''))
+    .maybeSingle();
+  if (!data) return { toLLM: 'lead_id inconnu. Appelle chercher_lead d\'abord et utilise son champ id.', terminal: false };
+
+  const session = await getSession(from);
+  session.state = 'agent_confirm_crm';
+  session.agent_pending_crm = {
+    prospect_id: data.id,
+    snapss_id: data.snapss_id,
+    label: data.nom_entreprise || data.nom_contact || '?',
+    statut_actuel: data.statut,
+    statut: a.statut || null,
+    note: a.note ? sanitizeForPrompt(a.note, 500) : null,
+    at: Date.now(),
+  };
+  await saveSession(from, session);
+  const quoi = [a.statut ? `statut ${data.statut || '?'} → ${a.statut}` : null, a.note ? `note « ${session.agent_pending_crm.note} »` : null].filter(Boolean).join(' + ');
+  await sendTextMessage(from, `✍️ Tu confirmes pour ${session.agent_pending_crm.label} : ${quoi} ? (oui / non)`).catch(() => {});
+  return { toLLM: null, terminal: true };
+}
+
+/**
+ * Exécute une proposition CRM CONFIRMÉE par le closer (appelé par agent.js sur « oui » déterministe).
+ * Statut via crm-sync.writeStatut (miroir local + garde WRITE_MODE) ; note via postLeadNote sous la
+ * même garde. @returns {Promise<string>} ligne de compte-rendu pour le closer.
+ */
+async function executerEcritureCrm(pending, closer) {
+  const bits = [];
+  if (pending.statut) {
+    const { writeStatut } = require('./crm-sync');
+    const r = await writeStatut(pending.prospect_id, pending.statut, closer);
+    try { require('./trieur').patchCacheLead(closer, pending.prospect_id, { statut: pending.statut }); } catch { /* cache froid */ }
+    bits.push(r.simulated ? `statut → ${pending.statut} (simulation)` : (r.ok ? `statut → ${pending.statut}` : `statut KO (${r.skippedReason || 'erreur CRM'})`));
+  }
+  if (pending.note) {
+    const mode = (process.env.SNAPSS_CRM_WRITE_MODE || 'off').toLowerCase();
+    const allow = (process.env.SNAPSS_CRM_WRITE_ALLOWLIST || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const canWrite = mode === 'on' || (mode === 'allowlist' && allow.includes(String(pending.snapss_id)));
+    if (!canWrite) bits.push('note (simulation)');
+    else {
+      const { postLeadNote } = require('./client');
+      const r = await postLeadNote(pending.snapss_id, pending.note, closer.apiKey);
+      bits.push(r.ok ? 'note ajoutée' : 'note KO');
+    }
+  }
+  return `${pending.label} : ${bits.join(', ')}.`;
+}
+
+/** Chemin CR générique (identique à calls-handler) : pipeline → matching → confirmation. */
+async function executerCrGenerique(ctx) {
+  const { from, closer, crAudio } = ctx;
+  const { processCall } = require('../calls/pipeline');
+  const { matchProspect, summaryLine, buildConfirmationMessage } = require('./matching');
+  const session = await getSession(from);
+  session.state = 'idle';
+  delete session.pending_call;
+
+  let result;
+  try {
+    result = await processCall(crAudio.buffer, crAudio.msgId, crAudio.mimeType, crAudio.pretranscribed);
+  } catch (err) {
+    console.error('[agent-tools] pipeline CR failed:', err.message);
+    await saveSession(from, session);
+    await sendTextMessage(from, err.error_step === 'transcription' ? 'Transcription impossible, reenvoie l\'audio.' : "Erreur pendant l'analyse. Reessaie.").catch(() => {});
+    return { toLLM: null, terminal: true };
+  }
+  if (!result.analysis) {
+    await saveSession(from, session);
+    await sendTextMessage(from, result.feedback).catch(() => {});
+    return { toLLM: null, terminal: true };
+  }
+  try {
+    const match = await matchProspect(result.analysis, closer);
+    const summary = summaryLine(result.analysis);
+    session.state = 'attente_confirmation_lead';
+    session.pending_call = {
+      call_id: result.callId,
+      candidates: match.matches.map((p) => ({ id: p.id, nom_entreprise: p.nom_entreprise, nom_contact: p.nom_contact })),
+      summary,
+      created_at: Date.now(),
+    };
+    await saveSession(from, session);
+    await sendTextMessage(from, buildConfirmationMessage(match, summary)).catch(() => {});
+  } catch (err) {
+    console.error('[agent-tools] matching failed:', err.message);
+    await saveSession(from, session);
+    await sendTextMessage(from, result.feedback).catch(() => {});
+  }
+  return { toLLM: null, terminal: true };
+}
+
+module.exports = { TOOLS_SPEC, executeTool, executerEcritureCrm, chercherLeadData, resolveLeadSouple, CRM_CONFIRM_TTL_MS };
