@@ -36,9 +36,11 @@ async function finishCall(callId, data) {
  * @param {Buffer} audioBuffer - Buffer audio brut
  * @param {string} waMessageId - WhatsApp message_id pour dedup
  * @param {string} [mimeType] - Type MIME audio
+ * @param {Object} [pretranscribed] - resultat transcribeAudio deja obtenu (agent vocal hors
+ *   sprint : le vocal est transcrit AVANT le routage — on ne paie/attend pas Deepgram 2 fois).
  * @returns {string} Feedback WhatsApp formate
  */
-async function processCall(audioBuffer, waMessageId, mimeType) {
+async function processCall(audioBuffer, waMessageId, mimeType, pretranscribed) {
   if (!supabase) throw new Error('Supabase non configure');
 
   // 1. Creer le job en DB
@@ -61,9 +63,9 @@ async function processCall(audioBuffer, waMessageId, mimeType) {
   console.log(`[calls/pipeline] Call ${callId} created — PENDING`);
 
   try {
-    // 2. Transcription Deepgram
+    // 2. Transcription Deepgram (sautee si deja faite en amont — memes champs, meme source)
     await updateStatus(callId, 'TRANSCRIBING');
-    const transcription = await transcribeAudio(audioBuffer, mimeType);
+    const transcription = pretranscribed || await transcribeAudio(audioBuffer, mimeType);
 
     // 3. Verification transcription non vide (echec reel Deepgram, pas une histoire de duree).
     //    Un vocal court mais informatif ("annule, reporte jeudi") doit passer a l'analyse.
