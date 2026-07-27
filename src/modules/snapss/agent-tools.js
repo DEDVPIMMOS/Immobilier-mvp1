@@ -76,7 +76,7 @@ const TOOLS_SPEC = [
     type: 'function',
     function: {
       name: 'briefing_jour',
-      description: "Envoie au closer le plan d'appels du jour (priorisé par statut et fenêtres métier). À appeler pour « brief », « organise ma journée/aprem », « je fais quoi ». Le message part directement, chiffres exacts garantis.",
+      description: "Envoie au closer le plan d'appels STANDARD du jour (priorisé par statut et fenêtres métier). À appeler pour « brief », « organise ma journée/aprem », « je fais quoi » SANS contrainte. INTERDIT si le closer donne une contrainte perso (« j'ai cours à 15h », « je finis à 17h ») : ce plan standard l'ignorerait — appelle pipeline_overview et compose toi-même un plan qui respecte sa contrainte. Le message part directement, chiffres exacts garantis.",
       parameters: {
         type: 'object',
         properties: { detail: { type: 'boolean', description: 'true = version détaillée groupée par créneau' } },
@@ -124,6 +124,21 @@ const TOOLS_SPEC = [
           rdv_datetime: { type: 'string', description: "Date+heure du RDV au format YYYY-MM-DDTHH:MM (heure de Paris), UNIQUEMENT si le statut proposé est RDV_PRIS et que le closer a donné un JOUR et une HEURE précis (« mercredi à 15h »). Jour sans heure → omettre (jamais de T00:00 inventé)." },
         },
         required: ['lead_id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'meteo',
+      description: "Météo ACTUELLE réelle (API open-meteo, gratuite). À appeler quand le closer demande la météo ou la température — tu n'as pas accès à internet sans cet outil. Par défaut Paris ; passe latitude/longitude si le closer nomme une autre ville dont tu connais les coordonnées.",
+      parameters: {
+        type: 'object',
+        properties: {
+          latitude: { type: 'number', description: 'Latitude (défaut 48.8566 = Paris)' },
+          longitude: { type: 'number', description: 'Longitude (défaut 2.3522 = Paris)' },
+          lieu: { type: 'string', description: 'Nom du lieu, pour la réponse (défaut Paris)' },
+        },
       },
     },
   },
@@ -309,6 +324,31 @@ async function executeTool(name, args, ctx) {
       return { toLLM: null, terminal: true };
     }
 
+    case 'meteo': {
+      const lat = Number.isFinite(a.latitude) ? a.latitude : 48.8566;
+      const lon = Number.isFinite(a.longitude) ? a.longitude : 2.3522;
+      const lieu = (a.lieu && String(a.lieu).trim()) || 'Paris';
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 6000);
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const j = await res.json();
+        const cw = j && j.current_weather;
+        if (!cw || typeof cw.temperature !== 'number') throw new Error('réponse sans current_weather');
+        return {
+          toLLM: JSON.stringify({
+            lieu, temperature_c: cw.temperature, condition: conditionMeteo(cw.weathercode), vent_kmh: cw.windspeed,
+            consigne: 'Réponds en UNE phrase (température + condition), pas un bulletin météo.',
+          }),
+          terminal: false,
+        };
+      } catch (e) {
+        return { toLLM: `Météo indisponible (${e.message}). Dis-le au closer en une phrase, sans inventer de température.`, terminal: false };
+      }
+    }
+
     case 'mettre_a_jour_crm':
       return await proposerEcritureCrm(from, a, closer);
 
@@ -320,6 +360,22 @@ async function executeTool(name, args, ctx) {
     default:
       return { toLLM: `outil inconnu: ${name}`, terminal: false };
   }
+}
+
+/** Code météo WMO (open-meteo) → condition courte en français. */
+function conditionMeteo(code) {
+  const c = Number(code);
+  if (c === 0) return 'ciel dégagé';
+  if (c === 1 || c === 2) return 'peu nuageux';
+  if (c === 3) return 'couvert';
+  if (c === 45 || c === 48) return 'brouillard';
+  if (c >= 51 && c <= 57) return 'bruine';
+  if (c >= 61 && c <= 67) return 'pluie';
+  if (c >= 71 && c <= 77) return 'neige';
+  if (c >= 80 && c <= 82) return 'averses';
+  if (c === 85 || c === 86) return 'averses de neige';
+  if (c >= 95) return 'orage';
+  return 'conditions inconnues';
 }
 
 /** Lignes complémentaires du pipeline_overview (calculées en JS, jamais par le LLM). */

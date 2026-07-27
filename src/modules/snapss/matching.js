@@ -69,10 +69,18 @@ async function matchProspectOnce(analysis, closer) {
 
   // Pas de filtre sur nom_entreprise : certains leads Snapss n'ont QUE le nom du contact
   // (ex. lead WhatsApp entrant) — ils doivent rester trouvables via le contact (étapes 3-4).
-  const { data, error } = await supabase
-    .from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact');
-  if (error) throw new Error(`MATCH_SELECT_FAILED: ${error.message}`);
+  // LECTURE PAGINÉE OBLIGATOIRE (bug réel 2026-07-27, cas « Artur de Food and Shop ») : un
+  // .select() nu est plafonné à 1000 lignes par PostgREST, or la table partagée dépasse 1000 —
+  // ~40 % des leads live tombaient hors de la fenêtre, ET l'ordre physique change à chaque
+  // upsert de sync → matching NON-DÉTERMINISTE. fetchProspectRows = lecteur paginé de briefing
+  // (code de Joachim, importé, jamais modifié).
+  let data;
+  try {
+    const { fetchProspectRows } = require('./briefing');
+    data = await fetchProspectRows('id, snapss_id, nom_entreprise, nom_contact');
+  } catch (e) {
+    throw new Error(`MATCH_SELECT_FAILED: ${e.message}`);
+  }
 
   // Scope multi-closer : ne garder que les leads du snapshot live DU closer (fail-closed).
   const snap = getLiveSnapshot(closer && closer.numero);
