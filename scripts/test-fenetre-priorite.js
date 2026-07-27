@@ -57,6 +57,21 @@ console.log('2. À 15h : le rang statut reste MAÎTRE — NRP_1 "autre" avant NR
   check('NRP_1 autre devant NRP_2 resto (rang inchangé)', ids(file)[0] === nrp1Autre.id);
 }
 
+console.log('2bis. INVARIANT (diagnostic Arthur 2026-07-27) : un NOUVEAU in-window sort TOUJOURS avant un NRP_1 in-window, même métier ou pas');
+{
+  // Le boost métier-en-fenêtre ne doit JAMAIS faire passer un NRP_1 (rang 4) devant un
+  // NOUVEAU (rang 1) — ni le rang 0.5 (réservé aux APPELER à date_relance échue) : un NRP_1
+  // portant une date_relance échue reste au rang 4.
+  const nvJournee = lead('NOUVEAU', 'autre', { created_at: '2026-01-01T10:00:00Z' });
+  const nrp1Resto = lead('NRP_1', 'restaurant', { created_at: '2026-06-01T10:00:00Z' });
+  const nrp1Echu = lead('NRP_1', 'restaurant', { date_relance: '2026-07-10' }); // échue → PAS rang 0.5
+  const file = trierFile([nrp1Resto, nrp1Echu, nvJournee], A_15H);
+  check('NOUVEAU "journée" devant NRP_1 resto en fenêtre (boost jamais inter-rangs)',
+    ids(file)[0] === nvJournee.id);
+  check('NRP_1 à date_relance échue reste rang 4 (0.5 réservé aux APPELER)',
+    ids(file).indexOf(nrp1Echu.id) > ids(file).indexOf(nvJournee.id));
+}
+
 console.log('3. À 15h : NOUVEAU resto avant NOUVEAU "autre" (même rang 1)');
 {
   const nvAutre = lead('NOUVEAU', 'autre', { created_at: '2026-01-01T10:00:00Z' });
