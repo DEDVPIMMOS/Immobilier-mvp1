@@ -466,6 +466,17 @@ router.post('/webhook/whatsapp', async (req, res) => {
       );
       return;
     }
+    // Sélection dans une LISTE interactive (list_reply ≠ button_reply) : liens Snapss
+    // (« lien_* » → renvoie l'URL/code brut, snapss/liens.js). Le sprint n'est pas touché.
+    const listReplyId = msg.interactive?.list_reply?.id;
+    if (listReplyId) {
+      (async () => {
+        const { handleLienListReply } = require('../snapss/liens');
+        if (await handleLienListReply(from, listReplyId)) return;
+        console.log(`[WhatsApp] list_reply non gérée de ${from}: ${listReplyId}`);
+      })().catch((err) => errorLog.log('whatsapp', err));
+      return;
+    }
     console.log(`[WhatsApp] Interactive non-bouton de ${from}:`, JSON.stringify(msg.interactive));
     return;
   }
@@ -519,6 +530,11 @@ router.post('/webhook/whatsapp', async (req, res) => {
         // en legacy). Ne préempte jamais une boucle en cours (le module guide au lieu de casser).
         const { handleCrText } = require('../snapss/cr-libre');
         if (await handleCrText(from, cleaned)) return;
+        // Commande « lien » (mot seul, 2026-07-27) : liste des liens Snapss (essai/Stripe/promo).
+        // AVANT le tunnel : marche pendant un sprint, une attente de vocal, ou au repos — envoyer
+        // un lien ne touche jamais à l'état en cours. « c'est quoi le lien … » part à l'agent.
+        const { handleLienText } = require('../snapss/liens');
+        if (await handleLienText(from, cleaned)) return;
         // Tunnel d'appels : « go [N] », demande de nombre, reprise, oui/non du recap, boucle retouche.
         // AVANT le catch-all « état actif » ci-dessous (sinon les états tunnel partent en legacy).
         if (await handleTunnelText(from, cleaned)) return;

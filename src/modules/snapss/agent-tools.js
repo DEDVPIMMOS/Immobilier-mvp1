@@ -87,7 +87,7 @@ const TOOLS_SPEC = [
     type: 'function',
     function: {
       name: 'rediger_message',
-      description: "Génère un brouillon de message WhatsApp pour un prospect (recap d'offre ou code promo) + lien d'envoi. Rien ne part automatiquement au prospect.",
+      description: "Génère un brouillon de message WhatsApp RÉDIGÉ pour un prospect nommé (recap d'offre ou code promo) + lien d'envoi. Rien ne part automatiquement au prospect. PAS pour donner un lien ou une URL (« le lien essai 7j », « lien 59€ », lien Stripe, code promo seul) : ces demandes se répondent DIRECTEMENT en texte avec le bloc LIENS SNAPSS du contexte, sans outil.",
       parameters: {
         type: 'object',
         properties: {

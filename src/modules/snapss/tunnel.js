@@ -6,11 +6,15 @@
  *   - Répondu → pose l'état attente_vocal_repondu + tunnel_lead_id → le vocal suivant est rattaché
  *     à CE lead (PAS de matching par nom, cf. handleCallAudio) → analyse → CRM → recap → lead suivant.
  *   - NRP → incrémente NRP_1→2→3 (plancher NRP_3), écrit au CRM, lead suivant.
- *   - Autre… → envoie un 2e message à 3 boutons (Passer / Perdu / Retour) pour le MÊME lead
+ *   - Autre… → envoie un 2e message à 3 boutons (Passer / Perdu / Lien) pour le MÊME lead
  *     (leadId porté dans l'id du bouton, comme le menu principal — aucun état serveur en plus) :
  *       · Passer → le lead redescend en fin de file du sprint, aucun changement, lead suivant.
  *       · Perdu  → écrit le statut PERDU au CRM (sans formulaire ni justification), lead suivant.
- *       · Retour → réaffiche le message principal (Répondu/NRP/Autre…), rien n'est changé.
+ *       · Lien   → envoie la liste des liens Snapss (essai/Stripe/promo, snapss/liens.js) ;
+ *                  le sprint ne bouge PAS (le lead courant reste cliquable au-dessus).
+ *     (« Retour » remplacé par « Lien » le 2026-07-27 : le message principal reste visible dans
+ *      le chat, « Retour » ne servait quasi jamais. Le handler retour reste actif pour les
+ *      anciens messages encore affichés.)
  * Fin : "Sprint fini. X répondus, Y NRP, W perdus, Z passés."
  *
  * ISOLÉ : ne touche PAS le code de Joachim (briefing.js/assistant.js). Se branche via routes.js
@@ -112,12 +116,13 @@ function boutons(leadId) {
 }
 
 /** Sous-menu ouvert par « Autre… » : 3 boutons pour le MÊME lead (leadId porté dans l'id, exactement
- * comme le menu principal — le lien lead↔bouton passe par le contexte WhatsApp, pas d'état serveur). */
+ * comme le menu principal — le lien lead↔bouton passe par le contexte WhatsApp, pas d'état serveur).
+ * « Lien » a remplacé « Retour » (2026-07-27) : envoi rapide d'un lien Snapss au prospect en ligne. */
 function sousMenuBoutons(leadId) {
   return [
     { id: `tunnel_passer_${leadId}`, title: '⏭️ Passer' },
     { id: `tunnel_perdu_${leadId}`, title: '❌ Perdu' },
-    { id: `tunnel_retour_${leadId}`, title: '↩️ Retour' },
+    { id: `tunnel_lien_${leadId}`, title: '🔗 Lien' },
   ];
 }
 
@@ -796,9 +801,9 @@ async function handleRecapOuiNonVocal(msg) {
 // t.ids[0]===leadId et avancent deux fois (revue TOCTOU).
 const _tunnelBtnInFlight = new Set();
 
-/** tunnel_repondu_/nrp_/passer_/perdu_/autre_/retour_/suivifait_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
+/** tunnel_repondu_/nrp_/passer_/perdu_/autre_/retour_/lien_/suivifait_ + tunnel_recapoui_/recapnon_/recapok_ <leadId>. Verrouillé par `from`. */
 async function handleTunnelButton(from, buttonId) {
-  if (!/^tunnel_(repondu|nrp|passer|perdu|autre|retour|suivifait|recap(oui|non|ok))_/.test(buttonId)) return;
+  if (!/^tunnel_(repondu|nrp|passer|perdu|autre|retour|lien|suivifait|recap(oui|non|ok))_/.test(buttonId)) return;
   if (_tunnelBtnInFlight.has(from)) { console.warn('[tunnel] clic ignoré (déjà en cours):', from); return; }
   _tunnelBtnInFlight.add(from);
   try { return await handleTunnelButtonInner(from, buttonId); }
@@ -812,6 +817,16 @@ async function handleTunnelButtonInner(from, buttonId) {
   if (rec) {
     const equiv = { oui: 'oui', non: 'non', ok: "c'est bon" }[rec[1]];
     return handleTunnelText(from, equiv);
+  }
+
+  // « Lien » (sous-menu Autre, 2026-07-27) : envoie la liste des liens Snapss. Action SANS
+  // effet sur le sprint (aucune avancée, aucune écriture, état intact — un « Répondu » armé
+  // reste armé). Traitée AVANT les gardes d'état : les liens ne dépendent pas du lead, un
+  // clic sur une vieille carte ou après la fin du sprint doit marcher quand même.
+  if (/^tunnel_lien_/.test(buttonId)) {
+    const { sendLienList } = require('./liens');
+    await sendLienList(from);
+    return;
   }
 
   const m = buttonId.match(/^tunnel_(repondu|nrp|passer|perdu|autre|retour|suivifait)_(.+)$/);

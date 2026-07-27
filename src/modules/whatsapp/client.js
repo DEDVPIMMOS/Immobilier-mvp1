@@ -97,6 +97,43 @@ async function sendQuickReplyButtons(to, bodyText, buttons) {
 }
 
 /**
+ * Envoie un message LISTE interactive (interactive type "list") : un bouton qui ouvre un menu
+ * de lignes groupées par section. Contraintes Meta : ≤ 10 lignes AU TOTAL, titre de bouton
+ * ≤ 20 car, titres de section/ligne ≤ 24 car, description ≤ 72 car — à respecter côté appelant.
+ * @param {string} to
+ * @param {string} bodyText - texte du message
+ * @param {string} buttonText - libellé du bouton qui ouvre la liste (ex. "Choisir un lien")
+ * @param {Array<{title: string, rows: Array<{id: string, title: string, description?: string}>}>} sections
+ */
+async function sendListMessage(to, bodyText, buttonText, sections) {
+  const nRows = (sections || []).reduce((n, s) => n + ((s.rows && s.rows.length) || 0), 0);
+  console.log(`[WhatsApp] → Envoi liste à ${to} (${(sections || []).length} sections, ${nRows} lignes)`);
+  const data = await callMeta(messagesUrl(), {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to,
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: bodyText },
+        action: {
+          button: buttonText,
+          sections: (sections || []).map((s) => ({
+            title: s.title,
+            rows: (s.rows || []).map((r) => ({ id: r.id, title: r.title, ...(r.description ? { description: r.description } : {}) })),
+          })),
+        },
+      },
+    }),
+  });
+  apiTracker.track('whatsapp', { sent: true });
+  console.log(`[WhatsApp] ✓ Liste envoyée à ${to} — wamid: ${data.messages?.[0]?.id || '?'}`);
+  return data;
+}
+
+/**
  * Envoie un template pré-approuvé
  * @param {string} to
  * @param {string} templateName - Nom du template (ex: hello_world)
@@ -144,4 +181,4 @@ async function downloadMedia(mediaId) {
   return buffer;
 }
 
-module.exports = { sendTextMessage, sendQuickReplyButtons, sendTemplate, downloadMedia, sendTypingIndicator };
+module.exports = { sendTextMessage, sendQuickReplyButtons, sendListMessage, sendTemplate, downloadMedia, sendTypingIndicator };

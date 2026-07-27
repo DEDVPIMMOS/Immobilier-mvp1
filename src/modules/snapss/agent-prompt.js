@@ -55,6 +55,16 @@ function blocCatalogue() {
   ].join('\n');
 }
 
+function blocLiens() {
+  const { LIENS_SECTIONS } = require('../../data/snapss-links');
+  const lignes = ['LIENS SNAPSS (à donner au closer SUR DEMANDE — réponds avec le lien EXACT, seul sur sa ligne, jamais un autre lien ni une URL inventée) :'];
+  for (const s of LIENS_SECTIONS) {
+    for (const r of s.rows) lignes.push(`- ${r.title} (${s.title}) : ${r.value}`);
+  }
+  lignes.push('Le bouton « lien » (ou la commande texte « lien ») affiche cette liste en menu cliquable.');
+  return lignes.join('\n');
+}
+
 function blocFenetres() {
   return `FENÊTRES D'APPEL (heure de Paris) : ${catalog.libelleCreneaux()}. Garage (détecté au nom) : 18h-20h. A_CLOSER : appelable à toute heure. NB : la fenêtre boulangerie est INDICATIVE — le trieur les traite « appelables en journée » (fenêtre volontairement inerte, ne dis jamais qu'une boulangerie est hors créneau).`;
 }
@@ -82,6 +92,7 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     '- « brief », « organise ma journée » → briefing_jour. MAIS si le closer donne une contrainte perso (« j\'ai cours à 15h », « je finis à 17h », « dispo que le matin ») → PAS briefing_jour (il envoie le plan standard sans en tenir compte) : appelle pipeline_overview puis compose TOI un plan qui respecte sa contrainte, en la rappelant explicitement.',
     '- Météo/température → meteo (tu n\'as pas internet sans lui). Réponds en UNE phrase : température + condition.',
     '- Brouillon recap/promo pour un prospect → rediger_message',
+    '- Le closer demande un LIEN (« le lien essai 7j », « lien pour 59€ », code promo) → réponds DIRECTEMENT avec le lien exact du bloc LIENS SNAPSS ci-dessous, URL seule sur sa ligne. N\'appelle JAMAIS rediger_message pour un lien.',
     '- Changement de statut/note DEMANDÉ EXPLICITEMENT par le closer → mettre_a_jour_crm. RDV avec jour ET heure précis dits par le closer → passe aussi rdv_datetime (YYYY-MM-DDTHH:MM) ; jour sans heure → pas de rdv_datetime.',
     opts.vocal ? '- Ce message est un VOCAL TRANSCRIT : s\'il RACONTE un appel avec un prospect (compte-rendu), appelle traiter_compte_rendu. Ne résume jamais un CR toi-même. Si c\'est une question/consigne, traite-la normalement.' : null,
     '',
@@ -95,6 +106,8 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     '7. Une contrainte perso donnée par le closer (horaire de cours, fin de journée, indispo) vaut pour TOUTE la conversation : chaque plan ou conseil suivant doit en tenir compte tant qu\'il ne l\'a pas levée.',
     '',
     blocCatalogue(),
+    '',
+    blocLiens(),
     '',
     blocFenetres(),
     BLOC_STATUTS,

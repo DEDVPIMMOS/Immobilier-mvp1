@@ -1,16 +1,19 @@
 /**
- * scripts/test-tunnel-autre.js — Tunnel : bouton « Autre… » → sous-menu Passer/Perdu/Retour.
+ * scripts/test-tunnel-autre.js — Tunnel : bouton « Autre… » → sous-menu Passer/Perdu/Lien.
  *
  * Aucune vraie clé, aucun réseau réel, aucune écriture réelle : global.fetch, Supabase, le client
  * WhatsApp (capture des messages) et le pipeline calls sont mockés en mémoire. On vérifie :
- *   A. « Autre… » ouvre bien le sous-menu (3 boutons : Passer/Perdu/Retour) pour LE BON lead,
+ *   A. « Autre… » ouvre bien le sous-menu (3 boutons : Passer/Perdu/Lien) pour LE BON lead,
  *      sans aucune écriture ni avancée.
  *   B. Le leadId est conservé entre le 1er clic (Autre) et la réponse au sous-menu (Perdu).
  *   C. Perdu écrit writeStatut(leadId,'PERDU',closer) au CRM sous la bonne clé, sans rien demander
  *      de plus (pas de formulaire, pas de justification), puis avance au lead suivant.
  *   D. Passer (depuis le sous-menu) = l'ancien Passer : aucun changement de statut, lead reporté.
- *   E. Retour réaffiche le message principal (Répondu/NRP/Autre…) sans rien changer.
+ *   E. Retour (bouton LEGACY, encore présent sur d'anciens messages) réaffiche le message
+ *      principal (Répondu/NRP/Autre…) sans rien changer.
  *   F. Un bouton de sous-menu périmé (lead plus courant) n'écrit RIEN et re-montre le lead courant.
+ *   G. Lien (2026-07-27) → message LISTE des liens Snapss, aucune écriture, aucune avancée,
+ *      le sprint reste intact (le lead courant reste le même).
  *
  * Lancer : node scripts/test-tunnel-autre.js   (exit 0 = OK, 1 = échec)
  */
@@ -99,10 +102,11 @@ function injectCache(relPath, exportsObj) {
 injectCache('../src/shared/supabase', { supabase: mockSupabase });
 
 // ---------------------------------------- mock client WhatsApp (capture envois)
-const sent = { texts: [], buttons: [] };
+const sent = { texts: [], buttons: [], lists: [] };
 const clientMock = {
   sendTextMessage: async (to, text) => { sent.texts.push({ to, text }); return { messages: [{ id: 'wamid' }] }; },
   sendQuickReplyButtons: async (to, body, buttons) => { sent.buttons.push({ to, body, buttons }); return { messages: [{ id: 'wamid' }] }; },
+  sendListMessage: async (to, body, buttonText, sections) => { sent.lists.push({ to, body, buttonText, sections }); return { messages: [{ id: 'wamid' }] }; },
   downloadMedia: async () => Buffer.from(''),
   sendTypingIndicator: async () => {},
   sendTemplate: async () => ({}),
@@ -151,18 +155,20 @@ async function resetWorld() {
   });
   sent.texts.length = 0;
   sent.buttons.length = 0;
+  sent.lists.length = 0;
   writes.length = 0;
 }
 
 async function main() {
   // A — Autre ouvre le sous-menu pour LE BON lead, sans écriture ni avancée
-  console.log('\n[A] « Autre… » ouvre le sous-menu (Passer/Perdu/Retour) du bon lead');
+  console.log('\n[A] « Autre… » ouvre le sous-menu (Passer/Perdu/Lien) du bon lead');
   await resetWorld();
   await tunnel.handleTunnelButton(FROM, `tunnel_autre_${L1.id}`);
   const menuA = lastButtons();
   const idsA = btnIds(menuA);
   check('sous-menu envoyé (un message à boutons)', !!menuA && menuA.buttons.length === 3);
-  check('sous-menu = Passer/Perdu/Retour pour L1', idsA.includes(`tunnel_passer_${L1.id}`) && idsA.includes(`tunnel_perdu_${L1.id}`) && idsA.includes(`tunnel_retour_${L1.id}`));
+  check('sous-menu = Passer/Perdu/Lien pour L1', idsA.includes(`tunnel_passer_${L1.id}`) && idsA.includes(`tunnel_perdu_${L1.id}`) && idsA.includes(`tunnel_lien_${L1.id}`));
+  check('plus de bouton Retour dans le sous-menu', !idsA.includes(`tunnel_retour_${L1.id}`));
   check('aucune écriture CRM sur « Autre… »', writes.length === 0);
   check('aucune avancée (L1 toujours courant)', (await sessionStore.getSession(FROM)).tunnel.ids[0] === L1.id);
 
@@ -199,8 +205,8 @@ async function main() {
   check('L1 dans les passés de session', sD.tunnel_passes.includes(L1.id));
   check('compteur passer = 1', sD.tunnel.counts.passer === 1);
 
-  // E — Retour réaffiche le menu principal sans rien changer
-  console.log('\n[E] Retour → message principal (Répondu/NRP/Autre…), rien changé');
+  // E — Retour (LEGACY : boutons encore visibles sur d'anciens messages) réaffiche le menu principal
+  console.log('\n[E] Retour (legacy) → message principal (Répondu/NRP/Autre…), rien changé');
   await resetWorld();
   await tunnel.handleTunnelButton(FROM, `tunnel_retour_${L1.id}`);
   const menuE = lastButtons();
@@ -220,6 +226,27 @@ async function main() {
   check('message « périmé » envoyé', sent.texts.some((m) => /périmé/i.test(m.text)));
   const sF = await sessionStore.getSession(FROM);
   check('L1 toujours courant', sF.tunnel.ids[0] === L1.id);
+
+  // G — Lien : message liste envoyé, aucune écriture, aucune avancée, sprint intact
+  console.log('\n[G] Lien → liste des liens Snapss, sprint intact');
+  await resetWorld();
+  await tunnel.handleTunnelButton(FROM, `tunnel_lien_${L1.id}`);
+  const listG = sent.lists[sent.lists.length - 1];
+  check('message LISTE envoyé (interactive type list)', !!listG, JSON.stringify(sent.lists));
+  check('bouton d\'ouverture « Choisir un lien »', listG && listG.buttonText === 'Choisir un lien');
+  const rowsG = listG ? listG.sections.flatMap((s) => s.rows) : [];
+  check('10 lignes au total (limite Meta)', rowsG.length === 10, rowsG.length);
+  check('3 sections (Lite / Stripe / Promo)', listG && listG.sections.length === 3);
+  check('aucune écriture CRM sur Lien', writes.length === 0);
+  const sG = await sessionStore.getSession(FROM);
+  check('aucune avancée (L1 toujours courant)', sG.tunnel.ids[0] === L1.id);
+  check('compteurs intacts', (sG.tunnel.counts.perdu || 0) === 0 && (sG.tunnel.counts.passer || 0) === 0);
+  check('état de session intact (idle)', sG.state === 'idle' || sG.state === undefined);
+  // Lien après la fin du sprint (bouton d'un vieux message) → la liste part quand même.
+  sent.lists.length = 0;
+  await sessionStore.saveSession(FROM, { state: 'idle' });
+  await tunnel.handleTunnelButton(FROM, `tunnel_lien_${L1.id}`);
+  check('Lien marche aussi sans sprint actif (vieux message)', sent.lists.length === 1);
 
   // ------------------------------------------------------------- verdict
   console.log(`\n${'='.repeat(52)}`);

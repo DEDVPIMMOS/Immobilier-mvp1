@@ -475,6 +475,30 @@ executerCrGenerique (`sendConfirmationLead` : boutons si 2-3), redaction-command
 session) : `test-redaction-command` (sync d'amorçage du snapshot '__env__'), `test-redaction-preempt`
 (seed `_setClosersForTest` + tolère la résolution exacte directe du nouveau matching).
 
+**Tâche 2 — bouton « Lien » (liens Snapss à envoyer au prospect en ligne).**
+- **Source unique `src/data/snapss-links.js`** (JAMAIS de lien en dur ailleurs) : 10 lignes en
+  3 sections — Accès Lite préférentiel (essai 7j `snapss.io/fr/lite?offre`, direct `?direct`),
+  7 liens Stripe (35/7j offerts/2 sem/59/107/199/599), code promo `SNAPSS100` (1 mois offert).
+  ⚠️ Contraintes Meta des listes respectées À LA SOURCE : **10 lignes MAX au total (on est
+  pile à 10 — ne pas ajouter sans retirer)**, titres ≤ 24 car, descriptions ≤ 72 car.
+- **Sous-menu Autre du sprint : Passer / Perdu / 🔗 Lien** — « Retour » remplacé (quasi jamais
+  utilisé, le message principal reste visible au-dessus) ; le handler `tunnel_retour_` reste
+  actif pour les vieux messages. Clic Lien → message **liste interactive** (`sendListMessage`,
+  nouveau sender dans whatsapp/client.js, interactive type "list" ≠ "button") — AUCUN effet sur
+  le sprint (pas d'avancée, état intact, un « Répondu » armé reste armé), marche aussi sur un
+  vieux message/hors sprint.
+- **Sélection (list_reply ≠ button_reply, nouveau handler dans routes.js)** → le bot renvoie
+  **UNIQUEMENT l'URL (ou le code) brute**, prête à copier-coller. `snapss/liens.js` : la liste,
+  la commande texte « lien »/« liens » (routée AVANT le tunnel : marche pendant un sprint/attente
+  de vocal), et un repli texte listant tout si l'envoi de liste échoue.
+- **Agent** : bloc LIENS SNAPSS dans le prompt système (`blocLiens`) → « c'est quoi le lien
+  essai 7j » / « lien pour 59€ » = réponse directe avec l'URL seule (vérifié en réel, aucun outil).
+  ⚠️ La règle prompt seule ne suffisait PAS : le 70b partait sur `rediger_message` (type promo) —
+  c'est la **description de l'outil** rediger_message qui porte l'exclusion (« PAS pour donner un
+  lien/URL ») ; retenir : pour dérouter un tool-call fautif, durcir la DESCRIPTION de l'outil.
+Tests : `node scripts/test-lien.js` (30 assertions) · `test-tunnel-autre.js` (38, sous-menu +
+Lien + legacy Retour) · suites tunnel stop/gagne/noshow/frustrations re-passées.
+
 ## 12. Variables d'environnement
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*
