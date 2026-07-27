@@ -27,6 +27,17 @@ const CASES = [
   ['+0769086265', '+33769086265'],         // + suivi d'un numéro national
   ['658628488', '+33658628488'],           // mobile FR sans le 0 initial
   ['0667903573 / 05 53 51 22 10', '+33667903573'], // deux numéros → le premier
+  // BELGIQUE (Arthur 2026-07-27) : national 04 à 10 chiffres = mobile belge → +32.
+  // Numéros RÉELS du CRM (relevé base : 0484 56 59 98 "Salon hair cut design", 0474.24.30.86…).
+  ['0484 56 59 98', '+32484565998'],       // groupement belge 04XX XX XX XX
+  ['0474.24.30.86', '+32474243086'],       // points
+  ['0492526541', '+32492526541'],          // compact
+  ['+32 486 49 42 17', '+32486494217'],    // déjà +32 → conservé
+  ['0032475123456', '+32475123456'],       // préfixe 00 explicite → respecté
+  ['+33484565998', '+33484565998'],        // indicatif +33 EXPLICITE → jamais réécrit
+  ['0450123456', '+32450123456'],          // ambigu (fixe Annecy possible) → +32 assumé (décision Arthur)
+  ['0561234567', '+33561234567'],          // 05 reste FR
+  ['+0484650223', '+32484650223'],         // + suivi d'un national belge
   ['', null],                              // vide
   [null, null],                            // null
   [undefined, null],                       // undefined

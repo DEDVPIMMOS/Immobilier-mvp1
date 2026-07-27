@@ -21,6 +21,14 @@
 'use strict';
 
 const DEFAULT_CC = '33'; // leads FR par défaut (même hypothèse que le lien wa.me historique)
+// BELGIQUE (Arthur 2026-07-27) : un national "04XXXXXXXX" (10 chiffres) est un MOBILE BELGE →
+// +32. Les mobiles français sont 06/07, jamais 04 ; un 04 à 10 chiffres peut en théorie être
+// un fixe FR du sud-est, mais le portefeuille réel ne contient QUE des 04 belges (relevé base
+// 2026-07-27 : 59 leads +334… mal préfixés — friteries, Binche, Liège… — et 0 fixe FR
+// confirmé) → en cas d'ambiguïté, +32 gagne (demande d'Arthur). Un indicatif EXPLICITE
+// (+33…, 0033…) n'est jamais réécrit.
+const BE_CC = '32';
+const beMobile = (digits) => digits.length === 10 && digits.startsWith('04');
 
 /**
  * Normalise un numéro en E.164 : "+<indicatif><numéro>", chiffres uniquement après le +.
@@ -43,11 +51,12 @@ function toE164(raw) {
   if (!digits) return null;
   if (!hadPlus) {
     if (digits.startsWith('00')) digits = digits.slice(2);        // "0033…" → "33…"
-    else if (digits.startsWith('0')) digits = DEFAULT_CC + digits.slice(1); // "06…" → "336…"
+    else if (digits.startsWith('0')) digits = (beMobile(digits) ? BE_CC : DEFAULT_CC) + digits.slice(1); // "06…" → "336…" · "04…" → "324…" (mobile belge)
     else if (digits.length === 9 && /^[67]/.test(digits)) digits = DEFAULT_CC + digits; // "658628488" = mobile FR sans le 0
     // sinon (ni +, ni 0 initial) : indicatif supposé déjà présent ("33640878577")
   } else if (digits.startsWith('0')) {
-    digits = DEFAULT_CC + digits.slice(1); // "+0769086265" : + suivi d'un numéro national → FR
+    // "+0769086265" : + suivi d'un numéro national → FR (ou mobile belge si 04, même règle).
+    digits = (beMobile(digits) ? BE_CC : DEFAULT_CC) + digits.slice(1);
   }
   // "0 national" resté après l'indicatif : "+33 06 26 47 03 01" → 330626470301 (12 ch. au lieu
   // de 11). On le retire pour les indicatifs européens connus (jamais sur un numéro déjà valide).
