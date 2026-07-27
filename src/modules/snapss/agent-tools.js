@@ -114,13 +114,14 @@ const TOOLS_SPEC = [
     type: 'function',
     function: {
       name: 'mettre_a_jour_crm',
-      description: "Propose une écriture CRM (statut et/ou note) sur un lead. UNIQUEMENT si le closer l'a demandé EXPLICITEMENT (« passe-le en NRP », « note que… »). Jamais de ta propre initiative : si tu PENSES qu'un statut devrait changer, suggère-le en texte. Le closer devra confirmer par oui/non avant toute écriture réelle.",
+      description: "Propose une écriture CRM (statut et/ou note, et date+heure du RDV si RDV_PRIS) sur un lead. UNIQUEMENT si le closer l'a demandé EXPLICITEMENT (« passe-le en NRP », « note que… »). Jamais de ta propre initiative : si tu PENSES qu'un statut devrait changer, suggère-le en texte. Le closer devra confirmer par oui/non avant toute écriture réelle.",
       parameters: {
         type: 'object',
         properties: {
           lead_id: { type: 'string', description: 'id interne du lead, obtenu via chercher_lead (champ id)' },
           statut: { type: 'string', enum: STATUTS, description: 'Nouveau statut demandé (omettre si note seule)' },
           note: { type: 'string', description: 'Note CRM pour les fondateurs (omettre si statut seul)' },
+          rdv_datetime: { type: 'string', description: "Date+heure du RDV au format YYYY-MM-DDTHH:MM (heure de Paris), UNIQUEMENT si le statut proposé est RDV_PRIS et que le closer a donné un JOUR et une HEURE précis (« mercredi à 15h »). Jour sans heure → omettre (jamais de T00:00 inventé)." },
         },
         required: ['lead_id'],
       },
@@ -356,6 +357,17 @@ function formatFiche(f) {
 async function proposerEcritureCrm(from, a, closer) {
   if (!a.statut && !a.note) return { toLLM: 'Rien à écrire (ni statut ni note). Suggère en texte à la place.', terminal: false };
   if (a.statut && !STATUTS.includes(a.statut)) return { toLLM: `Statut invalide : ${a.statut}. Statuts valides : ${STATUTS.join(', ')}.`, terminal: false };
+  // rdv_datetime : format naïf Paris "YYYY-MM-DDTHH:MM" exigé, et UNIQUEMENT avec RDV_PRIS.
+  // Invalide → écarté avec message explicite (règle d'or : jamais une fausse date en base).
+  let rdvDt = null;
+  if (a.rdv_datetime) {
+    const s = String(a.rdv_datetime).trim().slice(0, 16);
+    if (a.statut !== 'RDV_PRIS') return { toLLM: 'rdv_datetime n\'est accepté qu\'avec statut RDV_PRIS. Retire-le ou passe le statut RDV_PRIS.', terminal: false };
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) || isNaN(new Date(s).getTime())) {
+      return { toLLM: `rdv_datetime invalide (${JSON.stringify(a.rdv_datetime)}) — format attendu YYYY-MM-DDTHH:MM (heure de Paris). Corrige ou omets-le.`, terminal: false };
+    }
+    rdvDt = s;
+  }
 
   // lead_id = uuid interne attendu (alias tolérés : le 70b varie le nom du champ) ; si l'agent
   // passe un NOM, on le résout (exact/unique seulement — un match ambigu ne déclenche jamais une
@@ -387,10 +399,15 @@ async function proposerEcritureCrm(from, a, closer) {
     statut_actuel: data.statut,
     statut: a.statut || null,
     note: a.note ? sanitizeForPrompt(a.note, 500) : null,
+    rdv_datetime: rdvDt,
     at: Date.now(),
   };
   await saveSession(from, session);
-  const quoi = [a.statut ? `statut ${data.statut || '?'} → ${a.statut}` : null, a.note ? `note « ${session.agent_pending_crm.note} »` : null].filter(Boolean).join(' + ');
+  const quoi = [
+    a.statut ? `statut ${data.statut || '?'} → ${a.statut}` : null,
+    rdvDt ? `RDV ${fmtRdvJourHeure(rdvDt) || rdvDt}` : null,
+    a.note ? `note « ${session.agent_pending_crm.note} »` : null,
+  ].filter(Boolean).join(' + ');
   await sendTextMessage(from, `✍️ Tu confirmes pour ${session.agent_pending_crm.label} : ${quoi} ? (oui / non)`).catch(() => {});
   return { toLLM: null, terminal: true };
 }
@@ -404,9 +421,16 @@ async function executerEcritureCrm(pending, closer) {
   const bits = [];
   if (pending.statut) {
     const { writeStatut } = require('./crm-sync');
-    const r = await writeStatut(pending.prospect_id, pending.statut, closer);
-    try { require('./trieur').patchCacheLead(closer, pending.prospect_id, { statut: pending.statut }); } catch { /* cache froid */ }
-    bits.push(r.simulated ? `statut → ${pending.statut} (simulation)` : (r.ok ? `statut → ${pending.statut}` : `statut KO (${r.skippedReason || 'erreur CRM'})`));
+    // rdv_datetime validé à la proposition : écrit en local (prospects.rdv_datetime, pour le
+    // trieur) ET poussé au CRM (rdvAt) par writeStatut si le statut est RDV_PRIS (tâche 5).
+    const r = await writeStatut(pending.prospect_id, pending.statut, closer, pending.rdv_datetime || null);
+    try {
+      const patch = { statut: pending.statut, dernier_appel_at: new Date().toISOString() };
+      if (pending.rdv_datetime && pending.statut === 'RDV_PRIS') patch.rdv_datetime = pending.rdv_datetime;
+      require('./trieur').patchCacheLead(closer, pending.prospect_id, patch);
+    } catch { /* cache froid */ }
+    const rdvBit = pending.rdv_datetime && pending.statut === 'RDV_PRIS' ? ` (RDV ${fmtRdvJourHeure(pending.rdv_datetime) || pending.rdv_datetime})` : '';
+    bits.push(r.simulated ? `statut → ${pending.statut}${rdvBit} (simulation)` : (r.ok ? `statut → ${pending.statut}${rdvBit}` : `statut KO (${r.skippedReason || 'erreur CRM'})`));
   }
   if (pending.note) {
     const mode = (process.env.SNAPSS_CRM_WRITE_MODE || 'off').toLowerCase();

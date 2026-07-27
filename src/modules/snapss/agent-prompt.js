@@ -81,7 +81,7 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     '- « fiche X » → fiche_lead · état du pipeline → pipeline_overview (ou le CONTEXTE ci-dessous)',
     '- « brief », « organise ma journée » → briefing_jour',
     '- Brouillon recap/promo pour un prospect → rediger_message',
-    '- Changement de statut/note DEMANDÉ EXPLICITEMENT par le closer → mettre_a_jour_crm',
+    '- Changement de statut/note DEMANDÉ EXPLICITEMENT par le closer → mettre_a_jour_crm. RDV avec jour ET heure précis dits par le closer → passe aussi rdv_datetime (YYYY-MM-DDTHH:MM) ; jour sans heure → pas de rdv_datetime.',
     opts.vocal ? '- Ce message est un VOCAL TRANSCRIT : s\'il RACONTE un appel avec un prospect (compte-rendu), appelle traiter_compte_rendu. Ne résume jamais un CR toi-même. Si c\'est une question/consigne, traite-la normalement.' : null,
     '',
     'RÈGLES ABSOLUES :',

@@ -160,14 +160,18 @@ async function applyLocalScheduling(callId, prospectId) {
 }
 
 /**
- * Écrit un statut donné sur un prospect (bouton NRP du tunnel) — même garde-fou que syncConfirmedCall.
- * Valide l'enum, respecte SNAPSS_CRM_WRITE_MODE (off = simulation, rien écrit). En mode réel :
- * écrit `prospects.statut` + `dernier_appel_at` en LOCAL IMMÉDIATEMENT (avant/indépendamment du PATCH
- * CRM, pour que le trieur reflète l'action tout de suite), PUIS pousse au CRM. Un échec CRM laisse le
- * local en avance ; la resync réconcilie mais la garde "local récent gagne" (sync.js) protège 30 min.
+ * Écrit un statut donné sur un prospect (bouton NRP du tunnel, agent) — même garde-fou que
+ * syncConfirmedCall. Valide l'enum, respecte SNAPSS_CRM_WRITE_MODE (off = simulation, rien écrit).
+ * En mode réel : écrit `prospects.statut` + `dernier_appel_at` en LOCAL IMMÉDIATEMENT (avant/
+ * indépendamment du PATCH CRM, pour que le trieur reflète l'action tout de suite), PUIS pousse au
+ * CRM. Un échec CRM laisse le local en avance ; la resync réconcilie mais la garde "local récent
+ * gagne" (sync.js) protège 30 min.
+ * @param {?string} [rdvDatetime] - "YYYY-MM-DDTHH:MM" (naïf Paris) : écrit dans
+ *   prospects.rdv_datetime ET poussé au CRM (rdvAt) si le statut est RDV_PRIS avec heure précise
+ *   (mêmes règles que syncConfirmedCall — le trieur saura QUAND le RDV est dû, tâche 5 2026-07-27).
  * Ne lève jamais. @returns {{ok:boolean, simulated:boolean, statut:?string, skippedReason:?string}}
  */
-async function writeStatut(prospectId, statut, closer) {
+async function writeStatut(prospectId, statut, closer, rdvDatetime) {
   const out = { ok: false, simulated: false, statut: null, skippedReason: null };
   if (!supabase) { out.skippedReason = 'Supabase indisponible'; return out; }
   if (!statut || !STATUTS.includes(statut)) { out.skippedReason = `statut invalide (${statut || '—'})`; return out; }
@@ -180,11 +184,14 @@ async function writeStatut(prospectId, statut, closer) {
   if (!allowed) return out; // simulation : rien écrit (ni CRM ni base)
 
   const nowIso = new Date().toISOString();
-  // 1. LOCAL immédiat (statut + dernier_appel_at) — le trieur lit prospects : le local doit
-  //    refléter l'action TOUT DE SUITE, sans attendre la propagation CRM ni la resync 20 min.
-  await supabase.from('prospects').update({ statut, dernier_appel_at: nowIso, updated_at: nowIso }).eq('id', prospectId);
-  // 2. CRM distant sous la clé DU closer (l'échec CRM ne défait pas le local ; la resync réconcilie)
-  const r = await patchLeadStatus(p.snapss_id, statut, closer && closer.apiKey);
+  // 1. LOCAL immédiat (statut + dernier_appel_at, + rdv_datetime si fourni) — le trieur lit
+  //    prospects : le local doit refléter l'action TOUT DE SUITE, sans attendre la resync 20 min.
+  const patch = { statut, dernier_appel_at: nowIso, updated_at: nowIso };
+  if (rdvDatetime && statut === 'RDV_PRIS') patch.rdv_datetime = rdvDatetime;
+  await supabase.from('prospects').update(patch).eq('id', prospectId);
+  // 2. CRM distant sous la clé DU closer (l'échec CRM ne défait pas le local ; la resync réconcilie).
+  //    rdvAt : null si pas RDV_PRIS/pas d'heure exploitable → clé omise, jamais de faux rdvAt.
+  const r = await patchLeadStatus(p.snapss_id, statut, closer && closer.apiKey, rdvAtPourCrm(statut, rdvDatetime));
   out.ok = r.ok;
   if (!r.ok) out.skippedReason = `CRM statut ${r.status}`;
   return out;
