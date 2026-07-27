@@ -408,6 +408,39 @@ sous SA clé si vide puis retry).
 
 -----
 
+## 14. Session autonome 2026-07-27 (Arthur absent) — 6 tâches, voir RAPPORT-2026-07-27-autonome.md
+
+1. **Échéances relatives longues** (`echeance-notes.js`) : « dabns 1ans et demie » (cas réel
+   Philamande), typos de « dans », nombres en lettres, « quelques mois » (=3), « l'année
+   prochaine » (1er janv.), garde-fou futur 24→36 mois. Vérifié sur le lead réel → 2028-01-08, exclu du sprint.
+2. **Appels hors ImmOS** (`sync.js`) : statut changé côté Snapss sans écriture ImmOS récente →
+   `dernier_appel_at` = heure de sync (exclu du sprint le jour même). Zéro double écriture
+   (les chemins ImmOS alignent local==CRM avant le cycle suivant) ; anti-course via cutoff 30 min.
+3. **« NRP_1 avant NOUVEAU » : PAS un bug de tri** — prouvé sur les 746 leads réels à toutes les
+   heures (0 cas). Rang 0.5 impossible pour un NRP_1, boost fenêtre uniquement à rang égal
+   (invariant verrouillé par test). Percu probable : batch de sprint figé au « go » / tunnel_traites /
+   ordre du PLAN matinal (NRP_1 > NOUVEAU voulu).
+4. **Numéros belges** (`phone.js`) : national `04XXXXXXXX` (10 ch.) → `+32` (mobiles belges ;
+   les mobiles FR sont 06/07). Relevé base : 59 leads belges mal préfixés `+334…` — s'auto-corrigent
+   à chaque sync. Indicatif explicite (+33/0033) jamais réécrit.
+5. **`rdv_datetime` écrit en base** : chemin CR déjà OK (applyLocalScheduling) ; chemin AGENT
+   corrigé — `mettre_a_jour_crm` accepte `rdv_datetime` optionnel (RDV_PRIS + heure précise
+   uniquement), `writeStatut(id, statut, closer, rdvDatetime)` écrit local + pousse `rdvAt` UTC au CRM.
+6. **Agent** : outil `meteo` (open-meteo, défaut Paris, réponse 1 phrase) · règle 6 (conseil lead
+   ancré sur la fiche, jamais générique) · règle 7 + garde `briefing_jour` (contrainte perso
+   « j'ai cours à 15h » → pipeline_overview + plan composé) · **matching : lecture PAGINÉE**
+   (`fetchProspectRows`) — le `.select()` nu plafonnait à 1000 lignes sur une table à 1480 →
+   ~40 % des leads live invisibles, matching non-déterministe (cas réel « Artur de Food and Shop »,
+   désormais unique). Variantes « Food **&** Shop »/« Food Shop » → chantier matching flou, non traité.
+
+Tests : `test-echeance-notes` (+15 cas) · `test-sync-hors-immos` (14) · `test-fenetre-priorite`
+(+2 invariants) · `test-phone` (+9) · `test-rdv-datetime-t5` (18) · `test-agent-meteo` (10).
+Piège de test connu : `matchProspect(analysis, null)` avec closer **null** → bucket `null` ≠
+`'__env__'` → snapshot vide → none (defaults JS ignorent null). En prod le closer a toujours un
+numéro ; dans un script, passer `{}` plutôt que `null`.
+
+-----
+
 ## 12. Variables d'environnement
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*
