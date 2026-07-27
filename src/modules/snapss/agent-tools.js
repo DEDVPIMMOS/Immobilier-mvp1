@@ -167,7 +167,8 @@ async function resolveLeadSouple(input, closer) {
   try {
     const { matchProspect } = require('./matching');
     const m = await matchProspect({ societe: saisie, lead_evoque: saisie }, closer);
-    if (m.status === 'unique') return { status: 'exact', matches: m.matches };
+    // approx = rapproché par tolérance de faute (Levenshtein) → PROPOSÉ, jamais utilisé tel quel.
+    if (m.status === 'unique') return { status: m.approx ? 'propose' : 'exact', matches: m.matches };
     if (m.status === 'multiple') return { status: 'multiple', matches: m.matches };
   } catch (e) { console.warn('[agent-tools] matchProspect KO:', e.message); }
 
@@ -287,8 +288,19 @@ async function executeTool(name, args, ctx) {
     case 'chercher_lead': {
       // Tolérance d'arguments : le 70b varie parfois le nom du champ — on ne perd pas le tour pour ça.
       const cible = a.nom_ou_entreprise || a.lead_name || a.lead_nom || a.nom || a.lead || a.entreprise || a.query || '';
-      const data = await chercherLeadData(cible, closer);
-      return { toLLM: JSON.stringify(data), terminal: false };
+      const r = await resolveLeadSouple(cible, closer);
+      // Plusieurs candidats → désambiguïsation par boutons/liste (état agent_disambiguate) :
+      // le closer choisit, puis l'agent est relancé avec sa question + la fiche du lead choisi.
+      if (r.status === 'multiple') {
+        const { armAgentDisambiguation } = require('./disambiguation');
+        await armAgentDisambiguation(from, { action: 'chercher_lead', cible: String(cible), user_text: ctx.userText || String(cible), candidates: r.matches });
+        return { toLLM: null, terminal: true };
+      }
+      if (r.status === 'none') return { toLLM: JSON.stringify({ erreur: `Aucun lead trouvé pour « ${cible} ». Demande au closer de préciser le nom exact.` }), terminal: false };
+      const fiche = await loadFicheComplete(r.matches[0].id, closer);
+      if (!fiche) return { toLLM: JSON.stringify({ erreur: 'Lead trouvé mais fiche illisible (base). Réessayer.' }), terminal: false };
+      if (r.status === 'propose') fiche.matching = 'approximatif (vérifier avec le closer que c\'est le bon)';
+      return { toLLM: JSON.stringify(fiche), terminal: false };
     }
 
     case 'pipeline_overview': {
@@ -318,9 +330,19 @@ async function executeTool(name, args, ctx) {
     }
 
     case 'fiche_lead': {
-      const data = await chercherLeadData(a.nom_ou_entreprise, closer);
-      if (data.erreur || data.ambigu) return { toLLM: JSON.stringify(data), terminal: false };
-      await sendTextMessage(from, formatFiche(data)).catch(() => {});
+      const cible = a.nom_ou_entreprise || a.lead_name || a.lead_nom || a.nom || a.lead || a.entreprise || a.query || '';
+      const r = await resolveLeadSouple(cible, closer);
+      // Plusieurs candidats → boutons/liste ; au choix, la fiche part directement (déterministe).
+      if (r.status === 'multiple') {
+        const { armAgentDisambiguation } = require('./disambiguation');
+        await armAgentDisambiguation(from, { action: 'fiche_lead', cible: String(cible), user_text: ctx.userText || String(cible), candidates: r.matches });
+        return { toLLM: null, terminal: true };
+      }
+      if (r.status === 'none') return { toLLM: JSON.stringify({ erreur: `Aucun lead trouvé pour « ${cible} ». Demande au closer de préciser le nom exact.` }), terminal: false };
+      const fiche = await loadFicheComplete(r.matches[0].id, closer);
+      if (!fiche) return { toLLM: JSON.stringify({ erreur: 'Lead trouvé mais fiche illisible (base). Réessayer.' }), terminal: false };
+      const avertApprox = r.status === 'propose' ? '\n⚠️ Rapprochement approximatif — vérifie que c\'est le bon lead.' : '';
+      await sendTextMessage(from, formatFiche(fiche) + avertApprox).catch(() => {});
       return { toLLM: null, terminal: true };
     }
 
@@ -434,7 +456,17 @@ async function proposerEcritureCrm(from, a, closer) {
   if (leadId && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(leadId)) {
     const r = await resolveLeadSouple(leadId, closer);
     if (r.status === 'exact' && r.matches.length === 1) leadId = r.matches[0].id;
-    else if (r.status === 'multiple') return { toLLM: `${ECHEC}Plusieurs leads possibles pour « ${leadId} » : ${r.matches.slice(0, 5).map((m) => m.nom_entreprise).join(' ; ')}. Demande au closer lequel.`, terminal: false };
+    else if (r.status === 'multiple') {
+      // Désambiguïsation par boutons/liste : au choix du closer, la proposition CRM est re-armée
+      // sur le lead choisi (puis toujours confirmée oui/non — aucune écriture ici).
+      const { armAgentDisambiguation } = require('./disambiguation');
+      await armAgentDisambiguation(from, {
+        action: 'mettre_a_jour_crm', cible: leadId, user_text: null,
+        args: { statut: a.statut || null, note: a.note || null, rdv_datetime: a.rdv_datetime || null },
+        candidates: r.matches,
+      });
+      return { toLLM: null, terminal: true };
+    }
     else if (r.status === 'propose' && r.matches.length === 1) return { toLLM: `${ECHEC}Match approximatif : « ${r.matches[0].nom_entreprise} » (id ${r.matches[0].id}). Vérifie avec le closer que c'est bien lui avant de rappeler cet outil avec cet id.`, terminal: false };
     else return { toLLM: `${ECHEC}Aucun lead trouvé pour « ${leadId} ». Appelle chercher_lead d'abord et rappelle cet outil avec son champ id.`, terminal: false };
   }
@@ -506,7 +538,7 @@ async function executerEcritureCrm(pending, closer) {
 async function executerCrGenerique(ctx) {
   const { from, closer, crAudio } = ctx;
   const { processCall } = require('../calls/pipeline');
-  const { matchProspect, summaryLine, buildConfirmationMessage } = require('./matching');
+  const { matchProspect, summaryLine } = require('./matching');
   const session = await getSession(from);
   session.state = 'idle';
   delete session.pending_call;
@@ -536,7 +568,9 @@ async function executerCrGenerique(ctx) {
       created_at: Date.now(),
     };
     await saveSession(from, session);
-    await sendTextMessage(from, buildConfirmationMessage(match, summary)).catch(() => {});
+    // 2-3 candidats → boutons de désambiguïsation (clic = choix du numéro), sinon texte.
+    const { sendConfirmationLead } = require('./disambiguation');
+    await sendConfirmationLead(from, match, summary, session.pending_call.created_at);
   } catch (err) {
     console.error('[agent-tools] matching failed:', err.message);
     await saveSession(from, session);
@@ -545,4 +579,8 @@ async function executerCrGenerique(ctx) {
   return { toLLM: null, terminal: true };
 }
 
-module.exports = { TOOLS_SPEC, executeTool, executerEcritureCrm, chercherLeadData, resolveLeadSouple, CRM_CONFIRM_TTL_MS };
+module.exports = {
+  TOOLS_SPEC, executeTool, executerEcritureCrm, chercherLeadData, resolveLeadSouple, CRM_CONFIRM_TTL_MS,
+  // exposés pour la reprise après désambiguïsation (disambiguation.js)
+  loadFicheComplete, formatFiche, proposerEcritureCrm,
+};

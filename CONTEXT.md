@@ -441,6 +441,40 @@ numéro ; dans un script, passer `{}` plutôt que `null`.
 
 -----
 
+## 15. Session autonome 2026-07-27 (suite, soir) — matching flexible + désambiguïsation + bouton Lien
+
+**Tâche 1 — matching flou (`snapss/match-text.js`, SOURCE UNIQUE).** `compareNames(saisie, nom)`
+→ `exact | subset | fuzzy | superset | partial | null`. Normalisation agressive : minuscules,
+accents, apostrophes/tirets/points → séparateurs, **& ≡ and ≡ et** (connecteurs supprimés comme
+les mots vides le/la/les/de/du/des/l'/d'/chez), **ordre des mots LIBRE**. Typos : Levenshtein
+**1 faute (mots ≤ 4 lettres) / 2 (au-delà)**, mots 1-2 lettres = égalité stricte. `fuzzy`/`partial`
+= TOUJOURS « approximatif » → proposé, jamais silencieux. ⚠️ `fuzzy` (couverture complète avec
+typo) PRIME sur `superset` (nom court ⊂ saisie) — sinon un lead « Club » vole « 3D Suana Club »
+(cas réel de la mesure). Consommateurs : `matching.classerCandidats` (pur, exporté ; priorité
+ent-exact > ent-subset > contact-exact > contact-subset > fuzzy > superset > partial ; drapeau
+`approx` remonté par matchProspect → resolveLeadSouple mappe unique+approx → 'propose') et
+`redaction-command.matchLevel` (exact | fuzzy). **Mesure réelle (20 recherches : exact, mots
+inversés, typo, partiel) : 60 % avant → 100 % après** (`test-matching-flou --live`).
+**Fix au passage : `resolveLead` lisait la table en `.select()` nu plafonné à 1000** (même bug
+PostgREST que matching, §14.6) → lecture paginée `fetchProspectRows` ; « Food and shop » était
+invisible du flux recap/promo.
+
+**Tâche 1 — désambiguïsation (`snapss/disambiguation.js`).** Plusieurs candidats : **2-3 →
+boutons WhatsApp** (`agdis_<rang>_<jeton>`, jeton = created_at base36 anti-bouton-périmé,
+titres ≤ 20 car), **4+ → liste numérotée**. Le choix REPREND l'action en cours : CR vocal
+(attente_confirmation_lead → rejoue `handleLeadConfirmation(n)`) · rédaction (attente_redaction
+→ `handleRedactionReply(n)`) · outils agent (nouvel état **`agent_disambiguate`**, TTL 10 min :
+fiche_lead → fiche directe ; mettre_a_jour_crm → proposition re-armée puis oui/non habituel ;
+chercher_lead/conseil → `agent.resumeAgentWithFiche` relance l'agent avec la question d'origine
++ la fiche du lead choisi). Réponse texte pendant agent_disambiguate : numéro → reprise, « non »
+→ annule, autre → question abandonnée et routing normal (même philosophie que agent_confirm_crm).
+Hooks : routes.js (état avant l'agent), button-handlers (préfixe `agdis_`), calls-handler ×2 +
+executerCrGenerique (`sendConfirmationLead` : boutons si 2-3), redaction-command (boutons si 2-3,
+`agent_disambiguate` ajouté aux REMPLACABLES). Test : `node scripts/test-matching-flou.js [--live]`
+(57 assertions). Tests réparés (cassés PRÉEXISTANTS depuis multi-closer 13/07, pas par cette
+session) : `test-redaction-command` (sync d'amorçage du snapshot '__env__'), `test-redaction-preempt`
+(seed `_setClosersForTest` + tolère la résolution exacte directe du nouveau matching).
+
 ## 12. Variables d'environnement
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*

@@ -20,6 +20,11 @@ async function showResolve(titre, nom, entreprise) {
 }
 
 (async () => {
+  // 0. Amorce le snapshot live '__env__' (multi-closer 13/07 : resolveLead est fail-closed sur
+  // un snapshot vide — sans cette sync, TOUT résout à none dans un process de test frais).
+  const { syncLeads } = require('../src/modules/snapss/sync');
+  await syncLeads();
+
   // 1. Exact, lead AVEC appel analysé (réel : call du 6 juillet) → brouillon recap ancré
   const r1 = await showResolve('EXACT + APPEL', 'Pauline', 'The House of Hair');
   if (r1.status !== 'exact') throw new Error(`attendu exact, obtenu ${r1.status}`);

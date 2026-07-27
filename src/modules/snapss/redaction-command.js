@@ -13,6 +13,7 @@ const { callGroq, extractContent, MODEL_8B } = require('../../shared/groq-client
 const { sanitizeForPrompt, extractFirstJSON } = require('../../shared/helpers');
 const { snapssGet, getCloserName } = require('./client');
 const { normalize } = require('./matching');
+const { compareNames } = require('./match-text');
 const { syncLeads, getLiveSnapshot } = require('./sync');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { genererRecap, genererCodePromo } = require('./redaction');
@@ -97,61 +98,17 @@ async function extractIntent(text) {
   };
 }
 
-/** Forme compacte : normalisée sans espaces ("UNICARouen" ≡ "unica rouen"). */
-function squash(s) {
-  return normalize(s).replace(/ /g, '');
-}
-
-/** Distance de Levenshtein bornée (chaînes courtes uniquement). */
-function levenshtein(a, b) {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-    prev = cur;
-  }
-  return prev[b.length];
-}
-
-/** Un mot saisi correspond-il à AU MOINS un mot du nom en base ? (égalité, inclusion, ou typo). */
-function tokenMatchesAny(tok, baseTokens) {
-  for (const b of baseTokens) {
-    if (tok === b) return true;
-    if (tok.length >= 4 && b.length >= 4 && (b.includes(tok) || tok.includes(b))) return true;
-    const tol = Math.max(tok.length, b.length) >= 7 ? 2 : 1; // 1 faute (mots courts), 2 (mots longs)
-    if (Math.abs(tok.length - b.length) <= tol && levenshtein(tok, b) <= tol) return true;
-  }
-  return false;
-}
-
 /**
- * 'exact' | 'fuzzy' | null. Tolérant : nom partiel + faute de frappe gérés par
- * recouvrement de tokens (≥ 60 % des mots saisis retrouvés dans le nom en base,
- * chaque mot à ± 1-2 fautes près). Tout non-exact → proposé/listé, jamais auto-utilisé.
+ * 'exact' | 'fuzzy' | null — délégué à match-text.compareNames (source unique de la
+ * comparaison tolérante : casse/accents, & ≡ and ≡ et, mots vides supprimés, ordre des mots
+ * libre, typos Levenshtein 1 faute ≤ 4 lettres / 2 au-delà, recouvrement ≥ 60 %).
+ * 'exact' = mêmes mots significatifs (l'appelant peut l'utiliser tel quel) ;
+ * tout le reste (nom partiel, typo) → 'fuzzy' : proposé/listé, jamais auto-utilisé.
  */
 function matchLevel(saisie, valeurBase) {
-  const a = squash(saisie);
-  const b = squash(valeurBase);
-  if (!a || !b) return null;
-  if (a === b) return 'exact';
-  const wordsA = normalize(saisie).split(' ').filter((w) => w.length >= 2);
-  const wordsB = normalize(valeurBase).split(' ').filter(Boolean);
-  if (!wordsA.length || !wordsB.length) return null;
-  // mêmes mots significatifs, ordre différent → aussi bon qu'exact
-  const sig = (arr) => arr.filter((w) => w.length >= 2).sort().join(' ');
-  if (sig(wordsA) && sig(wordsA) === sig(wordsB)) return 'exact';
-  // recouvrement de tokens avec tolérance de faute (partiel + typo)
-  const matched = wordsA.filter((t) => tokenMatchesAny(t, wordsB)).length;
-  if (matched / wordsA.length >= 0.6) return 'fuzzy';
-  // noms d'un seul bloc : inclusion ou faute globale
-  if (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a))) return 'fuzzy';
-  if (a.length >= 5 && b.length >= 5 && levenshtein(a, b) <= 2) return 'fuzzy';
-  return null;
+  const r = compareNames(saisie, valeurBase);
+  if (r === 'exact') return 'exact';
+  return r ? 'fuzzy' : null;
 }
 
 /** Étiquette lisible : "QC Barber (Cameron) — WELLNESS". */
@@ -196,11 +153,18 @@ function waLink(telephone, message) {
 async function resolveLead(nom, entrepriseBrute, closer) {
   if (!supabase) throw new Error('REDACTION_UNAVAILABLE: Supabase non configuré');
   const entreprise = stripLeadingArticles(entrepriseBrute);
-  const { data, error } = await supabase
-    .from('prospects')
-    .select('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone')
-    .not('nom_entreprise', 'is', null);
-  if (error) throw new Error(`REDACTION_SELECT_FAILED: ${error.message}`);
+  // LECTURE PAGINÉE OBLIGATOIRE (même bug que matching.js, corrigé 2026-07-27) : un .select()
+  // nu est plafonné à 1000 lignes par PostgREST or la table dépasse 1000 → ~30 % des leads
+  // invisibles à la résolution recap/promo (cas réel « Food and shop » hors fenêtre).
+  // fetchProspectRows = lecteur paginé de briefing (code de Joachim, importé, jamais modifié).
+  let data;
+  try {
+    const { fetchProspectRows } = require('./briefing');
+    data = (await fetchProspectRows('id, snapss_id, nom_entreprise, nom_contact, secteur, telephone'))
+      .filter((p) => p.nom_entreprise != null);
+  } catch (e) {
+    throw new Error(`REDACTION_SELECT_FAILED: ${e.message}`);
+  }
 
   // Scope multi-closer : ne garder que les leads du snapshot live DU closer (fail-closed).
   const snap = getLiveSnapshot(closer && closer.numero);
@@ -401,13 +365,14 @@ async function handleRedactionCommand(from, text) {
   // Une nouvelle commande recap/promo REMPLACE toute confirmation/retouche en cours
   // (y compris une confirmation de CR post-appel, qu'on abandonne alors proprement).
   const session = await getSession(from);
-  const REMPLACABLES = ['idle', 'attente_redaction', 'attente_retouche_redaction', 'attente_confirmation_lead'];
+  const REMPLACABLES = ['idle', 'attente_redaction', 'attente_retouche_redaction', 'attente_confirmation_lead', 'agent_disambiguate'];
   if (session.state && !REMPLACABLES.includes(session.state)) {
     await sendTextMessage(from, 'Tu as une action en cours. Termine-la (ou réponds « non »), puis relance la commande.').catch(() => {});
     return true;
   }
   delete session.pending_retouche;
   delete session.pending_call; // abandonne une confirmation de CR post-appel avalée
+  delete session.agent_disambiguate; // une nouvelle commande remplace une désambiguïsation en attente
   session.state = 'attente_redaction';
   session.pending_redaction = {
     type: intent.type,
@@ -421,6 +386,10 @@ async function handleRedactionCommand(from, text) {
 
   if (resolution.status === 'propose') {
     await sendTextMessage(from, `Pas de correspondance exacte pour « ${intent.nom} ${intent.entreprise} ». Tu veux dire ${label(resolution.matches[0])} ? (oui / non)`).catch(() => {});
+  } else if (resolution.matches.length <= 3) {
+    // 2-3 candidats → boutons (1 clic = handleRedactionReply(n), même chemin que le numéro).
+    const { sendCandidatesChoice } = require('./disambiguation');
+    await sendCandidatesChoice(from, `Plusieurs leads possibles pour « ${intent.nom} ${intent.entreprise} » : lequel ?\n(ou réponds « non »)`, resolution.matches, session.pending_redaction.created_at);
   } else {
     const list = resolution.matches.map((p, i) => `${i + 1}. ${label(p)}`).join('\n');
     await sendTextMessage(from, `Plusieurs leads possibles pour « ${intent.nom} ${intent.entreprise} » :\n${list}\nLequel ? (réponds par le numéro, ou « non »)`).catch(() => {});
@@ -592,4 +561,4 @@ async function handleRedactionRetoucheInner(from, session, text) {
   return true;
 }
 
-module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis, normalizePhone, waLink, annuelDemande, plansMentioned };
+module.exports = { handleRedactionCommand, handleRedactionReply, handleRedactionRetouche, extractIntent, resolveLead, buildDraftReply, getLatestAnalysis, normalizePhone, waLink, annuelDemande, plansMentioned, matchLevel };

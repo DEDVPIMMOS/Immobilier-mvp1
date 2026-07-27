@@ -1,12 +1,14 @@
 /**
  * snapss/matching.js — Rattache un call au bon prospect (CONTEXT §1bis, §2).
- * Matching par entreprise (insensible casse/accents), construction du message de confirmation,
- * et écriture de calls.prospect_id (= prospects.id INTERNE, jamais snapss_id).
- * AUCUNE écriture vers l'API Snapss ici — uniquement notre base.
+ * Matching par entreprise puis contact, TOLÉRANT (match-text : casse/accents, & ≡ and ≡ et,
+ * mots vides, ordre des mots libre, typos Levenshtein → drapeau `approx`), construction du
+ * message de confirmation, et écriture de calls.prospect_id (= prospects.id INTERNE, jamais
+ * snapss_id). AUCUNE écriture vers l'API Snapss ici — uniquement notre base.
  */
 
 const { supabase } = require('../../shared/supabase');
 const { syncLeads, getLiveSnapshot } = require('./sync');
+const { compareNames, squashFold } = require('./match-text');
 
 const MAX_CANDIDATES = 8; // au-delà, on tronque la liste affichée (nom trop générique)
 
@@ -33,11 +35,6 @@ function normalize(s) {
     .trim();
 }
 
-/** Forme compacte pour comparaison : normalisée SANS espaces ("UNICARouen" ≡ "unica rouen"). */
-function squash(s) {
-  return normalize(s).replace(/ /g, '');
-}
-
 /** Extrait le nom d'entreprise depuis lead_evoque ("Cameron de QC Barber" → "QC Barber"). */
 function companyFromLeadEvoque(leadEvoque) {
   if (!leadEvoque) return '';
@@ -52,6 +49,36 @@ function prospectLabel(p) {
 }
 
 /**
+ * Classement PUR (sans réseau) des candidats pour une cible — comparaison tolérante via
+ * match-text.compareNames (casse/accents/&≡and≡et/mots vides/ordre des mots/typos).
+ * Priorité : entreprise exacte > entreprise partielle > contact exact > contact partiel >
+ * flou complet (typo, approximatif) > nom inclus dans la saisie (dictée bavarde) >
+ * recouvrement partiel (approximatif). Exporté pour tests et mesure.
+ * @returns {{matches:Array, approx:boolean}} approx=true → rapprochement par faute de frappe,
+ *          à PROPOSER au closer, jamais à utiliser en silence.
+ */
+function classerCandidats(rows, rawTarget) {
+  const buckets = { entExact: [], entSub: [], conExact: [], conSub: [], fuzzy: [], superset: [], partial: [] };
+  for (const p of rows || []) {
+    const e = compareNames(rawTarget, p.nom_entreprise);
+    if (e === 'exact') { buckets.entExact.push(p); continue; }
+    if (e === 'subset') { buckets.entSub.push(p); continue; }
+    const c = compareNames(rawTarget, p.nom_contact);
+    if (c === 'exact') { buckets.conExact.push(p); continue; }
+    if (c === 'subset') { buckets.conSub.push(p); continue; }
+    if (e === 'fuzzy' || c === 'fuzzy') { buckets.fuzzy.push(p); continue; }
+    if (e === 'superset' || c === 'superset') { buckets.superset.push(p); continue; }
+    if (e === 'partial' || c === 'partial') buckets.partial.push(p);
+  }
+  for (const k of ['entExact', 'entSub', 'conExact', 'conSub']) {
+    if (buckets[k].length) return { matches: buckets[k], approx: false };
+  }
+  if (buckets.fuzzy.length) return { matches: buckets.fuzzy, approx: true };
+  if (buckets.superset.length) return { matches: buckets.superset, approx: false };
+  return { matches: buckets.partial, approx: buckets.partial.length > 0 };
+}
+
+/**
  * Cherche le prospect correspondant au lead évoqué dans le vocal (une passe, base locale).
  * Priorité à l'entreprise (plus discriminant que le prénom).
  * MULTI-CLOSER : restreint aux leads DU closer (snapshot live de SA clé) — jamais la table
@@ -59,12 +86,12 @@ function prospectLabel(p) {
  * snapshot vide → aucun candidat (le filet resync ci-dessous réamorce le snapshot puis retente).
  * @param {{societe?:string, lead_evoque?:string}} analysis
  * @param {{numero?:string}} [closer] - closer courant (bucket du snapshot ; défaut '__env__')
- * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string}>}
+ * @returns {Promise<{status:'unique'|'multiple'|'none', matches:Array, target:string, approx?:boolean}>}
  */
 async function matchProspectOnce(analysis, closer) {
   if (!supabase) throw new Error('MATCH_UNAVAILABLE: Supabase non configuré');
   const rawTarget = (analysis && analysis.societe) || companyFromLeadEvoque(analysis && analysis.lead_evoque);
-  const targetSq = squash(rawTarget);
+  const targetSq = squashFold(rawTarget);
   if (!targetSq || targetSq.length < 2) return { status: 'none', matches: [], target: rawTarget || '' };
 
   // Pas de filtre sur nom_entreprise : certains leads Snapss n'ont QUE le nom du contact
@@ -86,30 +113,10 @@ async function matchProspectOnce(analysis, closer) {
   const snap = getLiveSnapshot(closer && closer.numero);
   const liveIds = snap && snap.ids;
   const rows = (data || []).filter((r) => liveIds && r.snapss_id && liveIds.has(r.snapss_id));
-  // 1) égalité exacte compacte — insensible casse/accents/ESPACES ("Unica Rouen" ≡ "UNICARouen")
-  let matches = rows.filter((p) => squash(p.nom_entreprise) === targetSq);
-  // 2) sinon, sous-chaîne compacte dans un sens ou l'autre. Exige >= 4 car des DEUX côtés :
-  //    un nom vide/trop court en base ("" ⊂ tout) ne doit JAMAIS matcher par inclusion.
-  if (matches.length === 0 && targetSq.length >= 4) {
-    matches = rows.filter((p) => {
-      const ne = squash(p.nom_entreprise);
-      if (ne.length < 4) return false;
-      return ne.includes(targetSq) || targetSq.includes(ne);
-    });
-  }
-  // 3) sinon, égalité exacte sur le CONTACT (Arthur dicte le nom de la personne quand
-  //    le lead n'a pas d'entreprise : « Zimouche » → nom_contact "Zimouche")
-  if (matches.length === 0) {
-    matches = rows.filter((p) => squash(p.nom_contact) === targetSq);
-  }
-  // 4) sinon, sous-chaîne compacte sur le contact (mêmes gardes >= 4 des deux côtés)
-  if (matches.length === 0 && targetSq.length >= 4) {
-    matches = rows.filter((p) => {
-      const nc = squash(p.nom_contact);
-      if (nc.length < 4) return false;
-      return nc.includes(targetSq) || targetSq.includes(nc);
-    });
-  }
+  // Comparaison tolérante (match-text) : casse/accents, & ≡ and ≡ et, mots vides, ordre des
+  // mots libre, typos Levenshtein (→ approx). Entreprise prioritaire sur le contact.
+  const classement = classerCandidats(rows, rawTarget);
+  let matches = classement.matches;
 
   // Affinage par prénom de contact si plusieurs et qu'on a un prénom dans lead_evoque
   if (matches.length > 1 && analysis && analysis.lead_evoque) {
@@ -128,7 +135,7 @@ async function matchProspectOnce(analysis, closer) {
   // Plafonne la liste affichée (un nom trop générique peut matcher des dizaines de leads).
   const truncated = matches.length > MAX_CANDIDATES;
   if (truncated) matches = matches.slice(0, MAX_CANDIDATES);
-  return { status, matches, target: rawTarget || '', truncated };
+  return { status, matches, target: rawTarget || '', truncated, approx: classement.approx };
 }
 
 /**
@@ -175,7 +182,9 @@ function summaryLine(analysis) {
 function buildConfirmationMessage(match, summary) {
   if (match.status === 'unique') {
     const p = match.matches[0];
-    return `\u{1F4DE} ${prospectLabel(p)} — ${summary}.\nJe valide ? (oui / non)`;
+    // approx = rapproché par tolérance de faute (Levenshtein) : on le DIT au closer.
+    const approxBit = match.approx ? ' (rapprochement approximatif)' : '';
+    return `\u{1F4DE} ${prospectLabel(p)}${approxBit} — ${summary}.\nJe valide ? (oui / non)`;
   }
   if (match.status === 'multiple') {
     const list = match.matches.map((p, i) => `${i + 1}. ${prospectLabel(p)}`).join('\n');
@@ -203,4 +212,4 @@ async function linkCallToProspect(callId, prospectId) {
   return !!data;
 }
 
-module.exports = { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel, normalize };
+module.exports = { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel, normalize, classerCandidats };

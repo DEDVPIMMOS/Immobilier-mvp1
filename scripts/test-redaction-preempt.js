@@ -25,6 +25,11 @@ const { handleRedactionCommand, handleRedactionReply } = require('../src/modules
 const { getSession, saveSession, clearSession } = require('../src/modules/whatsapp/session-store');
 
 const PHONE = 'test_preempt_' + '0000';
+
+// Multi-closer (13/07, Décision 3 strict) : un numéro inconnu est refusé AVANT toute
+// préemption → on seed le numéro de test avec la clé env (hook de test officiel).
+const closersMod = require('../src/modules/snapss/closers');
+closersMod._setClosersForTest(new Map([[PHONE, { snapss_api_key: process.env.SNAPSS_CRM_API_KEY, nom: 'Testeur', actif: true }]]));
 const last = () => sent[sent.length - 1] || '';
 
 (async () => {
@@ -47,21 +52,35 @@ const last = () => sent[sent.length - 1] || '';
     if (/Je valide \?/i.test(last())) throw new Error('message du flux post-appel : la commande a été avalée');
 
     let s = await getSession(PHONE);
-    console.log(`    État après commande : ${s.state} ${s.state === 'attente_redaction' ? '✓' : '✗'}`);
+    // Depuis le matching flexible (2026-07-27), « Le Fauteuil » peut résoudre EXACT → le
+    // brouillon part directement (état attente_retouche_redaction). Les DEUX états prouvent
+    // la préemption ; seule la sortie propre diffère (« Non » vs « c'est bon »).
+    const ETATS_OK = ['attente_redaction', 'attente_retouche_redaction'];
+    console.log(`    État après commande : ${s.state} ${ETATS_OK.includes(s.state) ? '✓' : '✗'}`);
     console.log(`    pending_call nettoyé : ${s.pending_call ? 'NON ✗' : 'oui ✓'}`);
-    if (s.state !== 'attente_redaction') throw new Error(`état attendu attente_redaction, obtenu ${s.state}`);
+    if (!ETATS_OK.includes(s.state)) throw new Error(`état attendu attente_redaction|attente_retouche_redaction, obtenu ${s.state}`);
     if (s.pending_call) throw new Error('pending_call post-appel non nettoyé (risque de re-boucle)');
 
-    // Étape 2 : "Non" → doit sortir proprement, revenir à idle, PAS "donne le nom exact".
-    sent.length = 0;
-    const handled = await handleRedactionReply(PHONE, 'Non');
-    console.log(`\n[2] "Non" → géré par le flux rédaction : ${handled ? 'oui ✓' : 'NON ✗'}`);
-    console.log(`    Réponse : "${last()}"`);
-    if (/donne le nom exact/i.test(last())) throw new Error('BOUCLE : "donne le nom exact" (flux post-appel)');
+    if (s.state === 'attente_redaction') {
+      // Étape 2a : "Non" → doit sortir proprement, revenir à idle, PAS "donne le nom exact".
+      sent.length = 0;
+      const handled = await handleRedactionReply(PHONE, 'Non');
+      console.log(`\n[2] "Non" → géré par le flux rédaction : ${handled ? 'oui ✓' : 'NON ✗'}`);
+      console.log(`    Réponse : "${last()}"`);
+      if (/donne le nom exact/i.test(last())) throw new Error('BOUCLE : "donne le nom exact" (flux post-appel)');
+    } else {
+      // Étape 2b : résolution exacte → brouillon déjà envoyé, on sort de la boucle de retouche.
+      const { handleRedactionRetouche } = require('../src/modules/snapss/redaction-command');
+      sent.length = 0;
+      const handled = await handleRedactionRetouche(PHONE, "c'est bon");
+      console.log(`\n[2] "c'est bon" → sortie de la boucle de retouche : ${handled ? 'oui ✓' : 'NON ✗'}`);
+      console.log(`    Réponse : "${last()}"`);
+      if (!handled) throw new Error('la sortie de boucle de retouche n\'a pas été gérée');
+    }
 
     s = await getSession(PHONE);
-    console.log(`    État après "Non" : ${s.state} ${s.state === 'idle' ? '✓ (sortie propre)' : '✗'}`);
-    if (s.state !== 'idle') throw new Error(`après "Non", état attendu idle, obtenu ${s.state}`);
+    console.log(`    État après sortie : ${s.state} ${s.state === 'idle' ? '✓ (sortie propre)' : '✗'}`);
+    if (s.state !== 'idle') throw new Error(`après sortie, état attendu idle, obtenu ${s.state}`);
 
     // Étape 3 : un message quelconque ensuite ne doit PLUS être happé par le flux rédaction.
     sent.length = 0;
@@ -69,7 +88,7 @@ const last = () => sent[sent.length - 1] || '';
     console.log(`\n[3] "Non" à nouveau (état idle) → flux rédaction l'ignore : ${stillHandled ? 'NON ✗ (encore actif)' : 'oui ✓'}`);
     if (stillHandled) throw new Error('le flux rédaction happe encore les messages après sortie');
 
-    console.log('\n✅ OK : la commande recap préempte la confirmation post-appel, "Non" sort proprement, aucune boucle.');
+    console.log('\n✅ OK : la commande recap préempte la confirmation post-appel, la sortie est propre, aucune boucle.');
   } finally {
     await clearSession(PHONE);
   }

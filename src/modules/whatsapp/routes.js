@@ -534,6 +534,13 @@ router.post('/webhook/whatsapp', async (req, res) => {
         if (session.state === 'attente_retouche_redaction') {
           if (await handleRedactionRetouche(from, cleaned)) return;
         }
+        // Désambiguïsation de lead posée par l'agent (chercher_lead/fiche_lead/mettre_a_jour_crm) :
+        // numéro → reprise de l'action avec le lead choisi, « non » → annulation, autre texte →
+        // question abandonnée et routing normal (le handler re-vérifie l'état frais lui-même).
+        if (session.state === 'agent_disambiguate') {
+          const { handleDisambiguationReply } = require('../snapss/disambiguation');
+          if (await handleDisambiguationReply(from, cleaned)) return;
+        }
         // ⭐ PIVOT AGENT (2026-07-24, flag IMMOS_AGENT=on — défaut off = cascade historique
         // intacte) : l'agent conversationnel (snapss/agent.js, Groq 70b + outils) prend TOUT le
         // texte en repos — il remplace l'assistant à intents et le fallback « J'ai pas capté »

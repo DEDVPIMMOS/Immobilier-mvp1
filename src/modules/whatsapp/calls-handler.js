@@ -9,7 +9,7 @@ const { processCall } = require('../calls/pipeline');
 const { downloadMedia, sendTextMessage } = require('./client');
 const { getSession } = require('./flows');
 const { saveSession } = require('./session-store');
-const { matchProspect, summaryLine, buildConfirmationMessage, linkCallToProspect, prospectLabel } = require('../snapss/matching');
+const { matchProspect, summaryLine, linkCallToProspect, prospectLabel } = require('../snapss/matching');
 const { syncConfirmedCall, applyLocalScheduling } = require('../snapss/crm-sync');
 const { interpretConfirmationReply, applyCorrections } = require('../snapss/confirmation-brain');
 const { transcribeAudio } = require('../calls/transcribe');
@@ -173,7 +173,9 @@ async function handleCallAudio(msg) {
       created_at: Date.now(),
     };
     await saveSession(from, session);
-    await sendTextMessage(from, buildConfirmationMessage(match, summary)).catch(() => {});
+    // 2-3 candidats → boutons de désambiguïsation (clic = choix du numéro), sinon texte historique.
+    const { sendConfirmationLead } = require('../snapss/disambiguation');
+    await sendConfirmationLead(from, match, summary, session.pending_call.created_at);
   } catch (err) {
     console.error('[calls-handler] Matching failed:', err.message);
     await saveSession(from, session); // state deja 'idle'
@@ -370,7 +372,9 @@ async function handleLeadConfirmation(from, text) {
     created_at: Date.now(),
   };
   await saveSession(from, session);
-  await sendTextMessage(from, buildConfirmationMessage(match, pending.summary || '')).catch(() => {});
+  // 2-3 candidats → boutons de désambiguïsation, sinon texte historique.
+  const { sendConfirmationLead } = require('../snapss/disambiguation');
+  await sendConfirmationLead(from, match, pending.summary || '', session.pending_call.created_at);
   return true;
 }
 

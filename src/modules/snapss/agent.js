@@ -125,7 +125,9 @@ async function runAgentInner(from, text, opts) {
     { role: 'user', content: `${opts.noteContexte ? `[${opts.noteContexte}]\n` : ''}${opts.vocal ? '[VOCAL TRANSCRIT] ' : ''}${userText}` },
   ];
 
-  const toolCtx = { from, closer, crAudio: opts.crAudio || null };
+  // userText = la demande d'origine, portée jusqu'aux outils (la désambiguïsation la stocke
+  // pour reprendre la demande une fois le lead choisi par le closer).
+  const toolCtx = { from, closer, crAudio: opts.crAudio || null, userText };
   let lastUsage = null;
 
   try {
@@ -187,6 +189,18 @@ async function runAgentInner(from, text, opts) {
   }
 }
 
+/**
+ * Reprise après DÉSAMBIGUÏSATION (disambiguation.js) : le closer a choisi le lead parmi
+ * plusieurs candidats → on relance l'agent avec sa demande d'origine + la fiche du lead
+ * choisi injectée en contexte (aucun nouvel appel à chercher_lead, données garanties).
+ * @returns {Promise<boolean>} true (toujours consommé)
+ */
+async function resumeAgentWithFiche(from, userText, fiche) {
+  return runAgent(from, userText, {
+    noteContexte: `DÉSAMBIGUÏSATION FAITE : le closer a choisi le lead. Fiche complète (données outil, fiables) : ${JSON.stringify(fiche)}. Réponds à sa demande avec CES données, sans rappeler chercher_lead.`,
+  });
+}
+
 /** Mémoire de session : 5 derniers échanges, tronqués (persistés via session-store, TTL 2 h). */
 async function pushHistory(from, userText, agentText) {
   try {
@@ -204,4 +218,4 @@ function logUsage(u) {
   console.log(`[agent] tokens: prompt=${u.prompt_tokens} completion=${u.completion_tokens} total=${u.total_tokens}`);
 }
 
-module.exports = { handleAgentText, handleAgentTranscript, agentEnabled, AGENT_STATES };
+module.exports = { handleAgentText, handleAgentTranscript, agentEnabled, AGENT_STATES, resumeAgentWithFiche };
