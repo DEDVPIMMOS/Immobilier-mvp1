@@ -172,20 +172,22 @@ async function syncLeads(closer) {
   // requête PostgREST et échouait EN SILENCE (error jamais lu) → existingSet vide → "670 nouveaux"
   // à tort dans le log. Chunks de 200 + erreurs vérifiées ; un chunk KO → comptage inconnu (null),
   // jamais un faux chiffre.
+  // statut + dernier_appel_at lus dans la même passe : servent aussi à détecter les
+  // changements de statut EXTERNES (appels faits hors ImmOS — voir plus bas).
   const snapssIds = mapped.map((r) => r.snapss_id);
-  const existingSet = new Set();
+  const existingRows = new Map(); // snapss_id → { statut, dernier_appel_at } AVANT upsert
   let comptageOk = true;
   for (const ids of chunk(snapssIds, 200)) {
     const { data: existing, error } = await supabase
-      .from('prospects').select('snapss_id').in('snapss_id', ids);
+      .from('prospects').select('snapss_id, statut, dernier_appel_at').in('snapss_id', ids);
     if (error) {
       console.warn(`[SNAPSS-SYNC] comptage nouveaux KO (chunk de ${ids.length}): ${error.message}`);
       comptageOk = false;
       break;
     }
-    for (const r of existing || []) existingSet.add(r.snapss_id);
+    for (const r of existing || []) existingRows.set(r.snapss_id, r);
   }
-  const nouveaux = comptageOk ? mapped.filter((r) => !existingSet.has(r.snapss_id)).length : null;
+  const nouveaux = comptageOk ? mapped.filter((r) => !existingRows.has(r.snapss_id)).length : null;
 
   // GARDE "local récent gagne" : un lead dont l'action locale (dernier_appel_at) date de moins de
   // PROTECT_RECENT_MIN vient d'être écrit par le tunnel (statut + dernier_appel_at) → le local fait
@@ -207,6 +209,36 @@ async function syncLeads(closer) {
     if (error) throw new Error(`Supabase upsert prospects : ${error.message}`);
   }
 
+  // APPELS HORS IMMOS (Arthur 2026-07-27) : un statut qui a CHANGÉ côté Snapss sans écriture
+  // ImmOS récente = Arthur a traité le lead à la main (appel direct + MAJ dans le CRM). On
+  // horodate dernier_appel_at à l'heure de la sync → le trieur (appeleAujourdhui) ne le
+  // re-propose plus aujourd'hui. PAS de double écriture avec les chemins ImmOS (Répondu/NRP/
+  // Perdu/CR vocal) : eux posent statut + dernier_appel_at en local ET patchent le CRM
+  // immédiatement → au cycle suivant local == CRM, aucun diff détecté ; leur fenêtre de
+  // propagation est couverte par la garde "local récent gagne" (protégés déjà hors de
+  // aUpserter). Anti-course : n'écrit que si dernier_appel_at est encore null/plus vieux que
+  // le cutoff (une écriture ImmOS qui arrive PENDANT la sync gagne toujours).
+  let horsImmos = 0;
+  if (comptageOk) {
+    const externes = aUpserter
+      .filter((r) => {
+        const avant = existingRows.get(r.snapss_id);
+        return avant && avant.statut && r.statut !== avant.statut;
+      })
+      .map((r) => r.snapss_id);
+    const syncIso = new Date().toISOString();
+    for (const ids of chunk(externes, 200)) {
+      const { error } = await supabase
+        .from('prospects')
+        .update({ dernier_appel_at: syncIso })
+        .in('snapss_id', ids)
+        .or(`dernier_appel_at.is.null,dernier_appel_at.lt.${cutoff}`);
+      if (error) { console.warn(`[SNAPSS-SYNC] horodatage hors-ImmOS KO : ${error.message}`); break; }
+      horsImmos += ids.length;
+    }
+    if (horsImmos) console.log(`[SNAPSS-SYNC] ${horsImmos} changement(s) de statut hors ImmOS → dernier_appel_at = heure de sync`);
+  }
+
   liveIdsByBucket.set(bucket, new Set(mapped.map((r) => r.snapss_id)));
   liveAtByBucket.set(bucket, Date.now());
 
@@ -215,6 +247,7 @@ async function syncLeads(closer) {
     total: mapped.length,
     nouveaux, // null = comptage indisponible (jamais un faux chiffre)
     mis_a_jour: nouveaux === null ? null : mapped.length - nouveaux,
+    hors_immos: horsImmos, // leads horodatés (statut changé côté Snapss sans passer par ImmOS)
     duree_ms: Date.now() - t0,
   };
   console.log(`[SNAPSS-SYNC] ✓ ${result.total} leads · ${nouveaux === null ? '?' : nouveaux} nouveaux · ${result.duree_ms}ms`);
