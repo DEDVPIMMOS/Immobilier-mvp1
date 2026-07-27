@@ -131,16 +131,30 @@ function extraireEcheance(texte, noteAtIso, now = new Date()) {
     }
   }
 
-  // 3. "dans / d'ici / sous X jours|semaines|mois|ans" (+ "1 an et demi", "2-3 mois" → borne basse).
+  // 3. "dans / d'ici / sous X jours|semaines|mois|ans" (+ "1 an et demi", "2-3 mois" → borne basse,
+  //    nombres en lettres "dans deux ans", typos réels de "dans" — cas Philamande "dabns 1ans et
+  //    demie" — et "dans quelques mois" → 3 mois). Directionnel par construction → pas de gate.
   if (!d) {
-    m = t.match(/\b(?:dans|d'ici|d ici|sous|apres|dici)\s+(\d{1,2})(?:\s*(?:-|a|ou)\s*\d{1,2})?\s*(jours?|semaines?|mois|ans?)\b(\s*et\s*demie?)?/);
+    const NB = { une: 1, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12 };
+    const PREFIX = "(?:dans|danss|dabns|dnas|dasn|dqns|dands|d\\s?'?\\s?ici|sous|apres)";
+    const UNITES = '(jours?|semaines?|mois?|ans?|annees?)';
+    m = t.match(new RegExp('\\b' + PREFIX + '\\s+(\\d{1,2}|' + Object.keys(NB).join('|') + ')(?:\\s*(?:-|a|ou)\\s*\\d{1,2})?\\s*' + UNITES + '\\b(\\s*et\\s*demie?s?)?'));
     if (m) {
-      const n = Number(m[1]);
+      const n = NB[m[1]] || Number(m[1]);
       const demi = !!m[3];
       if (/^jour/.test(m[2])) d = addDays(anchor, n);
       else if (/^semaine/.test(m[2])) d = addDays(anchor, n * 7);
-      else if (m[2] === 'mois') d = addMonths(anchor, n);
+      else if (/^moi/.test(m[2])) d = addMonths(anchor, n);
       else d = addMonths(anchor, n * 12 + (demi ? 6 : 0));
+    } else {
+      // "dans quelques mois" / "d'ici qq semaines" → borne basse : quelques = 3 (années = 2).
+      m = t.match(new RegExp('\\b' + PREFIX + '\\s+(?:quelques?|qq)\\s*' + UNITES + '\\b'));
+      if (m) {
+        if (/^jour/.test(m[1])) d = addDays(anchor, 3);
+        else if (/^semaine/.test(m[1])) d = addDays(anchor, 21);
+        else if (/^moi/.test(m[1])) d = addMonths(anchor, 3);
+        else d = addMonths(anchor, 24);
+      }
     }
   }
 
@@ -170,6 +184,10 @@ function extraireEcheance(texte, noteAtIso, now = new Date()) {
   // 5bis. "mois prochain" → 1er du mois suivant.
   if (!d && /\bmois\s+prochain\b/.test(t)) {
     d = addMonths(anchor.slice(0, 8) + '01', 1);
+  }
+  // 5ter. "l'année prochaine" / "l'an prochain" → 1er janvier de l'année suivante.
+  if (!d && /\b(?:l\s?'?\s?)?an(?:nee)?\s+prochaine?\b/.test(t)) {
+    d = `${Number(anchor.slice(0, 4)) + 1}-01-01`;
   }
 
   // 6. Nom de mois ("septembre", "début septembre", "fin novembre", "octobre/novembre" → le plus tôt,
@@ -224,11 +242,12 @@ function extraireEcheance(texte, noteAtIso, now = new Date()) {
   }
 
   if (!d) return null;
-  // Garde-fous : date valide, jamais plus de 2 ans dans le futur (probable erreur de parsing),
+  // Garde-fous : date valide, jamais plus de 3 ans dans le futur (probable erreur de parsing ;
+  // 36 mois et pas 24 pour laisser vivre "dans 2 ans et demi" — cas réels d'Arthur),
   // jamais plus de ~13 mois dans le passé (une "échéance" aussi vieille est du contexte mal lu).
   if (isNaN(new Date(d + 'T00:00:00Z').getTime())) return null;
   const today = parisDayStr(now) || anchor;
-  if (d > addMonths(today, 24)) return null;
+  if (d > addMonths(today, 36)) return null;
   if (d < addDays(today, -400)) return null;
   return d;
 }

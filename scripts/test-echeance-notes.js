@@ -56,6 +56,21 @@ const CAS = [
   ['Rdv dans 1 mois, coiffeur independant tres intéressé', '2026-06-17T10:00:00Z', '2026-07-17'],
   ['rappeler dans 15 jours', '2026-06-24T10:00:00Z', '2026-07-09'],
   ['dans 1 ans et demie', '2026-07-08T10:00:00Z', '2028-01-08'],
+  // Expressions relatives LONGUES + typos (cas réel Philamande, capture Arthur 2026-07-27)
+  ['dabns 1ans et demie', '2026-07-08T10:00:00Z', '2028-01-08'], // typo "dabns" + "1ans" collé
+  ['dans 2 ans', '2026-07-08T10:00:00Z', '2028-07-08'],
+  ['dans 2 ans et demi', '2026-07-08T10:00:00Z', '2029-01-08'], // > 24 mois : garde-fou étendu à 36
+  ['dans un an et demi', '2026-07-08T10:00:00Z', '2028-01-08'], // nombre en lettres
+  ['dans deux ans', '2026-07-08T10:00:00Z', '2028-07-08'],
+  ['dqns 2 ans', '2026-07-08T10:00:00Z', '2028-07-08'],         // typo AZERTY q/a
+  ['dans quelques mois', '2026-07-08T10:00:00Z', '2026-10-08'], // quelques = 3
+  ['dans qq mois', '2026-07-08T10:00:00Z', '2026-10-08'],
+  ['dans une semaine', '2026-07-08T10:00:00Z', '2026-07-15'],
+  ["l'année prochaine", '2026-07-08T10:00:00Z', '2027-01-01'],
+  ["l'an prochain", '2026-07-08T10:00:00Z', '2027-01-01'],
+  ['rappel l annee prochaine', '2026-07-08T10:00:00Z', '2027-01-01'], // apostrophe perdue
+  ['dans 5 ans', '2026-07-08T10:00:00Z', null],                 // > 36 mois → erreur probable, null
+  ['a ouvert l annee derniere', '2026-07-08T10:00:00Z', null],  // passé ≠ échéance
   // Semaine / jours de semaine (2026-07-02 = jeudi)
   ['Semaine prochaine', '2026-07-02T10:00:00Z', '2026-07-06'],   // lundi suivant
   ['se rappl debut de semaine pro', '2026-07-09T10:00:00Z', '2026-07-13'],
