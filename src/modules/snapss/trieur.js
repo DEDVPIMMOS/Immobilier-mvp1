@@ -218,6 +218,8 @@ function trierFile(leads, now = new Date(), opts = {}) {
         continue;
       }
       if (!BASE_STATUTS.includes(lead.statut)) continue; // PERDU / DEMO_FAITE exclus
+      // TEMPORAIRE : APPELER exclus du sprint — à réactiver après fix date_relance
+      if (lead.statut === 'APPELER') continue;
       if (appeleAujourdhui(lead, now)) continue;         // déjà appelé aujourd'hui → pas re-proposé aujourd'hui
       // A_CLOSER sans rdv (ou rdv invalide) : priorité haute, jamais exclu par une relance.
       if (lead.statut !== 'A_CLOSER' && relanceFuture(lead, now)) continue;
