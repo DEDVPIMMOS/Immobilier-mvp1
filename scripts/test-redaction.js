@@ -99,6 +99,28 @@ const analyseNonDetermine = {
 };
 const leadKarim = { nom: 'Karim', entreprise: 'Karim Motors', secteur: 'AUTRE' };
 
+// Fixture 6 : instructionAdditionnelle "sans app" DÈS LA COMMANDE INITIALE (pas une retouche) →
+// l'app ne doit apparaître nulle part, même avec un palier à 107 € (>= seuil 59 €) qui la
+// déclencherait par défaut (fix 2 : appSuppressed doit lire instructionAdditionnelle en plus des retouches)
+const analyseSansApp = {
+  lead_evoque: 'Farid de Farid Auto',
+  societe: 'Farid Auto',
+  secteur: 'AUTRE',
+  freins_detectes: [],
+  temperature: 'chaud',
+  taille_besoin: 'gros',
+  offre_suggeree: 'app_complete',
+  statut_detecte: 'A_CLOSER',
+  next_action: 'envoyer le récap',
+  next_action_date: null,
+  message_a_rediger: 'recap',
+  programme_existant: 'non_determine',
+  declic: null,
+  resume_factuel: 'Farid est chaud, veut le récap avec l\'offre à 107 euros.',
+};
+const leadFarid = { nom: 'Farid', entreprise: 'Farid Auto', secteur: 'AUTRE' };
+const TERMES_APP_RE = /\bapp(?:li|lication)?\b|g[ée]olocal|campagnes?\s+marketing|menu in-?app/i;
+
 function verifier(nom, texte, signatureAttendue) {
   if (!texte) throw new Error(`${nom} : brouillon null (échec Groq ?)`);
   if (/—/.test(texte)) throw new Error(`${nom} : contient un tiret long malgré le filet de sécurité`);
@@ -141,7 +163,17 @@ function verifier(nom, texte, signatureAttendue) {
   const brouillonNonDetermine = await genererRecap(analyseNonDetermine, leadKarim, 'Arthur');
   verifier('RECAP (programme_existant=non_determine, Arthur)', brouillonNonDetermine, 'Arthur');
 
-  console.log('OK : 5 brouillons générés, aucun tiret long.');
+  console.log('(pause 65 s pour la fenêtre de rate limit Groq…)');
+  await new Promise((r) => setTimeout(r, 65000));
+
+  const brouillonSansApp = await genererRecap(analyseSansApp, leadFarid, 'Arthur', { planForce: 107, instructionAdditionnelle: 'sans app' });
+  verifier('RECAP (instructionAdditionnelle="sans app", palier 107, Arthur)', brouillonSansApp, 'Arthur');
+  if (TERMES_APP_RE.test(brouillonSansApp)) {
+    throw new Error('FIX 2 KO : mention de l\'app ou d\'une feature app malgré instructionAdditionnelle="sans app"');
+  }
+  console.log('Fix 2 OK : aucune mention de l\'app ni de ses features malgré le palier 107 € (>= seuil 59 €) et instructionAdditionnelle="sans app".');
+
+  console.log('OK : 6 brouillons générés, aucun tiret long.');
 })().catch((err) => {
   console.error(`ÉCHEC : ${err.message}`);
   process.exit(1);

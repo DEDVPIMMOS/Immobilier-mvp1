@@ -217,9 +217,9 @@ Exigences pour un récap — LÉGER et percutant, surtout PAS un inventaire (c'e
 - UN SEUL exemple de notif concret, inventé pour CE métier (déduis-le du nom et du secteur). Un seul, formulé comme un vrai message envoyé PAR le commerçant à SES clients (registre libre, indépendant du vouvoiement du recap). Esprit : garage → "-20% sur la révision avant l'hiver" ; prothésiste ongulaire → "ton vernis commence à dater, on te remet à neuf ?".
 - UN SEUL chiffre marquant : le taux de lecture (9 sur 10 / 90 %). N'empile PAS plusieurs stats (jamais 90 % + 6x + fréquence + volumes en même temps).
 - RYTHME : des phrases COURTES qui rebondissent. INTERDIT les longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à". Coupe. Esprit : "Le SMS, vous le payiez à l'unité. La notif, c'est compris."${blocMulti}${blocOptionApp}${blocModeles}
-- TERMINE SEC : la DERNIÈRE phrase est COURTE = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). AUCUNE formule creuse ("j'ai hâte", "au plaisir de collaborer", "ravi de").` : '';
+- TERMINE SEC : la DERNIÈRE phrase est COURTE. Si une PROCHAINE ÉTAPE CONVENUE figure dans les données, reprends-la telle quelle, avec sa date et son heure exactes. Si AUCUNE prochaine étape n'est fournie, termine par une phrase de disponibilité sobre, SANS jamais proposer de date ni d'heure. N'INVENTE JAMAIS un créneau, un jour ou une heure. AUCUNE formule creuse ("j'ai hâte", "au plaisir de collaborer", "ravi de").` : '';
 
-  const budgetPhrases = type === 'recap' ? '7 à 9 phrases pour le corps (plus, si l\'option app s\'applique, 2 à 3 courtes phrases pour ce paragraphe). JAMAIS plus de 300 mots au total : le prospect doit lire le message en moins d\'une minute et pouvoir le transférer à son associé ou son conjoint.' : '4 à 6 phrases maximum';
+  const budgetPhrases = type === 'recap' ? '5 à 7 phrases pour le corps (plus, si l\'option app s\'applique, 2 à 3 courtes phrases pour ce paragraphe). JAMAIS plus de 250 mots au total : le prospect doit lire le message en moins d\'une minute et pouvoir le transférer à son associé ou son conjoint.' : '4 à 6 phrases maximum';
 
   return `Tu es l'assistant de rédaction de ${closerName}, commercial chez Snapss (programme de fidélité digitale pour les commerces). Tu rédiges un BROUILLON de message WhatsApp destiné au prospect, envoyé depuis le numéro de ${closerName}, qui le relira avant envoi.
 
@@ -327,8 +327,12 @@ async function genererBrouillon(type, callAnalysis, lead, closerName, options = 
     if (ctx) plansForces = [ctx];
   }
   // Le corps est toujours en LITE ; l'app n'est qu'une OPTION (dès 59 €), retirée des données si la
-  // DERNIÈRE intention de retouche sur l'app est "off" (le prompt ne peut alors plus la mentionner).
-  const appSuppressed = retoucheAppIntent(options.retouches) === 'off';
+  // DERNIÈRE intention détectée sur l'app est "off" (le prompt ne peut alors plus la mentionner).
+  // instructionAdditionnelle (commande initiale) EN PREMIER, retouches ENSUITE : retoucheAppIntent
+  // garde la DERNIÈRE intention détectée, donc une retouche ultérieure ("finalement ajoute l'app")
+  // prime toujours sur ce qui était tapé dans la commande initiale ("sans app").
+  const appSignals = [options.instructionAdditionnelle, ...(options.retouches || [])].filter(Boolean);
+  const appSuppressed = retoucheAppIntent(appSignals) === 'off';
   // Tarif annuel : UNIQUEMENT si le closer l'a explicitement demandé (options.annuel).
   const offreData = buildOffreData(plansForces, appSuppressed, !!options.annuel);
 
