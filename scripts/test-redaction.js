@@ -1,5 +1,5 @@
 /**
- * scripts/test-redaction.js — Génère les 2 brouillons de test du module snapss/redaction.
+ * scripts/test-redaction.js — Génère les brouillons de test du module snapss/redaction.
  * Usage : node scripts/test-redaction.js
  */
 
@@ -40,6 +40,65 @@ const analyseChaude = {
 };
 const leadJulie = { nom: 'Julie', entreprise: 'Chez Marcel', secteur: 'RESTAURANT' };
 
+// Fixture 3 : programme existant PAPIER (carte à tampons) → doit reconnaître l'existant sans le dénigrer
+const analysePapier = {
+  lead_evoque: 'Sami de Salon Sami',
+  societe: 'Salon Sami',
+  secteur: 'WELLNESS',
+  freins_detectes: ['paper_card'],
+  temperature: 'chaud',
+  taille_besoin: 'petit',
+  offre_suggeree: 'lite',
+  statut_detecte: 'DEMO_FAITE',
+  next_action: 'envoyer le récap',
+  next_action_date: null,
+  message_a_rediger: 'recap',
+  programme_existant: 'papier',
+  declic: null,
+  note_fondateurs: 'Sami a une carte à tampons depuis des années, les clients la perdent souvent. Démo bien reçue, veut le récap.',
+  resume_factuel: 'Sami a une carte à tampons depuis des années, les clients la perdent souvent. Il a bien aimé la démo, veut le récap.',
+};
+const leadSami = { nom: 'Sami', entreprise: 'Salon Sami', secteur: 'WELLNESS' };
+
+// Fixture 4 : programme existant CAISSE (Zelty) + DECLIC → le déclic doit primer sur le modèle
+const analyseCaisse = {
+  lead_evoque: 'Nadia du Bistrot Nadia',
+  societe: 'Bistrot Nadia',
+  secteur: 'RESTAURANT',
+  freins_detectes: ['no_communication'],
+  temperature: 'chaud',
+  taille_besoin: 'gros',
+  offre_suggeree: 'app_complete',
+  statut_detecte: 'A_CLOSER',
+  next_action: 'envoyer le récap avant la fin de semaine',
+  next_action_date: null,
+  message_a_rediger: 'recap',
+  programme_existant: 'caisse',
+  declic: 'les notifications push pour relancer les clients qui ne reviennent pas',
+  note_fondateurs: 'Nadia gère déjà la fidélité via sa caisse Zelty mais trouve que ça ne relance personne. Convaincue par les notifications push.',
+  resume_factuel: 'Nadia gère déjà la fidélité via sa caisse Zelty mais trouve que ça ne relance personne. Ce qui l\'a convaincue : pouvoir prévenir ses clients directement sur leur téléphone.',
+};
+const leadNadia = { nom: 'Nadia', entreprise: 'Bistrot Nadia', secteur: 'RESTAURANT' };
+
+// Fixture 5 : programme existant NON DÉTERMINÉ → ne doit RIEN affirmer sur l'existant
+const analyseNonDetermine = {
+  lead_evoque: 'Karim de Karim Motors',
+  societe: 'Karim Motors',
+  secteur: 'AUTRE',
+  freins_detectes: [],
+  temperature: 'tiede',
+  taille_besoin: 'petit',
+  offre_suggeree: 'lite',
+  statut_detecte: 'RDV_PRIS',
+  next_action: 'rappel demain pour finaliser',
+  next_action_date: null,
+  message_a_rediger: 'recap',
+  programme_existant: 'non_determine',
+  declic: null,
+  resume_factuel: 'Karim est intéressé par l\'offre de base, veut réfléchir jusqu\'à demain.',
+};
+const leadKarim = { nom: 'Karim', entreprise: 'Karim Motors', secteur: 'AUTRE' };
+
 function verifier(nom, texte, signatureAttendue) {
   if (!texte) throw new Error(`${nom} : brouillon null (échec Groq ?)`);
   if (/—/.test(texte)) throw new Error(`${nom} : contient un tiret long malgré le filet de sécurité`);
@@ -64,7 +123,25 @@ function verifier(nom, texte, signatureAttendue) {
   const brouillonRecap = await genererRecap(analyseChaude, leadJulie, 'Léa');
   verifier('RECAP (chaud, app, Léa)', brouillonRecap, 'Léa');
 
-  console.log('OK : 2 brouillons générés, aucun tiret long.');
+  console.log('(pause 65 s pour la fenêtre de rate limit Groq…)');
+  await new Promise((r) => setTimeout(r, 65000));
+
+  const brouillonPapier = await genererRecap(analysePapier, leadSami, 'Arthur');
+  verifier('RECAP (programme_existant=papier, Arthur)', brouillonPapier, 'Arthur');
+
+  console.log('(pause 65 s pour la fenêtre de rate limit Groq…)');
+  await new Promise((r) => setTimeout(r, 65000));
+
+  const brouillonCaisse = await genererRecap(analyseCaisse, leadNadia, 'Arthur');
+  verifier('RECAP (programme_existant=caisse, declic, Arthur)', brouillonCaisse, 'Arthur');
+
+  console.log('(pause 65 s pour la fenêtre de rate limit Groq…)');
+  await new Promise((r) => setTimeout(r, 65000));
+
+  const brouillonNonDetermine = await genererRecap(analyseNonDetermine, leadKarim, 'Arthur');
+  verifier('RECAP (programme_existant=non_determine, Arthur)', brouillonNonDetermine, 'Arthur');
+
+  console.log('OK : 5 brouillons générés, aucun tiret long.');
 })().catch((err) => {
   console.error(`ÉCHEC : ${err.message}`);
   process.exit(1);

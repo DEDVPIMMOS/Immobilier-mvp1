@@ -148,26 +148,78 @@ function buildSystemPrompt(type, closerName, offreData, retouches) {
     : 'FORMULE : version LITE STRICTE — carte Wallet + notifications push + flyer/QR + scanner + volume du palier, rien d\'autre. Ne mentionne JAMAIS l\'app ni AUCUNE de ses features (notifications géolocalisées, campagnes marketing, fidélité in-app, menu in-app, jeux), ni dans le corps, ni ailleurs, même pas en option.';
 
   const blocOptionApp = (type === 'recap' && hasAppOption) ? `
-- OPTION APP (à placer APRÈS le corps lite et AVANT la clôture) : 2 à 3 phrases courtes (PAS une seule) présentant l'app comme une POSSIBILITÉ (jamais imposée) qui donnent une VRAIE image de ce qu'elle apporte. L'idée à faire passer : l'app c'est TA VITRINE DIGITALE. Ancre-la d'abord sur "une appli à ton image, avec ton menu et tes actualités", PUIS ce qu'elle débloque : la fidélité visible directement dans l'app, les campagnes marketing (avis Google, follow Insta), les notifications géolocalisées. Langage concret, PAS une liste sèche de 2 features techniques — le prospect doit comprendre que c'est sa vitrine (menu, actus, fidélité, campagnes), pas juste "géoloc + campagnes". Mentionne le setup une fois (${offreData.appOption.setup} €), sauf si une retouche demande de ne pas le mettre. Reste clair sans surcharger (2-3 phrases max) ; aucun nombre de campagnes.` : '';
+- OPTION APP (à placer APRÈS le corps lite et AVANT la clôture) : 2 à 3 phrases courtes (PAS une seule) présentant l'app comme une POSSIBILITÉ (jamais imposée) qui donnent une VRAIE image de ce qu'elle apporte. L'idée à faire passer : l'app c'est VOTRE VITRINE DIGITALE. Ancre-la d'abord sur "une appli à votre image, avec votre menu et vos actualités", PUIS ce qu'elle débloque : la fidélité visible directement dans l'app, les campagnes marketing (avis Google, follow Insta), les notifications géolocalisées. Langage concret, PAS une liste sèche de 2 features techniques — le prospect doit comprendre que c'est sa vitrine (menu, actus, fidélité, campagnes), pas juste "géoloc + campagnes". Mentionne le setup une fois (${offreData.appOption.setup} €), sauf si une retouche demande de ne pas le mettre. Reste clair sans surcharger (2-3 phrases max) ; aucun nombre de campagnes.` : '';
 
   const blocMulti = (type === 'recap' && multi) ? `
-- PLUSIEURS PALIERS : présente-les comme des options lite (du moins cher au plus cher), une phrase courte chacun avec le prix et le volume ("à 59 €, t'as 115 cartes ; à 107 €, tu montes à 235"). Ne compare PAS toutes les specs, juste le prix et le volume qui monte.` : '';
+- PLUSIEURS PALIERS : présente-les comme des options lite (du moins cher au plus cher), une phrase courte chacun avec le prix et le volume ("à 59 €, vous avez 115 cartes ; à 107 €, vous montez à 235"). Ne compare PAS toutes les specs, juste le prix et le volume qui monte.` : '';
+
+  // Modèles de référence sélectionnés selon programme_existant (donnée injectée par buildUserPrompt
+  // via PROGRAMME DE FIDÉLITÉ ACTUEL DU PROSPECT). DÉCLIC et RETOUCHES priment sur le modèle : voir
+  // ORDRE DE PRIORITÉ ci-dessous.
+  const blocModeles = type === 'recap' ? `
+
+MODÈLES DE RÉFÉRENCE
+Trois modèles ci-dessous. Sélectionne celui qui correspond à la valeur de
+PROGRAMME DE FIDÉLITÉ ACTUEL DU PROSPECT fournie dans les données.
+Ce sont des MODÈLES, pas des textes à recopier : reprends leur structure,
+leur angle d'attaque et leur ton, mais réécris le contenu pour CE prospect
+à partir du CONTEXTE DE L'APPEL et de la NOTE DE L'APPEL. Ne recopie jamais
+une phrase telle quelle si les données permettent quelque chose de plus précis.
+
+[MODÈLE "aucun"] Angle : chaque nouveau client coûte cher à acquérir, l'enjeu
+est de le faire revenir. Structure : rappel de cet enjeu, puis le mécanisme
+(carte récupérée gratuitement dans le Wallet via QR code, points attribués en
+quelques secondes depuis l'espace commerçant), puis ce qui se joue ENTRE DEUX
+VISITES grâce aux notifications push, puis un exemple de notification adapté
+au métier, puis l'offre.
+
+[MODÈLE "papier"] Angle : sa carte récompense déjà ses clients, Snapss va plus
+loin en faisant vivre le programme entre deux visites. Structure : reconnaître
+ce qui existe déjà, puis la carte dans le Wallet via QR code qui supprime la
+carte papier, puis les notifications push pour continuer à communiquer, puis
+un exemple de notification adapté au métier, puis l'offre. Ne dénigre jamais
+sa carte papier.
+
+[MODÈLE "caisse"] Angle : sa caisse gère très bien la fidélité QUAND le client
+revient, Snapss augmente les chances que cette visite ait lieu. Structure :
+reconnaître que la caisse fait déjà bien son travail, poser la différence
+d'approche, puis la carte dans le Wallet via QR code, puis les notifications
+push et ce qu'elles permettent d'annoncer (nouveauté, offre limitée, happy
+hour, récompense à venir), puis un exemple adapté au métier, puis l'offre.
+Ne positionne JAMAIS Snapss comme un remplacement de sa caisse.
+
+[MODÈLE "non_determine"] Aucun modèle ne s'applique. N'affirme RIEN sur ce que
+le prospect a ou n'a pas aujourd'hui. Aucune phrase du type "vous n'avez pas
+de programme", "votre carte papier", "votre caisse". Construis le récap
+uniquement sur ce que dit le CONTEXTE DE L'APPEL et la NOTE DE L'APPEL, en
+présentant le mécanisme Snapss et l'offre, sans supposer sa situation actuelle.
+
+ORDRE DE PRIORITÉ, du plus fort au plus faible :
+1. AJOUT DEMANDÉ PAR LE CLOSER et RETOUCHES : si le closer demande un récap
+   personnalisé ou une structure différente, abandonne le modèle et suis sa
+   consigne.
+2. DÉCLIC : si un déclic est fourni dans les données, réécris le récap pour
+   que ce point soit le fil conducteur principal du message. Le modèle sert
+   alors de squelette, mais l'argumentation se recentre sur ce déclic. Exemple :
+   déclic "les notifications", le récap développe les notifications comme cœur
+   du message et allège le reste.
+3. MODÈLE correspondant au programme existant, comme décrit ci-dessus.` : '';
 
   // Exigences de FOND propres au récap — LÉGER et percutant, pas un inventaire.
   const exigencesRecap = type === 'recap' ? `
 
 Exigences pour un récap — LÉGER et percutant, surtout PAS un inventaire (c'est ça qui fait un bon message, un recap trop chargé noie le propos) :
-- REGISTRE : TUTOIE le prospect par DÉFAUT — ce sont des commerces de proximité (restaurant, bar, bar à chicha, barbier, coiffeur, prothésiste ongulaire, food truck, salle de sport, boutique…). Emploie le "tu" direct, comme entre pros qui se sont bien entendus au téléphone. Ne passe au vouvoiement QUE si le CONTEXTE DE L'APPEL l'indique explicitement.
-- OUVERTURE : après "Bonjour [prénom], c'est ${closerName} de chez Snapss", entre DIRECTEMENT dans le concret. INTERDIT toute phrase d'échauffement vide ("on a bien discuté de", "suite à notre échange", "merci pour ton temps"). Esprit : "voilà le récap de ce qu'on s'est dit pour ton [commerce]".
-- MÉCANISME (le cœur, 1 à 2 phrases) : Snapss te fournit un flyer personnalisé à ton enseigne avec un QR code ; le client le scanne, sa carte de fidélité se met directement dans son Wallet sans rien installer, et toi tu récupères son contact.
-- PRIX + VOLUME, une seule fois et en clair : le prix du palier ET son volume ("pour 59 € par mois, t'as 115 cartes et 2000 notifications"). Utilise les nombres FOURNIS, n'en invente aucun.
-- 2 à 3 BÉNÉFICES CONCRETS MAXIMUM : n'empile PAS tout le catalogue. Choisis-en 2-3, traduits en bénéfice ("tu relances tes clients direct sur leur écran, 9 sur 10 l'ouvrent"), pas en specs sèches.
-- UN SEUL exemple de notif concret, inventé pour CE métier (déduis-le du nom et du secteur). Un seul, formulé comme un vrai message. Esprit : garage → "-20% sur la révision avant l'hiver" ; prothésiste ongulaire → "ton vernis commence à dater, on te remet à neuf ?".
+- REGISTRE : VOUVOIE le prospect. Ton professionnel et chaleureux, jamais familier. Ne passe au tutoiement QUE si le CONTEXTE DE L'APPEL ou une retouche du closer l'indique explicitement.
+- OUVERTURE : après "Bonjour [prénom], c'est ${closerName} de chez Snapss", entre DIRECTEMENT dans le concret. INTERDIT toute phrase d'échauffement vide ("on a bien discuté de", "suite à notre échange", "merci pour votre temps"). Esprit : "voilà le récap de ce qu'on s'est dit pour votre [commerce]".
+- MÉCANISME (le cœur, 1 à 2 phrases) : Snapss vous fournit un flyer personnalisé à votre enseigne avec un QR code ; le client le scanne, sa carte de fidélité se met directement dans son Wallet sans rien installer, et vous récupérez son contact.
+- PRIX + VOLUME, une seule fois et en clair : le prix du palier ET son volume ("pour 59 € par mois, vous avez 115 cartes et 2000 notifications"). Utilise les nombres FOURNIS, n'en invente aucun.
+- 2 à 3 BÉNÉFICES CONCRETS MAXIMUM : n'empile PAS tout le catalogue. Choisis-en 2-3, traduits en bénéfice ("vous relancez vos clients direct sur leur écran, 9 sur 10 l'ouvrent"), pas en specs sèches.
+- UN SEUL exemple de notif concret, inventé pour CE métier (déduis-le du nom et du secteur). Un seul, formulé comme un vrai message envoyé PAR le commerçant à SES clients (registre libre, indépendant du vouvoiement du recap). Esprit : garage → "-20% sur la révision avant l'hiver" ; prothésiste ongulaire → "ton vernis commence à dater, on te remet à neuf ?".
 - UN SEUL chiffre marquant : le taux de lecture (9 sur 10 / 90 %). N'empile PAS plusieurs stats (jamais 90 % + 6x + fréquence + volumes en même temps).
-- RYTHME : des phrases COURTES qui rebondissent. INTERDIT les longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à". Coupe. Esprit : "Le SMS, tu le payais à l'unité. La notif, c'est compris."${blocMulti}${blocOptionApp}
+- RYTHME : des phrases COURTES qui rebondissent. INTERDIT les longues phrases reliées par "puisque", "ce qui vous permettra", "de manière à". Coupe. Esprit : "Le SMS, vous le payiez à l'unité. La notif, c'est compris."${blocMulti}${blocOptionApp}${blocModeles}
 - TERMINE SEC : la DERNIÈRE phrase est COURTE = un créneau précis + une action (esprit : "on se cale demain 10h30 et on boucle ça"). AUCUNE formule creuse ("j'ai hâte", "au plaisir de collaborer", "ravi de").` : '';
 
-  const budgetPhrases = type === 'recap' ? '4 à 5 phrases pour le corps lite (plus, si l\'option app s\'applique, 2 à 3 courtes phrases pour ce paragraphe)' : '4 à 6 phrases maximum';
+  const budgetPhrases = type === 'recap' ? '7 à 9 phrases pour le corps (plus, si l\'option app s\'applique, 2 à 3 courtes phrases pour ce paragraphe). JAMAIS plus de 300 mots au total : le prospect doit lire le message en moins d\'une minute et pouvoir le transférer à son associé ou son conjoint.' : '4 à 6 phrases maximum';
 
   return `Tu es l'assistant de rédaction de ${closerName}, commercial chez Snapss (programme de fidélité digitale pour les commerces). Tu rédiges un BROUILLON de message WhatsApp destiné au prospect, envoyé depuis le numéro de ${closerName}, qui le relira avant envoi.
 
@@ -232,6 +284,9 @@ function buildUserPrompt(type, callAnalysis, lead, offreData, instruction) {
 
   if (callAnalysis.resume_factuel) lignes.push(`CONTEXTE DE L'APPEL : ${callAnalysis.resume_factuel}`);
   else lignes.push('CONTEXTE DE L\'APPEL : aucun appel analysé avec ce prospect. Ne fais AUCUNE référence à une discussion, un appel ou une démo passés.');
+  if (callAnalysis.note_fondateurs) lignes.push(`NOTE DE L'APPEL (détails dictés par le closer, à exploiter en priorité) : ${callAnalysis.note_fondateurs}`);
+  lignes.push(`PROGRAMME DE FIDÉLITÉ ACTUEL DU PROSPECT : ${callAnalysis.programme_existant || 'non_determine'}`);
+  if (callAnalysis.declic) lignes.push(`DÉCLIC DE L'APPEL (l'élément qui a accroché CE prospect) : ${callAnalysis.declic}`);
   if (callAnalysis.next_action) {
     lignes.push(`PROCHAINE ÉTAPE CONVENUE : ${callAnalysis.next_action}${callAnalysis.next_action_date ? ` (${callAnalysis.next_action_date})` : ''}`);
   }

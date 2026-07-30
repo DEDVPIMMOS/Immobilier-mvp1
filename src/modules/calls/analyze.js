@@ -16,6 +16,7 @@ const TEMPERATURES = ['chaud', 'tiede', 'froid', 'indetermine'];
 const TAILLES = ['gros', 'petit', 'indetermine'];
 const OFFRES = ['app_complete', 'lite', 'indetermine'];
 const MESSAGES = ['code_promo', 'recap', 'aucun'];
+const PROGRAMME_EXISTANT = ['aucun', 'papier', 'caisse', 'non_determine'];
 
 const SYSTEM_PROMPT = `Tu es l'assistant d'analyse d'Arthur, commercial chez Snapss (plateforme de fidélité digitale B2B). Tu reçois la transcription d'un VOCAL que TU dois traiter comme le compte-rendu d'Arthur APRÈS un appel : il raconte, en français parlé et parfois approximatif, comment l'appel avec un prospect s'est passé. Ce n'est PAS l'enregistrement de l'appel lui-même, c'est le récit d'Arthur.
 
@@ -41,6 +42,8 @@ Tu réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, selon ce sc
   "date_relance": <string|null>,       // date "YYYY-MM-DD" si Arthur dit de rappeler PLUS TARD (report), sinon null
   "message_a_rediger": "code_promo"|"recap"|"aucun",  // si Arthur veut envoyer un code promo / un récap, sinon "aucun"
   "note_fondateurs": <string>,         // note COURTE en langage naturel pour le prochain contact (voir NOTE_FONDATEURS)
+  "programme_existant": "aucun"|"papier"|"caisse"|"non_determine",  // dispositif de fidélité actuel du commerçant, voir PROGRAMME EXISTANT. Interne ImmOS, jamais poussé vers l'API Snapss.
+  "declic": <string|null>,             // élément qui a accroché le prospect pendant l'appel, voir DECLIC. Interne ImmOS, jamais poussé vers l'API Snapss.
   "resume_factuel": <string>           // 1-2 phrases, faits uniquement, aucun conseil
 }
 
@@ -64,6 +67,24 @@ FREINS (codes machine — choisis 0 à 2, uniquement si Arthur rapporte que le p
 - "no_return" : trop de clients qui ne reviennent pas
 - "promos_no_impact" : promos sans aucun impact
 - "no_communication" : ne communique pas avec ses clients
+
+PROGRAMME EXISTANT : quel dispositif de fidélité le commerçant a AUJOURD'HUI,
+uniquement si Arthur le dit explicitement dans le vocal.
+- "aucun" : Arthur dit qu'il n'a rien, pas de programme de fidélité
+- "papier" : carte à tampons, carte cartonnée, carte papier
+- "caisse" : fidélité intégrée à son système de caisse ou son terminal
+  (SumUp, L'Addition, Lightspeed, Zelty, Tiller, ou toute mention de fidélité
+  gérée par la caisse)
+- "non_determine" : Arthur n'en parle pas, ou c'est ambigu
+RÈGLE : dans le doute, "non_determine". N'infère JAMAIS depuis le secteur,
+le nom du commerce ou le bon sens. Un programme inventé produit un récap faux.
+
+DECLIC : l'élément précis qui a accroché le prospect pendant l'appel, tel
+qu'Arthur le rapporte (exemples : les notifications push, le retour client,
+la mesure des performances, la carte dans le Wallet, le fichier client,
+le flyer QR code). Reprends les mots d'Arthur en une phrase courte.
+Si Arthur ne signale aucun point d'accroche particulier, null. N'invente pas
+un déclic à partir du ton général du vocal.
 
 NOTE_FONDATEURS (note poussée dans le CRM pour préparer le prochain contact) — une note COURTE en langage naturel, 1 à 3 phrases de prose, qui ne contient QUE ce qui a réellement été dit dans le vocal :
 - AUCUN label ("Offre:", "Relation:", "Points clés:"…), AUCUN "à préciser", AUCUN champ vide : si une info n'a pas été dite, elle n'apparaît tout simplement pas.
@@ -199,6 +220,8 @@ function validateAnalysis(raw) {
     date_relance: validDate(a.date_relance, anomalies),
     message_a_rediger: enumOrDefault(a.message_a_rediger, MESSAGES, 'aucun', 'message_a_rediger'),
     note_fondateurs: cleanStr(a.note_fondateurs) || '',
+    programme_existant: enumOrDefault(a.programme_existant, PROGRAMME_EXISTANT, 'non_determine', 'programme_existant'),
+    declic: cleanStr(a.declic),
     resume_factuel: cleanStr(a.resume_factuel) || '',
   };
 
