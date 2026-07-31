@@ -32,6 +32,8 @@ const CRM_CONFIRM_TTL_MS = 10 * 60 * 1000;
 const RATE_DIRECT_MIN = 1;      // rate >= 1 → vente directe (perso) · rate < 1 → indirecte (équipe/override)
 const COMM_PERSO_DEFAUT = 1.6;  // repli SEULEMENT si l'API ne renvoie ni amount ni rate (jamais un MRR inventé)
 const COMM_EQUIPE_DEFAUT = 0.2;
+const FACTURE_TTL_MS = 60 * 60 * 1000; // fraîcheur de session.derniere_facture pour les corrections
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 // ------------------------------------------------------------------ spec tools (format OpenAI)
 
@@ -92,6 +94,36 @@ const TOOLS_SPEC = [
           inclure_equipe: { type: 'boolean', description: 'true = inclure aussi ce que le closer touche sur les ventes de son équipe (closers supervisés) : ses overrides + les ventes directes des coéquipiers agrégées via leurs clés, override ~0,2x MRR, nom du closer par vente. false/omis = seulement ses ventes directes.' },
         },
         required: ['depuis'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'correction_facture',
+      description: "Corrige la dernière facture affichée (celle de mes_ventes). Ajoute, modifie ou supprime des lignes. Utilise quand le closer dit « ajoute X », « corrige X », « X c'est pas 35 c'est 59 », « enlève X », « X c'est x1.8 pas x1.6 ». Ne recalcule RIEN toi-même : passe juste les corrections, le code recalcule et renvoie la facture complète.",
+      parameters: {
+        type: 'object',
+        properties: {
+          corrections: {
+            type: 'array',
+            description: 'Liste des corrections à appliquer (une ou plusieurs).',
+            items: {
+              type: 'object',
+              properties: {
+                action: { type: 'string', enum: ['ajouter', 'modifier', 'supprimer'], description: 'ajouter une vente, modifier une existante, ou la supprimer' },
+                entreprise: { type: 'string', description: "Nom de l'entreprise (pour identifier la ligne à modifier/supprimer, ou le nom de la nouvelle vente)" },
+                mrr: { type: 'number', description: 'MRR en euros (pour ajouter ou corriger le montant)' },
+                taux: { type: 'number', description: 'Taux de commission (ex: 1.6, 1.8, 0.2). Si pas précisé, garder le taux existant ou 1.6 par défaut pour perso.' },
+                date: { type: 'string', description: 'Date de la vente (pour les ajouts, format JJ/MM)' },
+                closer: { type: 'string', description: 'Nom du closer (pour les ventes équipe ajoutées)' },
+                section: { type: 'string', enum: ['perso', 'equipe'], description: 'Dans quelle section ajouter (par défaut: perso)' },
+              },
+              required: ['action', 'entreprise'],
+            },
+          },
+        },
+        required: ['corrections'],
       },
     },
   },
@@ -324,10 +356,31 @@ function toVente(c, tauxDefaut) {
     date: c.createdAt ? parisDayStr(new Date(c.createdAt)) : null,
     mrr,
     commission,
+    taux: Number.isFinite(c.rate) ? c.rate : tauxDefaut, // mémorisé pour recalculer après une correction
     statut_paiement: c.status === 'PAID' ? 'payé' : 'en attente',
   };
   if (note) v.note = note;
   return v;
+}
+
+/** Totaux d'une liste de lignes de facture (100 % JS — jamais le LLM). */
+function sumTotaux(lines) {
+  const arr = Array.isArray(lines) ? lines : [];
+  return {
+    nombre: arr.length,
+    mrr_total: round2(arr.reduce((s, x) => s + (Number.isFinite(x.mrr) ? x.mrr : 0), 0)),
+    commission_totale: round2(arr.reduce((s, x) => s + (Number.isFinite(x.commission) ? x.commission : 0), 0)),
+    a_verifier: arr.filter((x) => x.note || !Number.isFinite(x.commission)).length,
+  };
+}
+/** Titre de facture : « juillet 2026 » si depuis/jusqua dans le même mois, sinon « 01/07 - 15/08 ». */
+function titreFacture(depuis, jusqua) {
+  const a = String(depuis || '').split('-'), b = String(jusqua || '').split('-');
+  if (a.length === 3 && b.length === 3 && a[0] === b[0] && a[1] === b[1]) {
+    const mi = parseInt(a[1], 10) - 1;
+    return `${MOIS_FR[mi] || a[1]} ${a[0]}`;
+  }
+  return `${jjmm(depuis)} - ${jjmm(jusqua)}`;
 }
 
 /**
@@ -383,6 +436,7 @@ function buildVentesReport(commissions, opts) {
           date: d.c.createdAt ? parisDayStr(new Date(d.c.createdAt)) : null,
           mrr,
           commission: mrr !== null ? round2(mrr * COMM_EQUIPE_DEFAUT) : null,
+          taux: COMM_EQUIPE_DEFAUT,
           statut_paiement: d.c.status === 'PAID' ? 'payé' : 'en attente',
           closer: d.closer,
         };
@@ -393,17 +447,20 @@ function buildVentesReport(commissions, opts) {
     ventesEquipe = overrideRows.concat(teamRows);
   }
 
-  const totaux = (v) => ({
-    nombre: v.length,
-    mrr_total: round2(v.reduce((s, x) => s + (x.mrr || 0), 0)),
-    commission_totale: round2(v.reduce((s, x) => s + (x.commission || 0), 0)),
-    ...(v.some((x) => x.note) ? { a_verifier: v.filter((x) => x.note).length } : {}),
-  });
+  const totaux = (v) => {
+    const t = sumTotaux(v);
+    if (!t.a_verifier) delete t.a_verifier; // présent uniquement s'il y a des lignes à vérifier
+    return t;
+  };
   const totalPerso = totaux(ventesPerso);
   const totalEquipe = totaux(ventesEquipe);
 
   const out = {
     periode: `${jjmm(depuis)} - ${jjmm(jusqua)}`,
+    titre: titreFacture(depuis, jusqua),
+    depuis,
+    jusqua,
+    inclure_equipe: !!inclureEquipe,
     ventes_perso: ventesPerso,
     total_perso: totalPerso,
     source: 'API Snapss GET /commissions — montants réels facturés par Snapss (non recalculés). Perso = vente directe (~1,6x MRR).',
@@ -466,6 +523,142 @@ async function mesVentesData(a, closer) {
     if (equipeErrors.length) report.equipe_incomplet = `Clés équipe non lues (chiffres équipe partiels) : ${equipeErrors.join(' ; ')}`;
   }
   return report;
+}
+
+// ------------------------------------------------------------------ facture : format + corrections (100 % JS)
+
+/** Objet facture stocké en session (session.derniere_facture) à partir d'un rapport mesVentesData. */
+function toFacture(data) {
+  return {
+    titre: data.titre || data.periode || '',
+    periode: data.periode || null,
+    depuis: data.depuis || null,
+    jusqua: data.jusqua || null,
+    inclure_equipe: !!data.inclure_equipe,
+    ventes_perso: Array.isArray(data.ventes_perso) ? data.ventes_perso : [],
+    ventes_equipe: Array.isArray(data.ventes_equipe) ? data.ventes_equipe : [],
+    equipe_incomplet: data.equipe_incomplet || null,
+    at: Date.now(),
+  };
+}
+
+/** Une ligne de facture en texte. `equipe` → ajoute (closer). Montant manquant = « ?€ » / « à vérifier ». */
+function factureLigne(v, equipe) {
+  const d = v.date ? jjmm(v.date) : '?';
+  const mrr = Number.isFinite(v.mrr) ? `${round2(v.mrr)}€` : '?€';
+  const com = Number.isFinite(v.commission) ? `${round2(v.commission)}€` : 'à vérifier';
+  let s = `${v.entreprise} - ${d} - ${mrr} - ${com}`;
+  if (equipe) s += ` (${v.closer || 'closer ?'})`;
+  return s;
+}
+
+/** Message WhatsApp COMPLET de la facture — tous les totaux calculés ici, jamais par le LLM. */
+function formatFacture(f) {
+  const perso = Array.isArray(f.ventes_perso) ? f.ventes_perso : [];
+  const equipe = Array.isArray(f.ventes_equipe) ? f.ventes_equipe : [];
+  const inclureEquipe = !!f.inclure_equipe || equipe.length > 0;
+  const L = [`📊 Facture ${f.titre || f.periode || ''}`.trim(), ''];
+
+  L.push('*Ventes directes :*');
+  if (perso.length) perso.forEach((v, i) => L.push(`${i + 1}. ${factureLigne(v, false)}`));
+  else L.push('(aucune)');
+  const tp = sumTotaux(perso);
+  L.push(`Sous-total : ${tp.nombre} vente${tp.nombre > 1 ? 's' : ''}, ${round2(tp.mrr_total)}€ MRR, ${round2(tp.commission_totale)}€ de commission`);
+
+  let te = { nombre: 0, mrr_total: 0, commission_totale: 0, a_verifier: 0 };
+  if (inclureEquipe) {
+    L.push('', '*Ventes équipe :*');
+    if (equipe.length) equipe.forEach((v, i) => L.push(`${i + 1}. ${factureLigne(v, true)}`));
+    else L.push('(aucune)');
+    te = sumTotaux(equipe);
+    L.push(`Sous-total : ${te.nombre} vente${te.nombre > 1 ? 's' : ''}, ${round2(te.mrr_total)}€ MRR, ${round2(te.commission_totale)}€ de commission`);
+  }
+
+  const totalVentes = perso.length + (inclureEquipe ? equipe.length : 0);
+  const totalCommission = round2(tp.commission_totale + (inclureEquipe ? te.commission_totale : 0));
+  L.push('', `*Total général : ${totalVentes} vente${totalVentes > 1 ? 's' : ''}, ${totalCommission}€ de commission*`);
+
+  if (inclureEquipe && f.equipe_incomplet) L.push('', `⚠️ ${f.equipe_incomplet}`);
+  if (tp.a_verifier || (inclureEquipe && te.a_verifier)) L.push('', 'ℹ️ Lignes « à vérifier » : Snapss n\'a pas renvoyé de montant, à confirmer (jamais inventé).');
+  return L.join('\n');
+}
+
+// Accents retirés (« Oxygène » ↔ « OXYGENE ») + casse/espaces neutralisés pour un matching tolérant.
+const normLabel = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+/** Lignes dont l'entreprise matche `entreprise` (sous-chaîne tolérante, dans les deux sens). */
+function matchFactureLines(lines, entreprise) {
+  const q = normLabel(entreprise);
+  if (!q) return [];
+  return lines.filter((l) => { const n = normLabel(l.entreprise); return n && (n.includes(q) || q.includes(n)); });
+}
+
+/**
+ * Applique des corrections à une facture (PUR). Recalcule chaque commission = MRR x taux en JS.
+ * ajouter : nouvelle ligne (perso par défaut). modifier : MRR et/ou taux (taux gardé/dérivé sinon).
+ * supprimer : retire TOUS les matchs (« enlève Top Auto » = ses 2 lignes). Matching tolérant par nom.
+ * @returns {{facture:Object, warnings:string[]}}
+ */
+function applyCorrections(facture, corrections) {
+  const perso = (Array.isArray(facture.ventes_perso) ? facture.ventes_perso : []).map((l) => ({ ...l }));
+  const equipe = (Array.isArray(facture.ventes_equipe) ? facture.ventes_equipe : []).map((l) => ({ ...l }));
+  const warnings = [];
+
+  for (const corr of (Array.isArray(corrections) ? corrections : [])) {
+    const action = corr && corr.action;
+    const ent = corr && corr.entreprise;
+    if (!action || !ent) { warnings.push('correction ignorée (action ou entreprise manquant)'); continue; }
+
+    if (action === 'ajouter') {
+      const section = corr.section === 'equipe' ? 'equipe' : 'perso';
+      const mrr = Number.isFinite(corr.mrr) ? corr.mrr : null;
+      const taux = Number.isFinite(corr.taux) ? corr.taux : (section === 'equipe' ? COMM_EQUIPE_DEFAUT : COMM_PERSO_DEFAUT);
+      const line = {
+        entreprise: String(ent).trim(),
+        date: corr.date ? String(corr.date).trim() : null,
+        mrr,
+        commission: mrr !== null ? round2(mrr * taux) : null,
+        taux,
+        statut_paiement: 'en attente',
+      };
+      if (mrr === null) line.note = 'montant à vérifier';
+      if (section === 'equipe') { line.closer = corr.closer ? String(corr.closer).trim() : null; equipe.push(line); }
+      else perso.push(line);
+      continue;
+    }
+
+    const mP = matchFactureLines(perso, ent);
+    const mE = matchFactureLines(equipe, ent);
+    const total = mP.length + mE.length;
+
+    if (action === 'supprimer') {
+      if (!total) { warnings.push(`« ${ent} » : aucune ligne à supprimer`); continue; }
+      for (const l of mP) { const i = perso.indexOf(l); if (i >= 0) perso.splice(i, 1); }
+      for (const l of mE) { const i = equipe.indexOf(l); if (i >= 0) equipe.splice(i, 1); }
+      continue;
+    }
+
+    if (action === 'modifier') {
+      if (!total) { warnings.push(`« ${ent} » : aucune ligne à corriger`); continue; }
+      if (total > 1) { warnings.push(`« ${ent} » correspond à ${total} lignes — précise laquelle (nom complet ou montant)`); continue; }
+      const line = mP[0] || mE[0];
+      const newMrr = Number.isFinite(corr.mrr) ? corr.mrr : line.mrr;
+      // taux : explicite > mémorisé > dérivé (commission/MRR) > défaut selon section.
+      const derive = (Number.isFinite(line.mrr) && Number.isFinite(line.commission) && line.mrr) ? line.commission / line.mrr : null;
+      const newTaux = Number.isFinite(corr.taux) ? corr.taux
+        : (Number.isFinite(line.taux) ? line.taux
+          : (derive !== null ? derive : (mE[0] ? COMM_EQUIPE_DEFAUT : COMM_PERSO_DEFAUT)));
+      line.mrr = Number.isFinite(newMrr) ? newMrr : null;
+      line.taux = newTaux;
+      line.commission = Number.isFinite(line.mrr) ? round2(line.mrr * newTaux) : null;
+      if (line.commission === null) line.note = 'montant à vérifier'; else delete line.note;
+      continue;
+    }
+
+    warnings.push(`action inconnue « ${action} » pour « ${ent} »`);
+  }
+
+  const facture2 = { ...facture, ventes_perso: perso, ventes_equipe: equipe, inclure_equipe: !!facture.inclure_equipe || equipe.length > 0 };
+  return { facture: facture2, warnings };
 }
 
 // ------------------------------------------------------------------ exécution des outils
@@ -583,7 +776,34 @@ async function executeTool(name, args, ctx) {
 
     case 'mes_ventes': {
       const data = await mesVentesData(a, closer);
-      return { toLLM: JSON.stringify(data), terminal: false };
+      // Erreur (depuis invalide / API KO) : pas de chiffres → l'agent relaie ou reformule (non terminal).
+      if (data.erreur) return { toLLM: data.erreur, terminal: false };
+      // Succès : le CODE formate et envoie la facture (le LLM ne touche jamais aux chiffres) + stockage session.
+      const facture = toFacture(data);
+      try {
+        const session = await getSession(from);
+        session.derniere_facture = facture;
+        await saveSession(from, session);
+      } catch (e) { console.warn('[agent-tools] stockage facture KO:', e.message); }
+      await sendTextMessage(from, formatFacture(facture)).catch(() => {});
+      return { toLLM: null, terminal: true };
+    }
+
+    case 'correction_facture': {
+      const session = await getSession(from);
+      const f = session.derniere_facture;
+      if (!f || !f.at || Date.now() - f.at > FACTURE_TTL_MS) {
+        await sendTextMessage(from, 'Pas de facture en cours — demande d\'abord ta facture (ex. « ma facture de juillet »).').catch(() => {});
+        return { toLLM: null, terminal: true };
+      }
+      const { facture: updated, warnings } = applyCorrections(f, a.corrections);
+      updated.at = Date.now();
+      try { session.derniere_facture = updated; await saveSession(from, session); }
+      catch (e) { console.warn('[agent-tools] MAJ facture KO:', e.message); }
+      let msg = formatFacture(updated);
+      if (warnings.length) msg += `\n\n${warnings.map((w) => `⚠️ ${w}`).join('\n')}`;
+      await sendTextMessage(from, msg).catch(() => {});
+      return { toLLM: null, terminal: true };
     }
 
     case 'mettre_a_jour_crm':
@@ -798,6 +1018,6 @@ module.exports = {
   TOOLS_SPEC, executeTool, executerEcritureCrm, chercherLeadData, resolveLeadSouple, CRM_CONFIRM_TTL_MS,
   // exposés pour la reprise après désambiguïsation (disambiguation.js)
   loadFicheComplete, formatFiche, proposerEcritureCrm,
-  // mes_ventes : helper pur exposé pour les tests + accès direct
-  buildVentesReport, mesVentesData,
+  // mes_ventes / correction_facture : helpers purs exposés pour les tests + accès direct
+  buildVentesReport, mesVentesData, formatFacture, applyCorrections, toFacture, sumTotaux, titreFacture,
 };

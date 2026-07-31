@@ -37,6 +37,8 @@ const { buildVentesReport, mesVentesData } = tools;
 
 // harnais
 let pass = 0, fail = 0;
+const round2c = (n) => Math.round(n * 100) / 100;
+const lastText = () => (sent.length ? sent[sent.length - 1].text : '');
 function check(name, cond, extra) {
   if (cond) { pass++; console.log(`  ✅ ${name}`); }
   else { fail++; console.log(`  ❌ ${name}${extra !== undefined ? ` — ${extra}` : ''}`); }
@@ -163,6 +165,101 @@ function check(name, cond, extra) {
   const futur = await mesVentesData({ depuis: '2030-01-01' }, CLOSER);
   check('B17 période future : message « aucune vente », pas de crash', !futur.erreur && /Aucune vente/i.test(futur.message || ''), JSON.stringify(futur).slice(0, 120));
 
+  // ============================================================ D. formatFacture + mes_ventes TERMINAL
+  console.log('\nD — formatFacture (pur) + mes_ventes terminal');
+  const { formatFacture, toFacture, sumTotaux, applyCorrections } = tools;
+  const { getSession, clearSession } = require('../src/modules/whatsapp/session-store');
+
+  const factSynth = toFacture({
+    titre: 'juillet 2026', depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: true,
+    ventes_perso: [
+      { entreprise: 'Le régal vire', date: '2026-07-30', mrr: 35, commission: 56, taux: 1.6, statut_paiement: 'en attente' },
+      { entreprise: 'FLUFFY DREAM', date: '2026-07-27', mrr: 107, commission: 171.2, taux: 1.6, statut_paiement: 'en attente' },
+    ],
+    ventes_equipe: [
+      { entreprise: 'Vittoria', date: '2026-07-27', mrr: 35, commission: 7, taux: 0.2, statut_paiement: 'en attente', closer: 'Clément' },
+      { entreprise: 'Top auto', date: '2026-07-08', mrr: 255, commission: 51, taux: 0.2, statut_paiement: 'en attente', closer: null },
+    ],
+  });
+  const msgD = formatFacture(factSynth);
+  check('D1 en-tête « 📊 Facture juillet 2026 »', /^📊 Facture juillet 2026$/m.test(msgD), msgD.split('\n')[0]);
+  check('D2 ventes directes + ligne numérotée formatée', /\*Ventes directes :\*/.test(msgD) && msgD.includes('1. Le régal vire - 30/07 - 35€ - 56€'), msgD);
+  check('D3 sous-total perso calculé JS (2 ventes, 142€ MRR, 227.2€)', msgD.includes('Sous-total : 2 ventes, 142€ MRR, 227.2€ de commission'), msgD);
+  check('D4 section équipe avec (closer) nommé', /\*Ventes équipe :\*/.test(msgD) && msgD.includes('Vittoria - 27/07 - 35€ - 7€ (Clément)'), msgD);
+  check('D5 ligne équipe sans closer → (closer ?)', msgD.includes('Top auto - 08/07 - 255€ - 51€ (closer ?)'), msgD);
+  check('D6 total général JS (4 ventes, 285.2€)', msgD.includes('*Total général : 4 ventes, 285.2€ de commission*'), msgD);
+  const tpD = sumTotaux(factSynth.ventes_perso), teD = sumTotaux(factSynth.ventes_equipe);
+  check('D7 totaux = sumTotaux (JS, pas LLM)', tpD.commission_totale === 227.2 && teD.commission_totale === 58 && round2c(tpD.commission_totale + teD.commission_totale) === 285.2);
+
+  await clearSession(FROM);
+  sent.length = 0;
+  const outD = await tools.executeTool('mes_ventes', { depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: true }, { from: FROM, closer: CLOSER });
+  check('D8 mes_ventes terminal (terminal:true, rien au LLM)', outD && outD.terminal === true && outD.toLLM == null, JSON.stringify(outD));
+  check('D9 message facture envoyé par le code', /^📊 Facture juillet 2026/m.test(lastText()), lastText().slice(0, 80));
+  const sessD = await getSession(FROM);
+  check('D10 facture stockée en session', !!(sessD.derniere_facture && Array.isArray(sessD.derniere_facture.ventes_perso) && sessD.derniere_facture.ventes_perso.length >= 1));
+  check('D11 message envoyé == formatFacture(session) (déterministe)', lastText() === formatFacture(sessD.derniere_facture));
+
+  // ============================================================ E. corrections (applyCorrections + tool)
+  console.log('\nE — corrections');
+  const factBase = toFacture({
+    titre: 'juillet 2026', depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: true,
+    ventes_perso: [
+      { entreprise: 'FLUFFY DREAM', date: '2026-07-27', mrr: 107, commission: 171.2, taux: 1.6, statut_paiement: 'en attente' },
+      { entreprise: 'OXYGENE BY ALEXIS', date: '2026-07-27', mrr: 35, commission: 56, taux: 1.6, statut_paiement: 'en attente' },
+    ],
+    ventes_equipe: [
+      { entreprise: 'Top auto', date: '2026-07-08', mrr: 255, commission: 51, taux: 0.2, closer: null, statut_paiement: 'en attente' },
+      { entreprise: 'Top auto', date: '2026-07-08', mrr: 348, commission: 73.95, taux: 0.21, closer: null, statut_paiement: 'en attente' },
+    ],
+  });
+
+  const e2 = applyCorrections(factBase, [{ action: 'ajouter', entreprise: 'Frites et Frangin', mrr: 59, taux: 1.6, section: 'perso' }]).facture;
+  const frites = e2.ventes_perso.find((v) => /frites/i.test(v.entreprise));
+  check('E2 ajout Frites et Frangin : ligne 59€ → commission 94.4', !!(frites && frites.mrr === 59 && frites.commission === 94.4), JSON.stringify(frites));
+  check('E2 total perso recalculé (171.2+56+94.4=321.6)', sumTotaux(e2.ventes_perso).commission_totale === 321.6, sumTotaux(e2.ventes_perso).commission_totale);
+
+  const e3 = applyCorrections(factBase, [{ action: 'modifier', entreprise: 'Fluffy Dream', taux: 1.8 }]).facture;
+  const fluffy = e3.ventes_perso.find((v) => /fluffy/i.test(v.entreprise));
+  check('E3 « Fluffy Dream x1.8 » : commission 192.6, MRR inchangé', fluffy.mrr === 107 && fluffy.commission === 192.6, JSON.stringify(fluffy));
+
+  const e4 = applyCorrections(factBase, [{ action: 'modifier', entreprise: 'Oxygène', mrr: 59 }]).facture;
+  const oxy = e4.ventes_perso.find((v) => /oxyg/i.test(v.entreprise));
+  check('E4 « Oxygène c\'est 59 pas 35 » : MRR 59, commission 94.4 (taux mémorisé)', oxy.mrr === 59 && oxy.commission === 94.4, JSON.stringify(oxy));
+
+  const e5 = applyCorrections(factBase, [{ action: 'supprimer', entreprise: 'Top auto' }]).facture;
+  check('E5 « enlève Top auto » : les 2 lignes disparaissent', e5.ventes_equipe.filter((v) => /top auto/i.test(v.entreprise)).length === 0, JSON.stringify(e5.ventes_equipe));
+
+  const e6 = applyCorrections(factBase, [
+    { action: 'ajouter', entreprise: 'Frites et Frangin', mrr: 59, taux: 1.6 },
+    { action: 'modifier', entreprise: 'Oxygène', mrr: 59 },
+    { action: 'supprimer', entreprise: 'Top auto' },
+  ]).facture;
+  check('E6 multi-corrections (ajout+modif+suppr) toutes appliquées',
+    e6.ventes_perso.some((v) => /frites/i.test(v.entreprise)) && e6.ventes_perso.find((v) => /oxyg/i.test(v.entreprise)).commission === 94.4 && e6.ventes_equipe.length === 0,
+    JSON.stringify(e6.ventes_perso.map((v) => v.entreprise)) + ' | equipe=' + e6.ventes_equipe.length);
+
+  const e7 = applyCorrections(factBase, [{ action: 'modifier', entreprise: 'Inexistant SARL', mrr: 100 }]);
+  check('E7 ligne introuvable : warning + facture inchangée', e7.warnings.length === 1 && /aucune ligne/i.test(e7.warnings[0]) && e7.facture.ventes_perso.length === factBase.ventes_perso.length, JSON.stringify(e7.warnings));
+
+  const msgE = formatFacture(e6);
+  const totalComE = round2c(sumTotaux(e6.ventes_perso).commission_totale + sumTotaux(e6.ventes_equipe).commission_totale);
+  const totalVentesE = e6.ventes_perso.length + e6.ventes_equipe.length;
+  check('E8 total du message = calcul JS (jamais le LLM)', msgE.includes(`*Total général : ${totalVentesE} vente${totalVentesE > 1 ? 's' : ''}, ${totalComE}€ de commission*`), msgE);
+
+  // correction_facture via executeTool
+  await clearSession(FROM);
+  sent.length = 0;
+  const outNoFact = await tools.executeTool('correction_facture', { corrections: [{ action: 'ajouter', entreprise: 'X', mrr: 35 }] }, { from: FROM, closer: CLOSER });
+  check('E9 correction sans facture → « Pas de facture » terminal', outNoFact.terminal === true && /Pas de facture/i.test(lastText()), lastText().slice(0, 80));
+
+  await tools.executeTool('mes_ventes', { depuis: '2026-07-01', jusqua: '2026-07-31' }, { from: FROM, closer: CLOSER });
+  sent.length = 0;
+  const outCorr = await tools.executeTool('correction_facture', { corrections: [{ action: 'ajouter', entreprise: 'Frites et Frangin', mrr: 59, taux: 1.6, section: 'perso' }] }, { from: FROM, closer: CLOSER });
+  check('E10 correction_facture terminal : facture renvoyée avec la ligne ajoutée', outCorr.terminal === true && /Frites et Frangin/.test(lastText()) && /📊 Facture/.test(lastText()), lastText().slice(0, 120));
+  const sessE = await getSession(FROM);
+  check('E11 facture session mise à jour (ligne persistée)', sessE.derniere_facture.ventes_perso.some((v) => /frites/i.test(v.entreprise)));
+
   // ============================================================ C. agent bout-en-bout (LLM)
   console.log('\nC — agent (LLM réel, WhatsApp mocké)');
   const closersMod = require('../src/modules/snapss/closers');
@@ -174,19 +271,24 @@ function check(name, cond, extra) {
   tools.executeTool = async (name, args, ctx) => { toolCalls.push({ name, args }); return origExec(name, args, ctx); };
 
   const agent = require('../src/modules/snapss/agent');
-  const { clearSession } = require('../src/modules/whatsapp/session-store');
-  const lastText = () => (sent.length ? sent[sent.length - 1].text : '');
   const reset = () => { sent.length = 0; toolCalls.length = 0; };
 
   await clearSession(FROM);
 
-  console.log('C1 — « liste mes ventes de juillet »');
+  console.log('C1 — « liste mes ventes de juillet » (facture terminale)');
   reset();
   await agent.handleAgentText(FROM, 'liste mes ventes de juillet');
   const c1 = toolCalls.find((t) => t.name === 'mes_ventes');
   check('C1 outil mes_ventes appelé', !!c1, JSON.stringify(toolCalls.map((t) => t.name)));
   check('C1 depuis = début juillet 2026', c1 && String(c1.args.depuis || '').startsWith('2026-07'), c1 && JSON.stringify(c1.args));
-  check('C1 réponse chiffrée envoyée au closer', /\d/.test(lastText()) && lastText().length > 10, lastText().slice(0, 160));
+  check('C1 facture formatée par le code envoyée', /📊 Facture/.test(lastText()) && lastText().length > 20, lastText().slice(0, 160));
+
+  console.log('C1b — « ajoute Frites et Frangin, 59 euros, commission fois 1.6 à ma facture »');
+  reset();
+  await agent.handleAgentText(FROM, 'ajoute Frites et Frangin, 59 euros, commission fois 1.6 à ma facture');
+  const c1b = toolCalls.find((t) => t.name === 'correction_facture');
+  check('C1b outil correction_facture appelé', !!c1b, JSON.stringify(toolCalls.map((t) => t.name)));
+  check('C1b facture recalculée renvoyée avec Frites et Frangin', /Frites et Frangin/i.test(lastText()) && /📊 Facture/.test(lastText()), lastText().slice(0, 160));
   await clearSession(FROM);
 
   console.log('\nC2 — « ma facture depuis le 1er juillet avec l\'équipe »');

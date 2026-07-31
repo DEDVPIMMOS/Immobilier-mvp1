@@ -547,12 +547,30 @@ jamais de crash. Sans `inclure_equipe` : comportement inchangé (clé d'Arthur s
 (ex. « Top auto ») restent `closer: null` (on ne sait pas qui a vendu). Idéal côté API : un champ
 closer/sous-affilié sur `/commissions`.
 
+**`mes_ventes` TERMINAL + `correction_facture` (2026-07-31, 3e passe)** : pour que le LLM ne touche
+JAMAIS aux chiffres (il perdait des lignes / se trompait dans les totaux), `mes_ventes` **formate et
+envoie lui-même** le message WhatsApp (`formatFacture`, 100 % JS) et retourne `terminal:true` — plus
+de JSON au LLM. La facture (lignes perso + équipe, avec `taux` mémorisé par ligne) est stockée dans
+`session.derniere_facture` (TTL 60 min). Nouvel outil **`correction_facture`** (terminal) : le closer
+dit « ajoute X », « enlève Top Auto », « Fluffy Dream c'est x1.8 », « Oxygène c'est 59 pas 35 » → le
+LLM ne fait qu'extraire les corrections (tableau `{action, entreprise, mrr?, taux?, date?, closer?,
+section?}`), le CODE les applique sur la facture en session (`applyCorrections`), **recalcule tous les
+totaux en JS** et renvoie la facture reformatée. Recalcul commission = `MRR × taux` (taux explicite >
+mémorisé > dérivé `commission/MRR` > défaut). Matching des lignes tolérant : casse + **accents retirés**
+(« Oxygène » ↔ « OXYGENE ») + sous-chaîne ; `supprimer` retire TOUS les matchs (Top Auto = 2 lignes),
+`modifier` ambigu (>1 match) → demande de préciser. Pas de facture en session → message propre. Format
+du message : en-tête `📊 Facture {mois} {année}`, sections *Ventes directes* / *Ventes équipe* (closer
+par ligne), sous-totaux + *Total général*, tout calculé par `sumTotaux`. Erreur `mes_ventes` (depuis
+invalide / API KO) reste NON terminale (pas de chiffres → l'agent relaie/reformule).
+
 Validation croisée réelle : juillet perso = 12 ventes / **817,20 €** (inchangé avec/sans équipe) ;
 avec équipe = **998,55 €** = 817,20 + 181,35 (overrides Top auto 124,95 + Clément 3×7 + Mathieu
-21,4+7+7). Helpers purs `buildVentesReport` (agrège perso + équipe + dédup) et `mesVentesData` exportés.
-Test : `node scripts/test-mes-ventes.js` (**55 assertions** : split, filtre jour-Paris aux frontières
-de mois, montant à vérifier, repli, période vide, **agrégation équipe + dédup autoritaire** synthétique,
-équipe live Clément/Mathieu, non-régression sans équipe, agent LLM).
+21,4+7+7). Helpers purs exportés : `buildVentesReport`, `mesVentesData`, `formatFacture`,
+`applyCorrections`, `sumTotaux`, `titreFacture`, `toFacture`. Test : `node scripts/test-mes-ventes.js`
+(**79 assertions** : split, filtre jour-Paris aux frontières de mois, montant à vérifier, repli,
+période vide, agrégation équipe + dédup autoritaire, équipe live Clément/Mathieu, **format terminal
+déterministe + corrections ajouter/modifier/supprimer/multi + accents + sans-facture**, agent LLM
+mes_ventes→correction). Non-régression `test-agent.js` 29/29.
 
 ## 12. Variables d'environnement
 
