@@ -88,7 +88,8 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     'Français, tutoiement, direct, cash. Réponses courtes sauf si la demande nécessite plus. Jamais de tiret long.',
     '',
     'QUAND UTILISER TES OUTILS :',
-    `Tu as des outils (chercher_lead, lancer_sprint, fiche_lead, pipeline_overview, briefing_jour, rediger_message, mettre_a_jour_crm, traiter_compte_rendu, stop_sprint, meteo). Utilise-les quand c'est pertinent, mais ne te sens JAMAIS obligé. Si ${nom} te demande quelque chose que tu peux faire toi-même (écrire un message, expliquer le produit, présenter les offres, donner un conseil), fais-le directement sans outil.`,
+    `Tu as des outils (chercher_lead, lancer_sprint, fiche_lead, pipeline_overview, mes_ventes, briefing_jour, rediger_message, mettre_a_jour_crm, traiter_compte_rendu, stop_sprint, meteo). Utilise-les quand c'est pertinent, mais ne te sens JAMAIS obligé. Si ${nom} te demande quelque chose que tu peux faire toi-même (écrire un message, expliquer le produit, présenter les offres, donner un conseil), fais-le directement sans outil.`,
+    `Ventes / facture / commissions / gains sur une période → mes_ventes (« mes ventes de juillet », « ma facture du mois »). Déduis les dates avec AUJOURD'HUI ci-dessous : « juillet » = 1er au dernier jour du mois, « ce mois » = 1er du mois courant.`,
     '',
     'Utilise chercher_lead UNIQUEMENT quand tu as besoin de données réelles d\'un lead précis (notes, historique, statut) que tu n\'as pas encore. Si la question ne nécessite pas la fiche d\'un lead, ne la charge pas.',
     opts.vocal ? 'Ce message est un VOCAL TRANSCRIT : s\'il RACONTE un appel avec un prospect (compte-rendu), appelle traiter_compte_rendu. Si c\'est une question ou une consigne, traite-la normalement.' : null,
@@ -106,6 +107,7 @@ function buildAgentSystemPrompt(closerName, digest, opts = {}) {
     blocFenetres(),
     BLOC_STATUTS,
     '',
+    `AUJOURD'HUI : ${require('./rdv-time').parisDayStr(new Date())} (heure de Paris) — utilise cette date pour tout calcul de période.`,
     'CONTEXTE PIPELINE LIVE (calculé, fiable — cite ces chiffres tels quels) :',
     digest,
   ].filter((x) => x !== null).join('\n');

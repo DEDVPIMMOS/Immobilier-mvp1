@@ -507,6 +507,41 @@ session) : `test-redaction-command` (sync d'amorçage du snapshot '__env__'), `t
 Tests : `node scripts/test-lien.js` (30 assertions) · `test-tunnel-autre.js` (38, sous-menu +
 Lien + legacy Retour) · suites tunnel stop/gagne/noshow/frustrations re-passées.
 
+## 16. Outil agent `mes_ventes` — facture / commissions (2026-07-31)
+
+Nouvel **outil DONNÉES** de l'agent (`agent-tools.js`) : « liste mes ventes de juillet », « ma
+facture du mois », « combien j'ai gagné cette semaine ». Renvoie du JSON à l'agent (non terminal,
+l'agent formate). Args : `depuis` (AAAA-MM-JJ, requis), `jusqua` (défaut aujourd'hui),
+`inclure_equipe` (bool). Prompt : ligne d'aiguillage + `AUJOURD'HUI` (jour de Paris) ajoutée dans
+`agent-prompt.js` pour que « juillet » → `2026-07-01`.
+
+**SOURCE = `GET /commissions`** (pas les leads GAGNE, pas le catalogue). Découverte ÉTAPE 1 :
+- **Le MRR n'est NI en base NI déductible du segment.** `prospects.segment` = `Gratuit + carte` /
+  `Abandon` / null (= CB ajoutée / abandon, PAS un prix). `deal.plan` = null. Le MRR réel n'existe
+  que côté API : `GET /leads/:id` → `deal.mrr` (35/59/107…) et surtout `GET /commissions` →
+  `baseAmount`.
+- **Pas de date de signature en base** (`dernier_appel_at`/`updated_at`/`created_at` = horodatages
+  locaux de sync). Côté API : `lead.convertedAt` et `commission.createdAt` (≈ close).
+- **Pas de `closer_id`** ; les leads sont scopés par CLÉ API (chaque closer ne voit que ses leads).
+- **`GET /commissions` fait déjà le calcul** (respecte CONTEXT §10 « ne pas coder de calculateur ») :
+  une ligne/vente avec `baseAmount` (MRR), `rate`, `amount` (= commission, calculée par Snapss),
+  `client.entreprise`, `createdAt`, `status` (PENDING/PAID). Relevé réel : deux bandes de `rate` —
+  **vente directe ≈ 1,6x MRR** (1.36–1.6) et **override/indirect ≈ 0,2x MRR** (0.2–0.21). On **lit
+  `amount`**, on ne recalcule pas (repli `base*rate`→`base*défaut` seulement si trou API, sinon
+  « montant à vérifier » ; jamais un MRR inventé). Split perso/équipe par `rate` (seuil `RATE_DIRECT_MIN=1`).
+
+**⚠️ GAP à remonter à l'équipe API Snapss** : la clé partenaire d'Arthur ne renvoie que SES
+commissions (`affiliateId` = Arthur) et **n'expose AUCUN nom de closer** derrière une vente. Les
+commissions indirectes (`rate` < 1) sont donc listées sous `ventes_equipe` avec `closer: null` +
+`avertissement_equipe` — impossible d'attribuer une vente à Clément vs Mathieu tant que l'API
+n'ajoute pas un champ closer/sous-affilié (ou un endpoint équipe). Idem : impossible de lister les
+ventes DIRECTES de Clément/Mathieu (hors périmètre de la clé d'Arthur).
+
+Validation croisée réelle : juillet perso = 12 ventes / 817,20 € ; avec équipe = 942,15 €, **égal au
+`pending` de `GET /dashboard`** (toutes les commissions PENDING tombent en juillet). Helper pur
+`buildVentesReport` exporté. Test : `node scripts/test-mes-ventes.js` (37 assertions : split, filtre
+jour-Paris aux frontières de mois, montant à vérifier, repli, période vide + live API + agent LLM).
+
 ## 12. Variables d'environnement
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `JWT_SECRET`, `ADMIN_SECRET`, `APP_URL` *(+ `SNAPSS_CRM_API_KEY`, `SNAPSS_CRM_BASE_URL=https://cms-api.snapss.io/snapss-crm/api/partner/v1`)*

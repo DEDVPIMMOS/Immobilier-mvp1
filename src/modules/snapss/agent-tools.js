@@ -26,6 +26,13 @@ const { metierAffiche } = require('../../data/snapss-catalog');
 
 const CRM_CONFIRM_TTL_MS = 10 * 60 * 1000;
 
+// mes_ventes — les commissions Snapss ont DEUX bandes de taux (relevé réel /commissions) :
+// vente DIRECTE du closer ≈ 1,6x MRR (rate 1.36–1.6), commission INDIRECTE/override d'équipe ≈ 0,2x
+// MRR (rate 0.2–0.21). Le taux (rate) est le seul discriminant fiable — l'API n'expose pas le closer.
+const RATE_DIRECT_MIN = 1;      // rate >= 1 → vente directe (perso) · rate < 1 → indirecte (équipe/override)
+const COMM_PERSO_DEFAUT = 1.6;  // repli SEULEMENT si l'API ne renvoie ni amount ni rate (jamais un MRR inventé)
+const COMM_EQUIPE_DEFAUT = 0.2;
+
 // ------------------------------------------------------------------ spec tools (format OpenAI)
 
 const TOOLS_SPEC = [
@@ -70,6 +77,22 @@ const TOOLS_SPEC = [
       name: 'pipeline_overview',
       description: "État détaillé du pipeline du closer : compteurs par statut, leads chauds, RDV du jour avec heures, leads à rappeler aujourd'hui, leads déjà traités aujourd'hui.",
       parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'mes_ventes',
+      description: "Liste les ventes (deals signés) du closer sur une période et calcule ses commissions (montants réels facturés par Snapss). Utilise quand le closer demande ses ventes, sa facture, ses commissions, ses gains, ou un récap de ses résultats (« liste mes ventes de juillet », « ma facture du mois », « combien j'ai gagné cette semaine »).",
+      parameters: {
+        type: 'object',
+        properties: {
+          depuis: { type: 'string', description: 'Date de début AAAA-MM-JJ. « ce mois »/« juillet » → 1er du mois (utilise la date AUJOURD\'HUI du contexte pour l\'année). « cette semaine » → lundi. « depuis le 1er juillet » → 2026-07-01.' },
+          jusqua: { type: 'string', description: 'Date de fin AAAA-MM-JJ. Par défaut aujourd\'hui. Omettre pour « jusqu\'à maintenant ».' },
+          inclure_equipe: { type: 'boolean', description: 'true = inclure aussi les commissions indirectes (override ~0,2x MRR sur les ventes de l\'équipe supervisée). false/omis = seulement les ventes directes du closer.' },
+        },
+        required: ['depuis'],
+      },
     },
   },
   {
@@ -258,6 +281,107 @@ async function chercherLeadData(input, closer) {
   return fiche;
 }
 
+// ------------------------------------------------------------------ mes_ventes (facture / commissions)
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const jjmm = (ymd) => (typeof ymd === 'string' && ymd.length >= 10 ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}` : ymd);
+/** Valide/normalise un argument date en "AAAA-MM-JJ", ou null si absent/mal formé. */
+function normDateArg(v) {
+  const s = String(v || '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
+
+/**
+ * Construit le récap ventes+commissions à partir des lignes GET /commissions (PUR, testable).
+ * On NE recalcule PAS les commissions : on lit `amount` (calcul Snapss, cf. CONTEXT §10). Repli
+ * amount→base*rate→base*tauxDéfaut uniquement si l'API laisse des trous, sinon « montant à vérifier ».
+ * Jour de rattachement = jour de Paris de `createdAt` (≈ date de signature/close).
+ * @param {Array} commissions - réponse GET /commissions
+ * @param {{depuis:string, jusqua:string, inclure_equipe:boolean}} opts
+ */
+function buildVentesReport(commissions, opts) {
+  const { depuis, jusqua, inclure_equipe: inclureEquipe } = opts;
+  const lignes = Array.isArray(commissions) ? commissions : [];
+
+  const enPeriode = lignes.filter((c) => {
+    const jour = c && c.createdAt ? parisDayStr(new Date(c.createdAt)) : null;
+    return jour && jour >= depuis && jour <= jusqua;
+  });
+
+  const toVente = (c, tauxDefaut) => {
+    const mrr = Number.isFinite(c.baseAmount) ? c.baseAmount : null;
+    let commission = Number.isFinite(c.amount) ? c.amount : null;
+    let note = null;
+    if (commission === null) {
+      if (mrr !== null && Number.isFinite(c.rate)) commission = round2(mrr * c.rate);
+      else if (mrr !== null) commission = round2(mrr * tauxDefaut); // repli documenté (jamais un MRR inventé)
+      else note = 'montant à vérifier (Snapss n\'a renvoyé ni MRR ni commission)';
+    }
+    const v = {
+      entreprise: (c.client && (c.client.entreprise || c.client.nom)) || '(client inconnu)',
+      date: c.createdAt ? parisDayStr(new Date(c.createdAt)) : null,
+      mrr,
+      commission,
+      statut_paiement: c.status === 'PAID' ? 'payé' : 'en attente',
+    };
+    if (note) v.note = note;
+    return v;
+  };
+
+  const rateOf = (c) => (Number.isFinite(c.rate) ? c.rate : COMM_PERSO_DEFAUT); // rate absent → traité comme direct
+  const ventesPerso = enPeriode.filter((c) => rateOf(c) >= RATE_DIRECT_MIN).map((c) => toVente(c, COMM_PERSO_DEFAUT));
+  const ventesEquipe = enPeriode.filter((c) => rateOf(c) < RATE_DIRECT_MIN)
+    .map((c) => ({ ...toVente(c, COMM_EQUIPE_DEFAUT), closer: null })); // closer non exposé par l'API
+
+  const totaux = (v) => ({
+    nombre: v.length,
+    mrr_total: round2(v.reduce((s, x) => s + (x.mrr || 0), 0)),
+    commission_totale: round2(v.reduce((s, x) => s + (x.commission || 0), 0)),
+    ...(v.some((x) => x.note) ? { a_verifier: v.filter((x) => x.note).length } : {}),
+  });
+  const totalPerso = totaux(ventesPerso);
+  const totalEquipe = totaux(ventesEquipe);
+
+  const out = {
+    periode: `${jjmm(depuis)} - ${jjmm(jusqua)}`,
+    ventes_perso: ventesPerso,
+    total_perso: totalPerso,
+    source: 'API Snapss GET /commissions — montants réels facturés par Snapss (non recalculés). Perso = vente directe (~1,6x MRR).',
+  };
+  if (inclureEquipe) {
+    out.ventes_equipe = ventesEquipe;
+    out.total_equipe = totalEquipe;
+    out.avertissement_equipe = 'Commissions indirectes (override ~0,2x MRR). L\'API partenaire n\'expose PAS le closer derrière chaque vente (Clément/Mathieu) : champ closer non attribué.';
+  }
+  out.total_general = { commission_totale: round2(totalPerso.commission_totale + (inclureEquipe ? totalEquipe.commission_totale : 0)) };
+
+  if (ventesPerso.length === 0 && (!inclureEquipe || ventesEquipe.length === 0)) {
+    out.message = `Aucune vente sur la période ${out.periode}.`;
+  }
+  out.consigne = 'Formate un récap clair et court : liste chaque vente (entreprise, date JJ/MM, MRR, commission en €), puis les totaux (nombre de ventes, commission totale). Montants en euros. Ne recalcule rien, reprends ces chiffres tels quels.';
+  return out;
+}
+
+/**
+ * mes_ventes : récupère GET /commissions (clé du closer courant) puis délègue à buildVentesReport.
+ * @returns {Promise<Object>} JSON pour l'agent (data tool, NON terminal — l'agent formate la réponse).
+ */
+async function mesVentesData(a, closer) {
+  const depuis = normDateArg(a.depuis);
+  if (!depuis) return { erreur: 'Date de début (depuis) manquante ou mal formée. Format attendu AAAA-MM-JJ (ex. 2026-07-01). Demande la période au closer.' };
+  const jusqua = normDateArg(a.jusqua) || parisDayStr(new Date());
+  const inclureEquipe = a.inclure_equipe === true || a.inclure_equipe === 'true';
+
+  const { snapssGet } = require('./client');
+  let commissions;
+  try {
+    commissions = await snapssGet('/commissions', { apiKey: closer && closer.apiKey });
+  } catch (e) {
+    return { erreur: `Récupération des commissions Snapss impossible (${e.message}). Dis-le au closer, ne donne aucun chiffre.` };
+  }
+  return buildVentesReport(commissions, { depuis, jusqua, inclure_equipe: inclureEquipe });
+}
+
 // ------------------------------------------------------------------ exécution des outils
 
 /**
@@ -369,6 +493,11 @@ async function executeTool(name, args, ctx) {
       } catch (e) {
         return { toLLM: `Météo indisponible (${e.message}). Dis-le au closer en une phrase, sans inventer de température.`, terminal: false };
       }
+    }
+
+    case 'mes_ventes': {
+      const data = await mesVentesData(a, closer);
+      return { toLLM: JSON.stringify(data), terminal: false };
     }
 
     case 'mettre_a_jour_crm':
@@ -583,4 +712,6 @@ module.exports = {
   TOOLS_SPEC, executeTool, executerEcritureCrm, chercherLeadData, resolveLeadSouple, CRM_CONFIRM_TTL_MS,
   // exposés pour la reprise après désambiguïsation (disambiguation.js)
   loadFicheComplete, formatFiche, proposerEcritureCrm,
+  // mes_ventes : helper pur exposé pour les tests + accès direct
+  buildVentesReport, mesVentesData,
 };
