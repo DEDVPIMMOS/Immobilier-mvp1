@@ -87,6 +87,38 @@ function check(name, cond, extra) {
   check('A21 période vide : totaux à 0, pas de crash', vide.total_perso.nombre === 0 && vide.total_general.commission_totale === 0);
   check('A22 commissions [] : pas de crash', buildVentesReport([], { depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: false }).ventes_perso.length === 0);
 
+  // ---- A bis : agrégation équipe + dédup (fixtures synthétiques) ----
+  console.log('\nA bis — agrégation équipe + dédup');
+  const A_COM = [
+    { createdAt: '2026-07-10T10:00:00.000Z', baseAmount: 59, rate: 1.6, amount: 94.4, status: 'PENDING', client: { entreprise: 'Perso A', leadId: 'L-PERSO' } },   // perso
+    { createdAt: '2026-07-11T10:00:00.000Z', baseAmount: 200, rate: 0.25, amount: 50, status: 'PENDING', client: { entreprise: 'Shared Co', leadId: 'L-SHARED' } }, // override AUTORITAIRE (50 != 0.2*200=40)
+    { createdAt: '2026-07-12T10:00:00.000Z', baseAmount: 300, rate: 0.2, amount: 60, status: 'PENDING', client: { entreprise: 'Solo Override', leadId: 'L-SOLO' } }, // override sans vente coéquipier connue
+  ];
+  const EQUIPE = [
+    { closer: 'Bob', commissions: [
+      { createdAt: '2026-07-11T10:00:00.000Z', baseAmount: 200, rate: 1.6, amount: 320, status: 'PENDING', client: { entreprise: 'Shared Co', leadId: 'L-SHARED' } }, // MÊME vente que l'override d'Arthur → dédup
+      { createdAt: '2026-07-13T10:00:00.000Z', baseAmount: 35, rate: 1.6, amount: 56, status: 'PENDING', client: { entreprise: 'Bob Direct', leadId: 'L-BOB' } },     // direct → 0.2*35 = 7
+    ] },
+    { closer: 'Zoe', commissions: [
+      { createdAt: '2026-07-14T10:00:00.000Z', baseAmount: 107, rate: 1.6, amount: 171.2, status: 'PENDING', client: { entreprise: 'Zoe Deal', leadId: 'L-ZOE' } },   // direct → 0.2*107 = 21.4
+    ] },
+  ];
+  const rt = buildVentesReport(A_COM, { depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: true, equipe: EQUIPE });
+  check('A23 perso intact (Perso A seul)', rt.ventes_perso.length === 1 && rt.ventes_perso[0].entreprise === 'Perso A');
+  check('A24 dédup : Shared Co UNE seule fois', rt.ventes_equipe.filter((v) => v.entreprise === 'Shared Co').length === 1, JSON.stringify(rt.ventes_equipe.map((v) => v.entreprise)));
+  const shared = rt.ventes_equipe.find((v) => v.entreprise === 'Shared Co');
+  check('A25 dédup : montant AUTORITAIRE de l\'override (50), pas 320 ni 40', shared.commission === 50, JSON.stringify(shared));
+  check('A26 dédup : override enrichi du nom du closer (Bob)', shared.closer === 'Bob', JSON.stringify(shared));
+  const solo = rt.ventes_equipe.find((v) => v.entreprise === 'Solo Override');
+  check('A27 override sans coéquipier connu : closer null, montant 60', solo.commission === 60 && solo.closer === null);
+  const bob = rt.ventes_equipe.find((v) => v.entreprise === 'Bob Direct');
+  check('A28 vente directe coéquipier : commission = 0,2 x MRR (7), closer Bob', bob.commission === 7 && bob.closer === 'Bob');
+  const zoe = rt.ventes_equipe.find((v) => v.entreprise === 'Zoe Deal');
+  check('A29 vente directe coéquipier : 0,2 x 107 = 21.4, closer Zoe', zoe.commission === 21.4 && zoe.closer === 'Zoe');
+  check('A30 total_equipe = 50 + 60 + 7 + 21.4 = 138.4', rt.total_equipe.commission_totale === 138.4, rt.total_equipe.commission_totale);
+  check('A31 total_general = perso 94.4 + équipe 138.4 = 232.8', rt.total_general.commission_totale === 232.8, rt.total_general.commission_totale);
+  check('A32 équipe = 4 lignes (2 overrides + 2 directes dédupées)', rt.ventes_equipe.length === 4, rt.ventes_equipe.length);
+
   // ============================================================ B. mesVentesData (live)
   console.log('\nB — mesVentesData (API Snapss réelle, lecture seule)');
   const CLOSER = { numero: FROM, apiKey: process.env.SNAPSS_CRM_API_KEY, nom: 'TestVentes' };
@@ -106,16 +138,30 @@ function check(name, cond, extra) {
     console.log(`     → ${juillet.ventes_perso.length} ventes perso, commission totale ${juillet.total_perso.commission_totale} €`);
   }
 
+  // Équipe LIVE : agrège les clés de Clément + Mathieu (table closers réelle, _testClosers pas encore posé).
   const juilletEq = await mesVentesData({ depuis: '2026-07-01', jusqua: '2026-07-31', inclure_equipe: true }, CLOSER);
-  if (!juilletEq.erreur) {
-    check('B6 avec équipe : clé ventes_equipe présente', Array.isArray(juilletEq.ventes_equipe));
-    check('B7 avec équipe : avertissement closer non attribué', /closer/i.test(juilletEq.avertissement_equipe || ''));
-    check('B8 avec équipe : lignes équipe sans closer nommé', (juilletEq.ventes_equipe || []).every((v) => v.closer === null));
-    console.log(`     → ${(juilletEq.ventes_equipe || []).length} commissions indirectes (équipe), total_general ${juilletEq.total_general.commission_totale} €`);
-  } else { check('B6 avec équipe : API joignable', false, juilletEq.erreur); }
+  if (juilletEq.erreur) {
+    check('B6 avec équipe : API joignable', false, juilletEq.erreur);
+  } else {
+    check('B6 équipe : ventes_equipe présente', Array.isArray(juilletEq.ventes_equipe) && juilletEq.ventes_equipe.length >= 1);
+    check('B7 équipe : coéquipiers agrégés (Clément + Mathieu)', (juilletEq.equipe_closers || []).includes('Clément') && (juilletEq.equipe_closers || []).includes('Mathieu'), JSON.stringify(juilletEq.equipe_closers));
+    const nommes = (juilletEq.ventes_equipe || []).filter((v) => v.closer);
+    check('B8 équipe : ventes directes attribuées à un closer nommé', nommes.length >= 1);
+    check('B9 équipe : commission coéquipier = 0,2 x MRR', nommes.every((v) => v.mrr === null || v.commission === Math.round(v.mrr * 0.2 * 100) / 100), JSON.stringify(nommes.slice(0, 3)));
+    const mathieu = (juilletEq.ventes_equipe || []).filter((v) => v.closer === 'Mathieu');
+    check('B10 Mathieu : vente 107 → commission 21.4', mathieu.some((v) => v.mrr === 107 && v.commission === 21.4), JSON.stringify(mathieu));
+    const clement = (juilletEq.ventes_equipe || []).filter((v) => v.closer === 'Clément');
+    check('B11 Clément : ventes 35 → commission 7', clement.some((v) => v.mrr === 35 && v.commission === 7), JSON.stringify(clement));
+    check('B12 override Arthur conservé (closer null, montant autoritaire)', (juilletEq.ventes_equipe || []).some((v) => v.closer === null && typeof v.commission === 'number'));
+    check('B13 total_equipe = somme des lignes équipe', juilletEq.total_equipe.commission_totale === Math.round((juilletEq.ventes_equipe || []).reduce((s, v) => s + (v.commission || 0), 0) * 100) / 100);
+    check('B14 total_general = perso + équipe', juilletEq.total_general.commission_totale === Math.round((juilletEq.total_perso.commission_totale + juilletEq.total_equipe.commission_totale) * 100) / 100);
+    check('B15 équipe n\'altère pas le perso', !juillet.erreur && juilletEq.total_perso.commission_totale === juillet.total_perso.commission_totale, `eq=${juilletEq.total_perso.commission_totale} solo=${juillet.total_perso && juillet.total_perso.commission_totale}`);
+    check('B16 total avec équipe > total sans équipe', !juillet.erreur && juilletEq.total_general.commission_totale > juillet.total_general.commission_totale);
+    console.log(`     → équipe: ${(juilletEq.ventes_equipe || []).length} lignes (${nommes.length} nommées), closers=${(juilletEq.equipe_closers || []).join('/')}, total_general ${juilletEq.total_general.commission_totale} €`);
+  }
 
   const futur = await mesVentesData({ depuis: '2030-01-01' }, CLOSER);
-  check('B9 période future : message « aucune vente », pas de crash', !futur.erreur && /Aucune vente/i.test(futur.message || ''), JSON.stringify(futur).slice(0, 120));
+  check('B17 période future : message « aucune vente », pas de crash', !futur.erreur && /Aucune vente/i.test(futur.message || ''), JSON.stringify(futur).slice(0, 120));
 
   // ============================================================ C. agent bout-en-bout (LLM)
   console.log('\nC — agent (LLM réel, WhatsApp mocké)');

@@ -530,17 +530,29 @@ l'agent formate). Args : `depuis` (AAAA-MM-JJ, requis), `jusqua` (défaut aujour
   `amount`**, on ne recalcule pas (repli `base*rate`→`base*défaut` seulement si trou API, sinon
   « montant à vérifier » ; jamais un MRR inventé). Split perso/équipe par `rate` (seuil `RATE_DIRECT_MIN=1`).
 
-**⚠️ GAP à remonter à l'équipe API Snapss** : la clé partenaire d'Arthur ne renvoie que SES
-commissions (`affiliateId` = Arthur) et **n'expose AUCUN nom de closer** derrière une vente. Les
-commissions indirectes (`rate` < 1) sont donc listées sous `ventes_equipe` avec `closer: null` +
-`avertissement_equipe` — impossible d'attribuer une vente à Clément vs Mathieu tant que l'API
-n'ajoute pas un champ closer/sous-affilié (ou un endpoint équipe). Idem : impossible de lister les
-ventes DIRECTES de Clément/Mathieu (hors périmètre de la clé d'Arthur).
+**Agrégation ÉQUIPE multi-clés (2026-07-31 soir)** : la clé d'Arthur ne renvoie que SES commissions
+(`affiliateId` = Arthur, aucun nom de closer). Pour la vue équipe, `mes_ventes` requête AUSSI la clé
+de CHAQUE autre closer actif — table `closers` via `listActiveClosers()` (Clément/Mathieu/Arthur, clés
+isolées jamais en dur). `ventes_equipe` = **deux sources fusionnées** : (1) les **overrides d'Arthur**
+(sa clé, `rate` < 1) → montant **autoritaire** lu depuis `amount` ; (2) les **ventes DIRECTES des
+coéquipiers** (leur clé, `rate` ≥ 1) → Arthur touche **0,2 × MRR** (calculé, car l'override
+n'apparaît pas toujours sur sa clé), **nom du closer attaché**. **Dédup** par `saleKey` (= `client.leadId`,
+id de lead GLOBAL vérifié partagé entre clés ; repli `clientId` puis entreprise+jour+MRR) : une vente
+vue des deux côtés n'est comptée qu'une fois, l'override autoritaire prime et est enrichi du nom du
+closer. `total_general` = perso + équipe. Le sélecteur du closer courant s'exclut par clé ET numéro
+(robuste au repli env). Fetch équipe tolérant : une clé KO → `equipe_incomplet` (chiffres partiels),
+jamais de crash. Sans `inclure_equipe` : comportement inchangé (clé d'Arthur seule).
 
-Validation croisée réelle : juillet perso = 12 ventes / 817,20 € ; avec équipe = 942,15 €, **égal au
-`pending` de `GET /dashboard`** (toutes les commissions PENDING tombent en juillet). Helper pur
-`buildVentesReport` exporté. Test : `node scripts/test-mes-ventes.js` (37 assertions : split, filtre
-jour-Paris aux frontières de mois, montant à vérifier, repli, période vide + live API + agent LLM).
+**⚠️ Reste GAP API** : les overrides d'Arthur sur des ventes de sous-closers **hors table `closers`**
+(ex. « Top auto ») restent `closer: null` (on ne sait pas qui a vendu). Idéal côté API : un champ
+closer/sous-affilié sur `/commissions`.
+
+Validation croisée réelle : juillet perso = 12 ventes / **817,20 €** (inchangé avec/sans équipe) ;
+avec équipe = **998,55 €** = 817,20 + 181,35 (overrides Top auto 124,95 + Clément 3×7 + Mathieu
+21,4+7+7). Helpers purs `buildVentesReport` (agrège perso + équipe + dédup) et `mesVentesData` exportés.
+Test : `node scripts/test-mes-ventes.js` (**55 assertions** : split, filtre jour-Paris aux frontières
+de mois, montant à vérifier, repli, période vide, **agrégation équipe + dédup autoritaire** synthétique,
+équipe live Clément/Mathieu, non-régression sans équipe, agent LLM).
 
 ## 12. Variables d'environnement
 

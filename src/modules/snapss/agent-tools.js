@@ -89,7 +89,7 @@ const TOOLS_SPEC = [
         properties: {
           depuis: { type: 'string', description: 'Date de début AAAA-MM-JJ. « ce mois »/« juillet » → 1er du mois (utilise la date AUJOURD\'HUI du contexte pour l\'année). « cette semaine » → lundi. « depuis le 1er juillet » → 2026-07-01.' },
           jusqua: { type: 'string', description: 'Date de fin AAAA-MM-JJ. Par défaut aujourd\'hui. Omettre pour « jusqu\'à maintenant ».' },
-          inclure_equipe: { type: 'boolean', description: 'true = inclure aussi les commissions indirectes (override ~0,2x MRR sur les ventes de l\'équipe supervisée). false/omis = seulement les ventes directes du closer.' },
+          inclure_equipe: { type: 'boolean', description: 'true = inclure aussi ce que le closer touche sur les ventes de son équipe (closers supervisés) : ses overrides + les ventes directes des coéquipiers agrégées via leurs clés, override ~0,2x MRR, nom du closer par vente. false/omis = seulement ses ventes directes.' },
         },
         required: ['depuis'],
       },
@@ -290,48 +290,108 @@ function normDateArg(v) {
   const s = String(v || '').trim().slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 }
+/** Une ligne de commission tombe-t-elle dans [depuis, jusqua] (jour de Paris de createdAt) ? */
+function inPeriode(c, depuis, jusqua) {
+  const jour = c && c.createdAt ? parisDayStr(new Date(c.createdAt)) : null;
+  return jour && jour >= depuis && jour <= jusqua;
+}
+const rateOf = (c) => (Number.isFinite(c.rate) ? c.rate : COMM_PERSO_DEFAUT); // rate absent → traité comme direct
+/**
+ * Identité d'UNE vente, stable ENTRE les clés (dédup équipe). `client.leadId` est un id de lead
+ * GLOBAL (vérifié : la même vente vue en override sur la clé d'Arthur et en direct sur la clé du
+ * coéquipier partage le leadId). Repli clientId, puis entreprise+jour+MRR.
+ */
+function saleKey(c) {
+  const leadId = c && c.client && c.client.leadId;
+  if (leadId) return `lead:${leadId}`;
+  if (c && c.clientId) return `cli:${c.clientId}`;
+  const ent = String((c && c.client && (c.client.entreprise || c.client.nom)) || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const jour = c && c.createdAt ? parisDayStr(new Date(c.createdAt)) : '';
+  return `k:${ent}|${jour}|${c && c.baseAmount}`;
+}
+/** Ligne commission Snapss → objet vente. On LIT `amount` (calcul Snapss), repli documenté sinon. */
+function toVente(c, tauxDefaut) {
+  const mrr = Number.isFinite(c.baseAmount) ? c.baseAmount : null;
+  let commission = Number.isFinite(c.amount) ? c.amount : null;
+  let note = null;
+  if (commission === null) {
+    if (mrr !== null && Number.isFinite(c.rate)) commission = round2(mrr * c.rate);
+    else if (mrr !== null) commission = round2(mrr * tauxDefaut); // repli documenté (jamais un MRR inventé)
+    else note = 'montant à vérifier (Snapss n\'a renvoyé ni MRR ni commission)';
+  }
+  const v = {
+    entreprise: (c.client && (c.client.entreprise || c.client.nom)) || '(client inconnu)',
+    date: c.createdAt ? parisDayStr(new Date(c.createdAt)) : null,
+    mrr,
+    commission,
+    statut_paiement: c.status === 'PAID' ? 'payé' : 'en attente',
+  };
+  if (note) v.note = note;
+  return v;
+}
 
 /**
- * Construit le récap ventes+commissions à partir des lignes GET /commissions (PUR, testable).
- * On NE recalcule PAS les commissions : on lit `amount` (calcul Snapss, cf. CONTEXT §10). Repli
- * amount→base*rate→base*tauxDéfaut uniquement si l'API laisse des trous, sinon « montant à vérifier ».
- * Jour de rattachement = jour de Paris de `createdAt` (≈ date de signature/close).
- * @param {Array} commissions - réponse GET /commissions
- * @param {{depuis:string, jusqua:string, inclure_equipe:boolean}} opts
+ * Construit le récap ventes+commissions (PUR, testable). Source = GET /commissions.
+ * On NE recalcule PAS les commissions du closer : on lit `amount` (calcul Snapss, cf. CONTEXT §10).
+ *
+ * PERSO = commissions du closer courant à rate>=1 (vente directe ~1,6x MRR).
+ * ÉQUIPE (si inclure_equipe) = ce qu'Arthur touche sur les ventes de son équipe, de DEUX sources :
+ *   1) ses overrides à lui (sa clé, rate<1) → montant AUTORITAIRE lu depuis `amount` ;
+ *   2) les ventes DIRECTES des coéquipiers (leur clé, rate>=1) → Arthur touche 0,2x MRR (calculé,
+ *      car l'override peut ne jamais apparaître sur sa clé). Le nom du closer est attaché.
+ * DÉDUP : une même vente vue des deux côtés (override d'Arthur ET direct du coéquipier, même
+ * saleKey) n'est comptée qu'UNE fois — l'override autoritaire prime, enrichi du nom du closer.
+ *
+ * @param {Array} commissions - GET /commissions du closer courant
+ * @param {{depuis:string, jusqua:string, inclure_equipe:boolean, equipe?:Array<{closer:string, commissions:Array}>}} opts
  */
 function buildVentesReport(commissions, opts) {
-  const { depuis, jusqua, inclure_equipe: inclureEquipe } = opts;
-  const lignes = Array.isArray(commissions) ? commissions : [];
+  const { depuis, jusqua, inclure_equipe: inclureEquipe, equipe } = opts;
+  const arthur = (Array.isArray(commissions) ? commissions : []).filter((c) => inPeriode(c, depuis, jusqua));
 
-  const enPeriode = lignes.filter((c) => {
-    const jour = c && c.createdAt ? parisDayStr(new Date(c.createdAt)) : null;
-    return jour && jour >= depuis && jour <= jusqua;
-  });
+  const ventesPerso = arthur.filter((c) => rateOf(c) >= RATE_DIRECT_MIN).map((c) => toVente(c, COMM_PERSO_DEFAUT));
 
-  const toVente = (c, tauxDefaut) => {
-    const mrr = Number.isFinite(c.baseAmount) ? c.baseAmount : null;
-    let commission = Number.isFinite(c.amount) ? c.amount : null;
-    let note = null;
-    if (commission === null) {
-      if (mrr !== null && Number.isFinite(c.rate)) commission = round2(mrr * c.rate);
-      else if (mrr !== null) commission = round2(mrr * tauxDefaut); // repli documenté (jamais un MRR inventé)
-      else note = 'montant à vérifier (Snapss n\'a renvoyé ni MRR ni commission)';
+  let ventesEquipe = [];
+  if (inclureEquipe) {
+    // (2) ventes directes des coéquipiers (leur clé, rate>=1) → saleKey → nom du closer.
+    const teamDirect = [];
+    for (const t of (Array.isArray(equipe) ? equipe : [])) {
+      const nom = (t && t.closer) || null;
+      for (const c of (Array.isArray(t && t.commissions) ? t.commissions : [])) {
+        if (inPeriode(c, depuis, jusqua) && rateOf(c) >= RATE_DIRECT_MIN) teamDirect.push({ c, closer: nom });
+      }
     }
-    const v = {
-      entreprise: (c.client && (c.client.entreprise || c.client.nom)) || '(client inconnu)',
-      date: c.createdAt ? parisDayStr(new Date(c.createdAt)) : null,
-      mrr,
-      commission,
-      statut_paiement: c.status === 'PAID' ? 'payé' : 'en attente',
-    };
-    if (note) v.note = note;
-    return v;
-  };
+    const keyToCloser = new Map();
+    for (const d of teamDirect) if (!keyToCloser.has(saleKey(d.c))) keyToCloser.set(saleKey(d.c), d.closer);
 
-  const rateOf = (c) => (Number.isFinite(c.rate) ? c.rate : COMM_PERSO_DEFAUT); // rate absent → traité comme direct
-  const ventesPerso = enPeriode.filter((c) => rateOf(c) >= RATE_DIRECT_MIN).map((c) => toVente(c, COMM_PERSO_DEFAUT));
-  const ventesEquipe = enPeriode.filter((c) => rateOf(c) < RATE_DIRECT_MIN)
-    .map((c) => ({ ...toVente(c, COMM_EQUIPE_DEFAUT), closer: null })); // closer non exposé par l'API
+    // (1) overrides d'Arthur (sa clé, rate<1) : montant autoritaire, nom du closer si retrouvé.
+    const overrideKeys = new Set();
+    const overrideRows = arthur.filter((c) => rateOf(c) < RATE_DIRECT_MIN).map((c) => {
+      overrideKeys.add(saleKey(c));
+      const v = toVente(c, COMM_EQUIPE_DEFAUT);
+      v.closer = keyToCloser.get(saleKey(c)) || null; // null = override sur une vente hors équipe connue
+      return v;
+    });
+
+    // (2 bis) ventes coéquipier NON déjà couvertes par un override d'Arthur → commission = 0,2x MRR.
+    const teamRows = teamDirect
+      .filter((d) => !overrideKeys.has(saleKey(d.c)))
+      .map((d) => {
+        const mrr = Number.isFinite(d.c.baseAmount) ? d.c.baseAmount : null;
+        const v = {
+          entreprise: (d.c.client && (d.c.client.entreprise || d.c.client.nom)) || '(client inconnu)',
+          date: d.c.createdAt ? parisDayStr(new Date(d.c.createdAt)) : null,
+          mrr,
+          commission: mrr !== null ? round2(mrr * COMM_EQUIPE_DEFAUT) : null,
+          statut_paiement: d.c.status === 'PAID' ? 'payé' : 'en attente',
+          closer: d.closer,
+        };
+        if (mrr === null) v.note = 'montant à vérifier (aucun MRR renvoyé par Snapss)';
+        return v;
+      });
+
+    ventesEquipe = overrideRows.concat(teamRows);
+  }
 
   const totaux = (v) => ({
     nombre: v.length,
@@ -351,19 +411,20 @@ function buildVentesReport(commissions, opts) {
   if (inclureEquipe) {
     out.ventes_equipe = ventesEquipe;
     out.total_equipe = totalEquipe;
-    out.avertissement_equipe = 'Commissions indirectes (override ~0,2x MRR). L\'API partenaire n\'expose PAS le closer derrière chaque vente (Clément/Mathieu) : champ closer non attribué.';
+    out.avertissement_equipe = 'Équipe = ce qu\'Arthur touche sur les ventes de ses closers (override ~0,2x MRR). Ventes directes des coéquipiers agrégées via leurs clés (closer nommé) ; un override d\'Arthur sur une vente hors équipe connue reste closer:null.';
   }
   out.total_general = { commission_totale: round2(totalPerso.commission_totale + (inclureEquipe ? totalEquipe.commission_totale : 0)) };
 
   if (ventesPerso.length === 0 && (!inclureEquipe || ventesEquipe.length === 0)) {
     out.message = `Aucune vente sur la période ${out.periode}.`;
   }
-  out.consigne = 'Formate un récap clair et court : liste chaque vente (entreprise, date JJ/MM, MRR, commission en €), puis les totaux (nombre de ventes, commission totale). Montants en euros. Ne recalcule rien, reprends ces chiffres tels quels.';
+  out.consigne = 'Formate un récap clair et court : liste chaque vente (entreprise, date JJ/MM, MRR, commission en €), puis les totaux (nombre de ventes, commission totale). Pour l\'équipe, indique le nom du closer par vente. Montants en euros. Ne recalcule rien, reprends ces chiffres tels quels.';
   return out;
 }
 
 /**
- * mes_ventes : récupère GET /commissions (clé du closer courant) puis délègue à buildVentesReport.
+ * mes_ventes : GET /commissions du closer courant ; si inclure_equipe, agrège AUSSI les commissions
+ * de chaque AUTRE closer actif (table `closers`, clés isolées) pour les ventes directes de l'équipe.
  * @returns {Promise<Object>} JSON pour l'agent (data tool, NON terminal — l'agent formate la réponse).
  */
 async function mesVentesData(a, closer) {
@@ -379,7 +440,32 @@ async function mesVentesData(a, closer) {
   } catch (e) {
     return { erreur: `Récupération des commissions Snapss impossible (${e.message}). Dis-le au closer, ne donne aucun chiffre.` };
   }
-  return buildVentesReport(commissions, { depuis, jusqua, inclure_equipe: inclureEquipe });
+
+  const equipe = [];
+  const equipeErrors = [];
+  if (inclureEquipe) {
+    // Clés API des coéquipiers = table `closers` (Supabase, service-role, jamais en dur). On requête
+    // chaque AUTRE closer (≠ courant par numéro ET par clé, robuste au repli env '__env__').
+    const { listActiveClosers } = require('./closers');
+    let team = [];
+    try { team = await listActiveClosers(); } catch (e) { equipeErrors.push(`liste closers KO (${e.message})`); }
+    const myKey = closer && closer.apiKey;
+    const myNum = String((closer && closer.numero) || '');
+    const autres = team.filter((t) => t && t.apiKey && t.apiKey !== myKey && String(t.numero) !== myNum);
+    for (const t of autres) {
+      try {
+        const com = await snapssGet('/commissions', { apiKey: t.apiKey });
+        equipe.push({ closer: t.nom || String(t.numero), commissions: Array.isArray(com) ? com : [] });
+      } catch (e) { equipeErrors.push(`${t.nom || t.numero} (${e.message})`); }
+    }
+  }
+
+  const report = buildVentesReport(commissions, { depuis, jusqua, inclure_equipe: inclureEquipe, equipe });
+  if (inclureEquipe) {
+    report.equipe_closers = equipe.map((t) => t.closer);
+    if (equipeErrors.length) report.equipe_incomplet = `Clés équipe non lues (chiffres équipe partiels) : ${equipeErrors.join(' ; ')}`;
+  }
+  return report;
 }
 
 // ------------------------------------------------------------------ exécution des outils
