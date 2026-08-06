@@ -19,7 +19,7 @@ const { syncLeads, getLiveSnapshot } = require('./sync');
 const { fetchProspectRows, scopeToLive, parisMinutes } = require('./briefing');
 const { creneauxPourLead } = require('../../data/snapss-catalog');
 const { runExtractionPass } = require('./echeance-notes');
-const { rdvEpoch } = require('./rdv-time');
+const { rdvEpoch, parisMinutesOfDay, parisDayStr } = require('./rdv-time');
 
 // Colonnes lues : planning du bloc 1 (rdv_datetime, date_relance, dernier_appel_at) + suivi GAGNE (F2a).
 const SELECT_COLS = 'id, snapss_id, nom_entreprise, nom_contact, telephone, statut, metier, segment, rdv_datetime, date_relance, dernier_appel_at, date_dernier_suivi_gagne, created_at';
@@ -38,6 +38,13 @@ const STATUT_RANK = { A_CLOSER: 0, NOUVEAU: 1, NO_SHOW: 2, NRP_1: 4, NRP_2: 5, A
 //    ≥ 14 j, cf. 0b) — signal plus mou, sous NO_SHOW, devant NRP_1.
 // Un APPELER sans rien garde le rang ordinaire (5).
 const APPELER_MUR_RANK = 0.5;
+// RDV RATÉ (validé Arthur 2026-08-06) : un RDV_PRIS horodaté dont l'heure est PASSÉE n'est plus
+// épinglé en tête à vie. Il ne ressort qu'à sa fenêtre horaire (l'heure du RDV original, où le
+// prospect est généralement dispo), à partir du LENDEMAIN (le jour même est trop frais : Arthur a
+// déjà reprogrammé), en base au rang RDV_RATE_RANK (juste après A_CLOSER, AVANT NOUVEAU) — jamais
+// en interruption absolue.
+const RDV_RATE_RANK = 0.8;
+const RDV_RATE_FENETRE_MIN = 30; // +/- 30 min autour de l'heure du RDV original (strict)
 const ANCIENNETE_RANK = 3;
 const ANCIENNETE_SEUIL_JOURS = 14;
 const ANCIENNETE_LISSAGE_MAX = 10; // au plus 10 boostés à la fois (plus vieilles notes d'abord)
@@ -110,6 +117,40 @@ function dansFenetre(lead, nowMin) {
 function rdvDu(lead, now) {
   if (!rdvValide(lead.rdv_datetime)) return false;
   return rdvEpoch(lead.rdv_datetime) <= now.getTime();
+}
+
+/**
+ * Classe un RDV_PRIS pour la file (règle RDV raté validée Arthur 2026-08-06). @returns une de :
+ *  - 'interruption' : RDV horodaté DÛ le jour même et dans sa fenêtre +/-30 min → tête absolue "pile à
+ *                     l'heure" (comportement RDV du jour inchangé) ;
+ *  - 'rappelRate'   : RDV horodaté raté un jour ANTÉRIEUR, ressorti UNIQUEMENT dans la fenêtre horaire
+ *                     du RDV original (+/-30 min), à partir du lendemain, s'il n'a pas déjà été traité
+ *                     aujourd'hui → base au rang RDV_RATE_RANK ;
+ *  - 'jourSeul'     : RDV "jour seul" (règle 0a, sans heure : jour dans date_relance) dont le jour est
+ *                     arrivé → interruption (inchangé) ;
+ *  - 'absent'       : RDV futur ; RDV du jour même dépassé de plus de 30 min (trop frais, Arthur
+ *                     reprogramme lui-même) ; hors fenêtre horaire ; ou déjà appelé aujourd'hui.
+ * @param {number} nowMin - minutes depuis minuit (Paris) de `now` (parisMinutes).
+ */
+function classerRdvPris(lead, now, nowMin) {
+  if (rdvValide(lead.rdv_datetime)) {
+    const e = rdvEpoch(lead.rdv_datetime);
+    if (e > now.getTime()) return 'absent'; // RDV futur → il ressortira à son heure (inchangé)
+    const dansFenetreHoraire = Math.abs(nowMin - parisMinutesOfDay(new Date(e))) < RDV_RATE_FENETRE_MIN;
+    if (parisDayStr(e) === parisDay(now)) {
+      // Dû le jour même : dans les +/-30 min → interruption ; au-delà → trop frais (Arthur gère).
+      return dansFenetreHoraire ? 'interruption' : 'absent';
+    }
+    // RDV raté un jour antérieur : rappel dès le lendemain, seulement à l'heure du RDV (+/-30 min).
+    if (!dansFenetreHoraire) return 'absent';
+    if (appeleAujourdhui(lead, now)) return 'absent'; // garde "déjà appelé aujourd'hui"
+    return 'rappelRate';
+  }
+  // RDV "jour seul" (règle 0a) : jour convenu sans heure (date_relance), dû dès le jour venu (inchangé).
+  if (dateRelanceValide(lead.date_relance) && String(lead.date_relance).slice(0, 10) <= parisDay(now)) {
+    return 'jourSeul';
+  }
+  return 'absent';
 }
 
 /** Nombre de jours entiers écoulés entre deux "YYYY-MM-DD" (UTC). Dates pourries → Infinity (traité comme dû). */
@@ -193,21 +234,24 @@ function trierFile(leads, now = new Date(), opts = {}) {
   const nowMin = parisMinutes(now);
   const interruptions = [];
   const base = [];
+  const rappelsRates = new Set(); // ids des RDV_PRIS ratés ressortis → rang RDV_RATE_RANK dans la base
 
   for (const lead of leads || []) {
     try {
-      // Interruption à l'heure : RDV_PRIS, ET A_CLOSER portant un rdv_datetime VALIDE (même comportement).
-      // dû → tête absolue ; futur → absent. A_CLOSER à rdv invalide → PAS ici → retombe en base (jamais perdu).
-      // RDV_PRIS "JOUR SEUL" (règle 0a 2026-07-21 : un jour convenu SANS heure = RDV_PRIS, le jour
-      // vit dans date_relance, rdv_datetime reste null — jamais de T00:00 inventé) : dû dès que son
-      // jour est arrivé (aujourd'hui ou passé jamais traité → épinglé), absent avant.
-      if (lead.statut === 'RDV_PRIS' || (lead.statut === 'A_CLOSER' && rdvValide(lead.rdv_datetime))) {
+      // A_CLOSER portant un rdv_datetime VALIDE : comportement inchangé — interruption dès que dû,
+      // absent si futur. A_CLOSER à rdv invalide → PAS ici → retombe en base (jamais perdu).
+      if (lead.statut === 'A_CLOSER' && rdvValide(lead.rdv_datetime)) {
         if (rdvDu(lead, now)) interruptions.push(lead);
-        else if (lead.statut === 'RDV_PRIS' && !rdvValide(lead.rdv_datetime)
-          && dateRelanceValide(lead.date_relance) && String(lead.date_relance).slice(0, 10) <= parisDay(now)) {
-          interruptions.push(lead);
-        }
         continue;
+      }
+      // RDV_PRIS : cf. classerRdvPris (règle RDV raté 2026-08-06). Un RDV raté (jour antérieur) n'est
+      // plus épinglé en tête à vie : il ne ressort qu'à sa fenêtre horaire, dès le lendemain, en base
+      // au rang RDV_RATE_RANK (après A_CLOSER, avant NOUVEAU) — jamais en interruption absolue.
+      if (lead.statut === 'RDV_PRIS') {
+        const classe = classerRdvPris(lead, now, nowMin);
+        if (classe === 'interruption' || classe === 'jourSeul') interruptions.push(lead);
+        else if (classe === 'rappelRate') { base.push(lead); rappelsRates.add(lead.id); }
+        continue; // 'absent' : futur, même-jour trop frais, hors fenêtre horaire, ou déjà appelé aujourd'hui
       }
       // F2a — client GAGNE : rotation de suivi (dû + fenêtre métier + pas déjà traité aujourd'hui).
       if (lead.statut === 'GAGNE') {
@@ -265,6 +309,7 @@ function trierFile(leads, now = new Date(), opts = {}) {
   const estMurExplicite = (lead) => lead.statut === 'APPELER' && dateRelanceValide(lead.date_relance)
     && String(lead.date_relance).slice(0, 10) <= today;
   const rankOfLead = (lead) => {
+    if (rappelsRates.has(lead.id)) return RDV_RATE_RANK; // RDV raté ressorti : après A_CLOSER, avant NOUVEAU
     if (estMurExplicite(lead)) return APPELER_MUR_RANK;
     if (boostesAnciennete.has(lead.id)) return ANCIENNETE_RANK;
     return rankOf(lead.statut);
@@ -407,8 +452,8 @@ module.exports = {
   // sync 20 min
   refreshCache, startSync, stopSync,
   // constantes + helpers (testables)
-  creneauxPourLead, STATUT_RANK, APPELER_MUR_RANK, ANCIENNETE_RANK, ANCIENNETE_SEUIL_JOURS, ANCIENNETE_LISSAGE_MAX,
+  creneauxPourLead, STATUT_RANK, APPELER_MUR_RANK, RDV_RATE_RANK, RDV_RATE_FENETRE_MIN, ANCIENNETE_RANK, ANCIENNETE_SEUIL_JOURS, ANCIENNETE_LISSAGE_MAX,
   BASE_STATUTS, DEFAUT_RELANCE_JOURS, GAGNE_ROTATION_JOURS,
-  dansFenetre, rdvDu, relanceEffective, relanceFuture, gagneRotationDue, joursEcoules, addDaysIso, parisNaive, parisDay,
+  dansFenetre, rdvDu, classerRdvPris, relanceEffective, relanceFuture, gagneRotationDue, joursEcoules, addDaysIso, parisNaive, parisDay,
   _setCacheForTest,
 };

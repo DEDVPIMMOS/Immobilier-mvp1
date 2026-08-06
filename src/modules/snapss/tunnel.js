@@ -35,7 +35,7 @@ const { processCall } = require('../calls/pipeline');
 const { resolveCloser, UNKNOWN_MSG } = require('./closers');
 const { parseGo, filtrerFile, filtreParKey, fenetresLabel } = require('./sprint-filtre');
 const { frustrationCodes, frustrationLabels } = require('./frustrations');
-const { fmtRdvJourHeure, parisDayStr } = require('./rdv-time');
+const { fmtRdvJourHeure, fmtRdvRateJour, parisDayStr } = require('./rdv-time');
 const { fmtTelephone } = require('./phone');
 const { metierAffiche } = require('../../data/snapss-catalog');
 
@@ -211,8 +211,12 @@ async function showCurrentLead(from, session, closer) {
   // AVEC le jour quand ce n'est pas aujourd'hui (« RDV demain 10h23 », « RDV du 17/07 13h (en
   // retard) ») : une heure seule se lisait comme « aujourd'hui » même pour un RDV d'un autre jour.
   if (p.statut === 'RDV_PRIS') {
+    // RDV raté (jour antérieur, ressorti par le trieur à sa fenêtre horaire) : on le signale clairement
+    // avec l'heure d'origine, pour qu'Arthur sache tout de suite pourquoi ce lead remonte.
+    const rate = fmtRdvRateJour(p.rdv_datetime);
     const h = fmtRdvJourHeure(p.rdv_datetime);
-    if (h) lignes.push(`🕐 RDV ${h}`);
+    if (rate) lignes.push(`⏰ RDV raté (était prévu ${rate})`);
+    else if (h) lignes.push(`🕐 RDV ${h}`);
     else if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.date_relance || ''))) {
       // RDV "jour seul" (règle 0a) : jour convenu sans heure — jamais de fausse heure affichée.
       const jour = String(p.date_relance);

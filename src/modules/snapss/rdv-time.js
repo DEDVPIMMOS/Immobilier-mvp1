@@ -103,4 +103,19 @@ function fmtRdvJourHeure(rdvDatetime, now = new Date()) {
   return `${jm} ${h}`;
 }
 
-module.exports = { rdvEpoch, minutesUntil, parisDayStr, isSameParisDay, fmtRdvHeure, fmtRdvJourHeure, parisMinutesOfDay, parisHour };
+/**
+ * RDV raté : libellé "le 25/07 à 14h" quand le RDV tombait un jour Paris STRICTEMENT antérieur à
+ * aujourd'hui — pour la carte de sprint (« ⏰ RDV raté (était prévu le 25/07 à 14h) »). Renvoie null
+ * si le RDV est aujourd'hui, futur, sans heure ou invalide → la carte garde l'affichage horaire normal.
+ */
+function fmtRdvRateJour(rdvDatetime, now = new Date()) {
+  const e = rdvEpoch(rdvDatetime);
+  if (isNaN(e)) return null;
+  const day = parisDayStr(e);
+  const today = parisDayStr(now);
+  if (!day || !today || day >= today) return null; // seulement un jour strictement passé
+  const h = fmtRdvHeure(rdvDatetime);
+  return `le ${day.slice(8, 10)}/${day.slice(5, 7)} à ${h}`;
+}
+
+module.exports = { rdvEpoch, minutesUntil, parisDayStr, isSameParisDay, fmtRdvHeure, fmtRdvJourHeure, fmtRdvRateJour, parisMinutesOfDay, parisHour };

@@ -59,7 +59,13 @@ Trieur (tunnel) : un lead HORS de sa fenêtre est EXCLU de la file (on ne rétro
 qu'il n'est pas dans son créneau — A_CLOSER et métiers journée restent (toujours « en fenêtre »).
 Rang statut du trieur : A_CLOSER > NOUVEAU > NO_SHOW > NRP_1 > NRP_2 > APPELER > NRP_3
 (NO_SHOW = rdv raté, plus chaud qu'un froid → juste après NOUVEAU, devant APPELER et les NRP ;
-il ne bypasse PAS la fenêtre). RDV_PRIS dû → interruption en tête ; sinon exclu.
+il ne bypasse PAS la fenêtre). RDV_PRIS dû LE JOUR MÊME (fenêtre ±30 min) → interruption en tête.
+RDV RATÉ (validé Arthur 2026-08-06, `classerRdvPris`) : un RDV_PRIS horodaté dont l'heure est passée
+n'est PLUS épinglé en tête à vie. Le jour même passé de +30 min = trop frais (Arthur reprogramme) →
+absent. Dès le LENDEMAIN, il ressort UNIQUEMENT dans la fenêtre ±30 min autour de l'heure du RDV
+original (là où le prospect est dispo), en base au rang RDV_RATE_RANK 0.8 (après A_CLOSER, avant
+NOUVEAU — jamais en interruption), et respecte la garde « déjà appelé aujourd'hui ». Carte sprint :
+« ⏰ RDV raté (était prévu le JJ/MM à Hh) » (`fmtRdvRateJour`).
 
 ## Commandes utilisateur
 brief · brief jusqu'à 16h · j'ai 2h · détail · nouveaux · stats · fiche [nom] ·
