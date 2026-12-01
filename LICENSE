@@ -1,16 +1,21 @@
-Proprietary License — ImmOS
+Proprietary License
 
-Copyright © 2025-2026 ImmOS — All rights reserved.
+Copyright © 2026 Joachim Carrasco and Arthur Pansu. All rights reserved.
 
 This software and its associated documentation are proprietary and confidential.
-Unauthorized copying, modification, distribution, or use is strictly prohibited.
+No part of this software may be copied, modified, distributed, sublicensed, sold,
+or used, in whole or in part, without prior written permission from the copyright
+holders.
 
-For licensing inquiries, contact: arthur@immos.ai
+For licensing inquiries, contact: joachim.carrasco.fr@gmail.com
 
----
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR ITS USE.
 
-This project includes components licensed under other terms:
-- Node.js and npm packages: See package.json and respective licenses
-- Supabase: PostgreSQL + Supabase Client (Apache 2.0)
+Third-party components are distributed under their own licenses. See package.json
+and the license files of each dependency. Known components include:
 - Express.js: MIT License
 - Zod: MIT License
